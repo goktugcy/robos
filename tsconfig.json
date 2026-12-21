@@ -1,0 +1,5 @@
+{
+  "extends": "./packages/config/base.json",
+  "include": ["apps", "services", "packages", "tests", "scripts", "*.ts"],
+  "exclude": ["node_modules", "**/dist"]
+}

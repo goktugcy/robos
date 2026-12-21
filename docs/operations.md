@@ -1,0 +1,51 @@
+# Operations
+
+## Host and private access
+
+Use the Raspberry Pi 5 as a central host. Prepare an ARM64 OS, Docker Engine with Compose, correct system time and an NVMe directory dedicated to RobOS. Test available storage on that host. Build and start from the repository as shown in [the README](../README.md). No physical hardware is required or discovered automatically.
+
+Compose keeps the web server and API in one container, the SQLite volume at `/storage/server`, clips at `/media/robos` and Mosquitto on the internal network. The init job creates credentials and writes only the relevant key to each service volume. No MQTT, model or vision port is published. Keep the loopback port mapping. Use a private reverse proxy with WebSocket forwarding and TLS, for example Tailscale Serve on the Pi, pointing to the loopback HTTP port. Set ROBOS_ORIGIN to the exact HTTPS origin users see, without a trailing slash. Restrict access in the tailnet. Do not use public sharing or port forwarding. Restart Compose after changing environment variables.
+
+For a local-only setup on another machine, use an authenticated SSH tunnel to forward your own loopback port 8080 to the Pi's 127.0.0.1 port 8080 and open http://127.0.0.1:8080. Origin checks distinguish localhost from 127.0.0.1. Check the configured host, scheme and port if you see an origin error.
+
+## Environment
+
+Compose reads `.env`. Native runs read the process environment. Use absolute paths. Native data, keys, clips and models belong outside any web root.
+
+| Variable | Meaning |
+| --- | --- |
+| ROBOS_PORT | Compose host port, 8080 |
+| PORT, ROBOS_HOST | Native API port 4100, loopback by default. Any other bind requires ROBOS_DATA and ROBOS_ORIGIN. Use a protected private network |
+| ROBOS_ORIGIN | Exact browser origin, including non-default port |
+| ROBOS_DATA, ROBOS_MEDIA | Native SQLite and media directories. Media defaults to recordings inside the data directory |
+| ROBOS_RECORDINGS | Compose host storage parent or named volume |
+| ROBOS_QUOTA_MB, ROBOS_RETENTION_DAYS | Soft media limit in MiB and retention days. Defaults 2048 and 14. Old matching files are removed at startup and hourly. A 128 MiB free-space floor also limits recording |
+| ROBOS_MEMORY, VISION_MEMORY | Compose memory limits for server and worker. Defaults 1536m and 1024m |
+| FFMPEG_PATH | Optional local FFmpeg with libx264. Compose uses the OS package |
+| MQTT_URL, MQTT_PASSWORD_FILE | Optional native telemetry broker and password file for user robos. No consumer or control topic is needed |
+| OLLAMA_URL, OLLAMA_MODEL | Base URL of a trusted existing local server and exact installed model name including tag |
+| ROBOS_VISION_URL, VISION_SECRET_FILE | Native private worker address and shared secret file. Compose sets these automatically |
+| ROBOS_MODELS | Optional host model directory mounted read-only in the AI profile |
+
+## Optional intelligence
+
+Enable only the services you intend to use. Ollama is independent of the vision service. Configure a reachable base URL, for example a private LAN address, and a model that supports structured output. The server checks the installed tag list. Select AI Assistant and enable it. Text questions and current simulated telemetry go to that host. Sending a suggestion has no effect until an administrator confirms. The server action schema excludes movement.
+
+Run `docker compose --profile ai up -d --build` to start the OpenCV worker. Enable camera analysis in AI Assistant. Motion detection requires no model. To use a compatible trusted ONNX detector supply `detector.onnx` and `detector.txt` with one label per line in ROBOS_MODELS before starting. The worker expects unbatched scene input wrapped in a single 640 × 640 RGB batch, YOLO output [1, 4 + classes, anchors], center XYWH in pixels and per-class confidence without embedded NMS. The person trigger expects the literal label `person`. Confidence defaults to 0.45. A real model was not tested. No weights are distributed or fetched.
+
+For native testing, create a private random secret file outside the repository. Export its absolute path in VISION_SECRET_FILE for both processes. Export ROBOS_VISION_URL=http://127.0.0.1:8100 for the API. Run the worker with `uv run --directory services/ai --python 3.12 --frozen uvicorn main:app --host 127.0.0.1 --port 8100`. Set VISION_MODEL to an absolute ONNX path if needed. A single worker holds the previous motion frame for a single input source.
+
+## Backup, restore and upgrade
+
+1. End driving and recording, wait for the clip to appear and stop the server. For Compose use `docker compose stop`. Preserve volumes. Never copy just a live SQLite main file.
+2. For native installations, copy the complete ROBOS_DATA directory including WAL sidecars, emergency latch and any separate ROBOS_MEDIA tree. For Compose, archive the mounted directories from the stopped container using `docker compose cp robos:/storage/server ./backup-server` and `docker compose cp robos:/media/robos ./backup-clips` into fresh destinations. Store the configuration separately. Restrict and encrypt backups as they include account and session data.
+3. Validate the copy with `sqlite3 backup-server/robos.sqlite 'PRAGMA integrity_check'`. Keep the current installation intact until a test restoration succeeds.
+4. Restore into a clean installation of the same version. For native runs, set ROBOS_DATA and ROBOS_MEDIA to private copies. For Compose, run the init service once, create the stopped server container, then copy the backed-up contents with `docker compose cp ./backup-server/. robos:/storage/server/` and `docker compose cp ./backup-clips/. robos:/media/robos/`. Ensure UID 1000 owns the files. Invalidate restored sessions with `sqlite3 backup-server/robos.sqlite 'DELETE FROM sessions'` on the restoration copy before transferring it.
+5. Start locally. Verify sign-in, stop state, clip playback, and rule settings. For upgrades, back up first, check out the reviewed version, run the frozen install and build or `docker compose up -d --build`. Database initialization runs on startup. Roll back by restoring both the old code and its matching backup.
+
+## Troubleshooting
+
+- **Unable to drive**. Look for an existing pilot tab, latch, missing telemetry, suspended mode or battery at or below 5%. Clear the condition explicitly. Reconnect with a fresh lease.
+- **No gamepad**. Use localhost or HTTPS. Focus the pilot tab, press a button, release it, check axes and verify the button index.
+- **No camera or recording**. Check Hardware fault toggles, free space and the recorder state in Diagnostics. Verify FFmpeg supports libx264. After a crash, preserve any `.part.interrupted` files before retention runs. Inspect a copy with ffprobe. Incomplete files are never treated as finished clips.
+- **Stale services**. Check `docker compose ps`, `docker compose logs --tail 100 robos mqtt` and private host reachability. Core simulation operates without MQTT, Ollama and vision. Do not post logs containing credentials or private images.

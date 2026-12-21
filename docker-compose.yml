@@ -1,0 +1,96 @@
+name: robos
+x-server: &server
+  image: robos:local
+  build:
+    context: .
+    dockerfile: infrastructure/docker/Dockerfile
+x-logs: &logs
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+services:
+  init:
+    <<: *server
+    user: "0:0"
+    command: ["node", "infrastructure/docker/init.mjs"]
+    network_mode: none
+    volumes:
+      - database:/storage
+      - ${ROBOS_RECORDINGS:-recordings}:/media
+      - api-keys:/keys/api
+      - mqtt-key:/keys/broker
+      - worker-key:/keys/worker
+  robos:
+    <<: *server
+    depends_on:
+      init:
+        condition: service_completed_successfully
+      mqtt:
+        condition: service_started
+    restart: unless-stopped
+    init: true
+    security_opt: [no-new-privileges:true]
+    ports:
+      - "127.0.0.1:${ROBOS_PORT:-8080}:4100"
+    environment:
+      ROBOS_HOST: 0.0.0.0
+      ROBOS_ORIGIN: ${ROBOS_ORIGIN:-http://127.0.0.1:${ROBOS_PORT:-8080}}
+      ROBOS_DATA: /storage/server
+      ROBOS_MEDIA: /media/robos
+      ROBOS_QUOTA_MB: ${ROBOS_QUOTA_MB:-2048}
+      ROBOS_RETENTION_DAYS: ${ROBOS_RETENTION_DAYS:-14}
+      MQTT_URL: mqtt://mqtt:1883
+      MQTT_PASSWORD_FILE: /keys/mqtt
+      VISION_SECRET_FILE: /keys/vision
+      ROBOS_VISION_URL: http://vision:8100
+      OLLAMA_URL: ${OLLAMA_URL:-}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-}
+    volumes:
+      - database:/storage
+      - ${ROBOS_RECORDINGS:-recordings}:/media
+      - api-keys:/keys:ro
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:4100/health').then(r=>process.exit(r.ok?0:1))"]
+      interval: 30s
+      timeout: 4s
+      retries: 3
+    mem_limit: ${ROBOS_MEMORY:-1536m}
+    logging: *logs
+  mqtt:
+    image: eclipse-mosquitto:2
+    restart: unless-stopped
+    user: "1883:1883"
+    entrypoint: ["/bin/sh","/mosquitto/config/start.sh"]
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    volumes:
+      - ./infrastructure/mqtt:/mosquitto/config:ro
+      - mqtt-key:/keys:ro
+    logging: *logs
+    mem_limit: 96m
+  vision:
+    profiles: [ai]
+    build:
+      context: .
+      dockerfile: infrastructure/docker/vision.Dockerfile
+    restart: unless-stopped
+    environment:
+      VISION_SECRET_FILE: /keys/token
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    volumes:
+      - worker-key:/keys:ro
+      - ${ROBOS_MODELS:-models}:/models:ro
+    mem_limit: ${VISION_MEMORY:-1024m}
+    cpus: 1
+    logging: *logs
+volumes:
+  database:
+  recordings:
+  models:
+  api-keys:
+  mqtt-key:
+  worker-key:

@@ -1,0 +1,31 @@
+# RobOS v1 API
+
+Use the same origin as the browser. All paths below are relative to `/api/v1`. Sign in first to access [Swagger on the native server](http://127.0.0.1:4100/api/v1/docs/) and `/api/v1/docs/json`. The OpenAPI document lists registered HTTP routes. Shared TypeScript types and the Zod schemas define detailed payloads including WebSocket commands. Errors use an HTTP status plus an `error` code. The public `/health` route only answers process liveness.
+
+| Method and path | Notes |
+| --- | --- |
+| GET /auth/status | Initial setup flag, key requirement, signed-in identity |
+| POST /auth/register or /auth/login | JSON name and password. Register only while empty, with key when required. Sets a 12-hour HttpOnly session cookie |
+| POST /auth/logout | Invalidates cookie and sockets |
+| GET or POST /auth/users | Admin list and create. New accounts supply role, name, password |
+| GET /robots, /devices, /sensors, /events | Snapshot, capabilities, sampled history and recent events |
+| GET /control | WebSocket upgrade, exact Origin and session required |
+| POST /control/emergency, /control/reset | Pilot or admin stop, admin reset. No automatic motion after reset |
+| PATCH /settings | Admin partial simulator profile or fault flags. See deviceChange in packages/protocol. Power, lighting, display and volume use this route |
+| GET /camera/frame | JPEG, no cache. Used for snapshots and the test feed |
+| GET or POST /recordings | Library or admin recording toggle with a boolean start field |
+| GET or DELETE /recordings/{id} | Authorized byte-range MP4 or admin deletion |
+| GET or POST /automations | Read or replace up to 50 rules as admin. Each has UUID, trigger, integer value, optional mode, actions, cooldown and delay in seconds, and enabled flag. Time value is minutes from midnight |
+| GET or POST /ai | Status, toggle via enabled, or send question and language to configured Ollama |
+| POST /ai/confirm, /ai/vision | Confirm a JSON action string or toggle camera analysis via enabled |
+| GET /diagnostics | Node CPU, RSS, uptime, storage, quota and free space |
+
+## WebSocket
+
+Version 1 envelopes use protocolVersion, messageId (UUID), robotId (`mbot2-01`), deviceId (`cyberpi`), timestamp (Unix ms), sequence (positive, strictly increasing per connection), messageType and payload. Drive also requires commandExpiration in Unix ms. The server sends telemetry and ack/error frames. Responses reference the originating messageId in payload.request. Reasons are stable codes.
+
+Acquire, stop, release, emergency and heartbeat have empty object payloads. Send lowercase names. Only a telemetry frame on the owning connection contains payload.lease. Drive uses normalized left and right numbers in [-1,1] and this lease UUID. Mint a new message and deadline for each update. Reconnecting creates a new connection without a lease. Never resubmit a buffered action. See [control timing](architecture.md).
+
+## MQTT
+
+The only publisher topic is `robos/v1/mbot2-01/telemetry`. A JSON object contains time, battery, distance, signal, speed, light and latency with unavailable fields nullable. Units are Unix ms, %, cm, dBm, m/s, % and ms. QoS 0, no retain, no command topic. The bundled ACL grants only this write. No stream, credentials or lease is published. The server continues without the broker.

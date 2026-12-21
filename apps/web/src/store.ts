@@ -1,0 +1,99 @@
+import { create } from 'zustand'
+import { Link, get, patch, request } from '@robos/sdk'
+import type { Change, Sample, State, User } from '@robos/protocol'
+import { QueryClient } from '@tanstack/react-query'
+export const client = new QueryClient({
+  defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
+})
+type Live = {
+  user: User
+  state: State | null
+  history: Sample[]
+  error: string
+  beats: number[]
+  rtt: number[]
+  online: boolean
+}
+export const useLive = create<Live>(() => ({
+  state: null,
+  user: { name: '', role: 'viewer' },
+  history: [],
+  error: '',
+  beats: [],
+  rtt: [],
+  online: false,
+}))
+let timeout = 0
+export function warn(error: unknown) {
+  useLive.setState({ error: error instanceof Error ? error.message : String(error) })
+  clearTimeout(timeout)
+  timeout = window.setTimeout(() => useLive.setState({ error: '' }), 4000)
+}
+export function attempt<T>(p: Promise<T>) {
+  return p.catch((err) => {
+    warn(err)
+    return undefined
+  })
+}
+export const configure = (body: Change) => attempt(patch(body))
+export let link: Link
+export function connect(user: User) {
+  useLive.setState({ user })
+  link = new Link(
+    (s) => {
+      if (!s) {
+        useLive.setState({ state: null, online: false })
+        return
+      }
+      const { history } = useLive.getState()
+      const { time, battery, light, distance, latency, speed, signal } = s
+      const row = { time, battery: usable(s) ? battery : null, light, distance, latency, speed, signal }
+      useLive.setState({
+        state: s,
+        online: true,
+        history:
+          !history.length || time - history[history.length - 1].time >= 480
+            ? [...history.slice(-599), row]
+            : history,
+      })
+    },
+    warn,
+    (ms, kind) => {
+      const field = kind === 'heartbeat' ? 'beats' : kind === 'drive' ? 'rtt' : null
+      if (field) useLive.setState((s) => ({ [field]: [...s[field].slice(-99), Math.round(ms)] }))
+    },
+  )
+  link.start()
+  void attempt(
+    get('/sensors').then((rows) =>
+      useLive.setState((state) => ({
+        history: [
+          ...rows.filter((row) => row.time < (state.history[0]?.time ?? Date.now())),
+          ...state.history,
+        ].slice(-600),
+      })),
+    ),
+  )
+  return () => link.close()
+}
+export function record(start: boolean) {
+  void attempt(
+    request('/recordings', { start }).then(() =>
+      client.invalidateQueries({ queryKey: ['/recordings'] }),
+    ),
+  )
+}
+export function emergency() {
+  link.send('emergency')
+  void attempt(request('/control/emergency', {}))
+}
+export const timeOf = (ms: number) => new Date(ms).toTimeString().slice(0, 8)
+export const usable = (s: State) => s.online && !s.stale
+export function download(url: string, name: string) {
+  const a = document.createElement('a')
+  a.href = url
+  a.download = name
+  a.click()
+}
+export const bytes = (n: number) =>
+  n < 1024 ** 3 ? (n / 1024 ** 2).toFixed(1) + ' MB' : (n / 1024 ** 3).toFixed(1) + ' GB'

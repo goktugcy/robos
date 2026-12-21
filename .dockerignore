@@ -1,0 +1,16 @@
+.git
+.env*
+**/node_modules
+**/.turbo
+**/dist
+**/.venv
+**/__pycache__
+**/.pytest_cache
+.tools
+data*
+test-results
+playwright-report
+*.sqlite*
+*.mp4
+models
+recordings

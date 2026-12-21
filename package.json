@@ -1,0 +1,41 @@
+{
+  "name": "robos",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.34.10",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "turbo run dev --parallel",
+    "start": "tsx apps/api/src/main.ts",
+    "build": "turbo run build",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint . --max-warnings=0",
+    "format": "prettier --write apps packages tests scripts services/simulator services/recorder infrastructure/docker *.ts *.js *.json",
+    "test": "vitest run",
+    "e2e": "playwright test",
+    "inventory": "node scripts/licenses.mjs",
+    "benchmark": "tsx scripts/benchmark.ts"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.56",
+    "@robos/api": "workspace:*",
+    "@robos/protocol": "workspace:*",
+    "@robos/recorder": "workspace:*",
+    "@robos/simulator": "workspace:*",
+    "@types/node": "^24",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@types/ws": "^8",
+    "aedes": "^2.1.0",
+    "eslint": "^9",
+    "prettier": "^3",
+    "tsx": "^4",
+    "turbo": "^2",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8",
+    "vitest": "^4",
+    "ws": "^8"
+  }
+}

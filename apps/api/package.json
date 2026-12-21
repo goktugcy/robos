@@ -1,0 +1,30 @@
+{
+  "name": "@robos/api",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": "./src/server.ts",
+  "dependencies": {
+    "@robos/protocol": "workspace:*",
+    "@robos/database": "workspace:*",
+    "@robos/shared": "workspace:*",
+    "@robos/simulator": "workspace:*",
+    "@robos/recorder": "workspace:*",
+    "fastify": "^5",
+    "@fastify/cookie": "^11",
+    "@fastify/helmet": "^13",
+    "@fastify/rate-limit": "^10",
+    "@fastify/static": "^10.1.2",
+    "@fastify/swagger": "^9",
+    "@fastify/swagger-ui": "^6.1.5",
+    "@fastify/websocket": "^11",
+    "ws": "^8",
+    "mqtt": "^5",
+    "zod": "^4",
+    "tsx": "^4"
+  },
+  "devDependencies": {},
+  "scripts": {
+    "dev": "tsx watch src/main.ts"
+  }
+}

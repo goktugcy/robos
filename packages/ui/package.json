@@ -1,0 +1,16 @@
+{
+  "name": "@robos/ui",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": "./index.tsx",
+  "dependencies": {
+    "@radix-ui/react-slot": "^1",
+    "class-variance-authority": "^0.7.1",
+    "react": "^19",
+    "clsx": "^2",
+    "tailwind-merge": "^3"
+  },
+  "devDependencies": {},
+  "scripts": {}
+}

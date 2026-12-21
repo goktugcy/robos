@@ -1,0 +1,11 @@
+.tools
+node_modules
+dist
+.turbo
+**/data
+pnpm-lock.yaml
+playwright-report
+test-results
+data-local
+data-*
+.venv

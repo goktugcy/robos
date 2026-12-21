@@ -1,0 +1,10 @@
+{
+  "name": "@robos/config",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": "./base.json",
+  "dependencies": {},
+  "devDependencies": {},
+  "scripts": {}
+}

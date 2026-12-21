@@ -1,0 +1,60 @@
+# RobOS
+
+RobOS is a self-hosted robotics console for a private network. The current release drives one **simulated** differential-drive robot, with independently switchable controller and camera connections. It runs without a cloud account, an AI model or a physical robot.
+
+![RobOS live simulator in the browser](docs/dashboard.png)
+
+**Development preview, MIT.** Physical pairing, firmware and motor output are disabled. RobOS is an independent project with no official affiliation to Makeblock or M5Stack. See [development status](docs/development-status.md) and [hardware compatibility](docs/hardware-compatibility.md) before connecting equipment.
+
+## Start locally
+
+Use Node 24 LTS, pnpm 10.34.10 and a recent browser. The repository pins the package manager. From the repository root run these commands.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+Visit [the local console](http://127.0.0.1:5173). The API listens on loopback port 4100. Use the Vite address for development. For a single server run `pnpm build && pnpm start` and open [the built app](http://127.0.0.1:4100) instead. Use one server per data directory. Native development uses `data-<uid>/` by default. Set an absolute `ROBOS_DATA` to override it.
+
+1. Create the first local administrator. Use a username of 2–32 letters, digits, hyphens or underscores and a unique password of at least 12 characters. There is no default password. Switch language before sign-in or under Settings.
+2. Select **Start pilot**. Hold W, A, S, D, an arrow, or a touch control. A/D pivot. Use two keys for an arc, or choose Joystick. Release to stop. The control session belongs to this tab only.
+3. To try a gamepad, connect it to the browser host and press a button. Release the configured drive button first, then hold it to steer with the left stick. Button 4 is the initial enable switch. Right trigger scales speed. Check the live axes and remap the button under Pilot.
+4. Use **Hardware** to simulate packet delay on acknowledgements, controller or camera loss, stale samples, obstacles and battery changes. Restore the state and acquire a new session after a fault. Emergency stop latches through restarts. Only an administrator can reset it. Reset leaves motion stopped.
+5. Start recording from the camera toolbar. You can close the browser, return and stop recording. View, filter, download or delete clips in **Recordings**. Camera uses a fixed workshop test image with a live UTC clock and simulated heading. The scene does not represent the obstacle arena. No microphone is used.
+6. Try a rule under **Automations**, for example battery ≤ 20% → Eco. Set the simulated battery to 19% under Hardware. Verify the event and mode, then restore the battery and power profile.
+
+## Raspberry Pi and Compose
+
+Use a 64-bit OS on the central server. No service runs on a robot in this release. In a local checkout with Docker Engine and Compose v2 or newer run the following.
+
+```sh
+cp .env.example .env
+docker compose up -d --build
+docker compose exec robos cat /storage/server/setup-key
+```
+
+Open [the Compose console](http://127.0.0.1:8080) on the server or through a private tunnel. On first setup enter the printed key. Keep it private. The server publishes only to loopback. Point `ROBOS_RECORDINGS` at an NVMe directory before starting to use host storage. The installer creates a dedicated `robos` child there for UID 1000. Choose a fresh directory. All other storage defaults to named volumes.
+
+See [operations](docs/operations.md) for private HTTPS, optional AI, environment settings, backup, restore, upgrades and troubleshooting. Compose configuration was parsed locally. Container startup and Pi performance require validation.
+
+## Checks
+
+```sh
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm build
+pnpm exec playwright install chromium
+pnpm e2e
+pnpm benchmark
+uv run --directory services/ai --python 3.12 --frozen pytest -q
+```
+
+Browser tests use installed Chrome on macOS when present. Other environments use Playwright Chromium. Tests create isolated temporary databases and synthetic accounts. The benchmark starts an isolated loopback simulator. No physical motor commands, cloud calls or flash steps belong in these checks.
+
+## Project guide
+
+- [Architecture and boundaries](docs/architecture.md) · [API and protocols](docs/api.md) · [Test results and roadmap](docs/development-status.md)
+- [CyberPi](firmware/cyberpi/README.md) · [Unit CamS3 5MP](firmware/cams3/README.md) · [Hardware test gates](tests/hardware/README.md)
+- [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Changes](CHANGELOG.md) · [Licenses](NOTICE.md)

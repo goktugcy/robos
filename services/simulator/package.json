@@ -1,0 +1,14 @@
+{
+  "name": "@robos/simulator",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": "./index.ts",
+  "dependencies": {
+    "@robos/protocol": "workspace:*",
+    "@robos/shared": "workspace:*",
+    "@napi-rs/canvas": "^0.1.86"
+  },
+  "devDependencies": {},
+  "scripts": {}
+}

@@ -1,0 +1,12 @@
+{
+  "name": "@robos/recorder",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": "./index.ts",
+  "dependencies": {
+    "@ffmpeg-installer/ffmpeg": "^1.1.0"
+  },
+  "devDependencies": {},
+  "scripts": {}
+}

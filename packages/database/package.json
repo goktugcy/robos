@@ -1,0 +1,13 @@
+{
+  "name": "@robos/database",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": "./index.ts",
+  "dependencies": {
+    "drizzle-orm": "^0.45.4",
+    "@libsql/client": "^0.17"
+  },
+  "devDependencies": {},
+  "scripts": {}
+}

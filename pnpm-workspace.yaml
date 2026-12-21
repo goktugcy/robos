@@ -1,0 +1,9 @@
+packages:
+  - apps/*
+  - services/*
+  - packages/*
+onlyBuiltDependencies:
+  - esbuild
+  - '@ffmpeg-installer/darwin-arm64'
+  - '@ffmpeg-installer/linux-arm64'
+  - '@ffmpeg-installer/linux-x64'

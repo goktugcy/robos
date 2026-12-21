@@ -1,0 +1,11 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "tasks": {
+    "dev": {
+      "cache": false,
+      "persistent": true,
+      "passThroughEnv": ["ROBOS_*", "PORT", "FFMPEG_PATH", "OLLAMA_*", "MQTT_*"]
+    },
+    "build": { "dependsOn": ["^build"], "outputs": ["dist/**"] }
+  }
+}

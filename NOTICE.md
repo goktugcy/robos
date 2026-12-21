@@ -1,0 +1,9 @@
+# Third-party notices
+
+The [Node runtime inventory](docs/dependencies.md) is generated with `pnpm inventory`. Package metadata is an inventory, not a legal review. Preserve each dependency's license and notices when redistributing. Fonts Inter and JetBrains Mono use the SIL Open Font License. Lucide uses ISC. The application includes a local shadcn/ui-style button built with Radix Slot and class-variance-authority.
+
+The [Python lock](services/ai/uv.lock) pins optional packages including FastAPI (MIT), Uvicorn (BSD), NumPy (BSD) and opencv-python-headless (MIT packaging with OpenCV under Apache-2.0 and additional bundled notices). Check wheel notices for each target. No model weights are included.
+
+Eclipse Mosquitto has EPL/EDL licensing. FFmpeg build options determine applicable licenses, including GPL when built with libx264. Native use of the installer and container use of distribution builds can differ. Check the distributed binary's license output, source obligations and platform-specific notices before redistribution.
+
+The [simulator art](docs/visual-assets.md) was generated for this project. Device names and trademarks belong to their respective owners. RobOS is independent of Makeblock and M5Stack.

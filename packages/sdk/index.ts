@@ -1,0 +1,134 @@
+import {
+  robotId,
+  TTL,
+  type Kind,
+  type ServerFrame,
+  type State,
+  type Change,
+  type User,
+  type Diagnostics,
+  type Event,
+  type Clip,
+  type Sample,
+  type Rule,
+} from '@robos/protocol'
+export type Endpoints = {
+  '/robots': State
+  '/diagnostics': Diagnostics
+  '/auth/status': { user: User | null; setup: boolean; keyRequired: boolean }
+  '/auth/users': User[]
+  '/events': Event[]
+  '/recordings': Clip[]
+  '/sensors': Sample[]
+  '/automations': Rule[]
+  '/ai': {
+    vision: boolean
+    analyze: boolean
+    model: string | null
+    enabled: boolean
+    configured: boolean
+    ai: boolean
+  }
+}
+export async function request<T = unknown>(
+  path: string,
+  body?: unknown,
+  method = body === undefined ? 'GET' : 'POST',
+): Promise<T> {
+  const res = await fetch('/api/v1' + path, {
+    method,
+    body: body === undefined ? undefined : JSON.stringify(body),
+    headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+  })
+  if (res.status === 401 && path !== '/auth/login') location.reload()
+  const data = await res.json()
+  if (!res.ok) throw new Error(data.error || 'failed')
+  return data
+}
+export const get = <K extends keyof Endpoints>(path: K) => request<Endpoints[K]>(path)
+export const patch = (body: Change) => request<State>('/settings', body, 'PATCH')
+export class Link {
+  private ws?: WebSocket
+  private seq = 0
+  private offset = 0
+  private last = 0
+  private closed = false
+  private waiting = new Map<string, { time: number; kind: Kind }>()
+  private beat?: number
+  constructor(
+    private receive: (s: State | null) => void,
+    private fail: (reason: string) => void,
+    private measure: (ms: number, kind: Kind) => void,
+  ) {}
+  start() {
+    if (this.closed) return
+    const ws = (this.ws = new WebSocket(
+      (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/v1/control',
+    ))
+    this.seq = 0
+    this.waiting.clear()
+    this.last = performance.now()
+    this.beat = window.setInterval(() => {
+      if (performance.now() - this.last > 1600) {
+        this.receive(null)
+        ws.close()
+        return
+      }
+      this.send('heartbeat')
+    }, 400)
+    ws.onmessage = ({ data }) => {
+      if (this.closed || ws !== this.ws) return
+      const frame = JSON.parse(data) as ServerFrame
+      if (frame.messageType === 'telemetry') {
+        this.last = performance.now()
+        this.offset = frame.timestamp - Date.now()
+        this.receive(frame.payload)
+      } else {
+        const entry = this.waiting.get(frame.payload.request)
+        if (entry && frame.messageType === 'ack')
+          this.measure(performance.now() - entry.time, entry.kind)
+        if (frame.payload.reason) this.fail(frame.payload.reason)
+        this.waiting.delete(frame.payload.request)
+      }
+    }
+    ws.onclose = (event) => {
+      clearInterval(this.beat)
+      this.receive(null)
+      if (event.code === 4001) {
+        location.reload()
+        return
+      }
+      if (!this.closed) setTimeout(() => this.start(), 1000)
+    }
+  }
+  send(messageType: Kind, payload: object = {}) {
+    const ws = this.ws
+    if (!ws || ws.readyState !== 1) return
+    if (ws.bufferedAmount > 2048) {
+      ws.close()
+      return
+    }
+    const timestamp = Date.now() + this.offset,
+      messageId = crypto.randomUUID()
+    if (this.waiting.size > 100) this.waiting.clear()
+    this.waiting.set(messageId, { time: performance.now(), kind: messageType })
+    ws.send(
+      JSON.stringify({
+        protocolVersion: 1,
+        robotId,
+        deviceId: 'cyberpi',
+        messageId,
+        messageType,
+        timestamp,
+        payload,
+        sequence: ++this.seq,
+        commandExpiration: messageType === 'drive' ? timestamp + TTL : undefined,
+      }),
+    )
+  }
+  close() {
+    this.closed = true
+    clearInterval(this.beat)
+    this.ws?.close()
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "name": "@robos/sdk",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": "./index.ts",
+  "dependencies": {
+    "@robos/protocol": "workspace:*"
+  },
+  "devDependencies": {},
+  "scripts": {}
+}

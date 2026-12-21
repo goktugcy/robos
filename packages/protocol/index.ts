@@ -1,0 +1,165 @@
+import { z } from 'zod'
+
+export const modes = ['performance', 'balanced', 'eco', 'standby', 'cameraOnly', 'independent'] as const
+export type Mode = (typeof modes)[number]
+export const robotId = 'mbot2-01'
+export const WATCHDOG = 300
+export const TTL = 230
+export const role = z.enum(['admin', 'pilot', 'viewer'])
+export type Role = z.infer<typeof role>
+export type User = { name: string; role: Role }
+export const credentials = z
+  .object({
+    name: z
+      .string()
+      .trim()
+      .regex(/^[\p{L}0-9_-]{2,32}$/u),
+    password: z.string().min(12).max(128),
+  })
+  .strict()
+export const deviceChange = z
+  .object({
+    online: z.boolean(),
+    camera: z.boolean(),
+    stale: z.boolean(),
+    obstacle: z.boolean(),
+    battery: z.number().min(0).max(100),
+    latency: z.number().int().min(0).max(500),
+    threshold: z.number().min(10).max(100),
+    mode: z.enum(modes),
+    lights: z.string().regex(/^#[a-fA-F0-9]{6}$/),
+    display: z.string().max(80),
+    volume: z.number().int().min(0).max(100),
+    low: z.number().int().min(6).max(50),
+  })
+  .partial()
+  .strict()
+export type Change = z.infer<typeof deviceChange>
+export const action = z.enum(['eco', 'cameraOnly', 'lightsOff', 'stop', 'record', 'finish', 'notify'])
+export const automation = z
+  .object({
+    trigger: z.enum(['battery', 'distance', 'offline', 'time', 'recording', 'motion', 'person']),
+    value: z.number().int().min(0).max(1439),
+    actions: z.array(action).min(1).max(5),
+    cooldown: z.number().int().min(5).max(86400),
+    delay: z.number().int().min(0).max(3600),
+    enabled: z.boolean(),
+    mode: z.enum(modes).optional(),
+  })
+  .strict()
+export type Rule = z.infer<typeof automation> & { id: string }
+export type Action = z.infer<typeof action>
+const axis = z.number().min(-1).max(1)
+const base = z.object({
+  protocolVersion: z.literal(1),
+  messageId: z.uuid(),
+  robotId: z.literal(robotId),
+  deviceId: z.literal('cyberpi'),
+  timestamp: z.int().nonnegative(),
+  sequence: z.int().positive(),
+})
+const control = z.discriminatedUnion('messageType', [
+  base
+    .extend({
+      messageType: z.enum(['acquire', 'release', 'stop', 'emergency', 'heartbeat']),
+      payload: z.object({}).strict(),
+    })
+    .strict(),
+  base
+    .extend({
+      messageType: z.literal('drive'),
+      commandExpiration: z.int().positive(),
+      payload: z.object({ left: axis, right: axis, lease: z.uuid() }).strict(),
+    })
+    .strict(),
+])
+export const command = control
+export type Command = z.infer<typeof command>
+export type Drive = Extract<Command, { messageType: 'drive' }>
+export type Kind = Command['messageType']
+export type Level = 'ok' | 'info' | 'warning' | 'critical'
+export type Event = { id: number; time: number; event: string; detail: string; level: Level }
+export type Clip = { id: string; bytes: number; time: number }
+export type Capability =
+  | 'drive'
+  | 'range'
+  | 'line'
+  | 'lights'
+  | 'display'
+  | 'audio'
+  | 'battery'
+  | 'power'
+  | 'camera'
+  | 'snapshot'
+  | 'record'
+export type Sample = {
+  time: number
+  battery: number | null
+  distance: number | null
+  signal: number | null
+  speed: number | null
+  light: number | null
+  latency: number | null
+}
+export type Telemetry = Sample & {
+  battery: number
+  simulated: boolean
+  online: boolean
+  camera: boolean
+  obstacle: boolean
+  stale: boolean
+  threshold: number
+  low: number
+  mode: Mode
+  lights: string
+  display: string
+  volume: number
+  emergency: boolean
+  left: number | null
+  right: number | null
+  heading: number | null
+  line: boolean[] | null
+  runtime: number | null
+  capabilities: Capability[]
+  lastHeartbeat: number | null
+  fps: number
+  delay: number
+}
+export type Detection = { label: string; score: number; x: number; y: number; w: number; h: number }
+export type State = Telemetry & {
+  vision: { motion: boolean; ms: number; model: boolean; objects: Detection[] } | null
+  owner: string | null
+  lease: string | null
+  recording: number | null
+  events: Event[]
+  ai: boolean
+  broker: boolean
+  recorder: boolean
+}
+export type ServerFrame = {
+  protocolVersion: 1
+  messageId: string
+  sequence: number
+  timestamp: number
+  deviceId: string
+  robotId: string
+} & (
+  | { messageType: 'telemetry'; payload: State }
+  | { messageType: 'ack' | 'error'; payload: { request: string; reason?: string } }
+)
+export const validTime = (msg: Command, now: number) =>
+  msg.timestamp <= now + 50 &&
+  now - msg.timestamp <= TTL &&
+  (msg.messageType !== 'drive' ||
+    (msg.commandExpiration > now &&
+      msg.commandExpiration - msg.timestamp <= TTL &&
+      msg.commandExpiration > msg.timestamp))
+export type Diagnostics = {
+  uptime: number
+  memory: number
+  free: number
+  version: string
+  cpu: number
+  used: number
+  limit: number
+}
