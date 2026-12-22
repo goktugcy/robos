@@ -4,12 +4,19 @@ This development preview is intended for trusted operators on an isolated host o
 
 | Permission | Viewer | Pilot | Administrator |
 | --- | --- | --- | --- |
-| View telemetry, diagnostics, live camera and clips | Yes | Yes | Yes |
+| View simulator telemetry, diagnostics, live camera and clips | Yes | Yes | Yes |
 | Drive simulator and emergency stop | No | Yes | Yes |
 | Reset, modify devices, manage recordings, AI, rules and users | No | No | Yes |
+| Pair devices, view bench data, snapshots, clips and thumbnails | No | No | Yes |
 | Physical motion or autonomy | No | No | No |
 
-A viewer can download recordings. Finer-grained camera and archive permissions are outstanding. First registration is local-only by default. Non-loopback binds also require a server-side setup key. Never reuse passwords. User registration beyond the first account requires an administrator. Session tokens are random, stored as digests and sent via HttpOnly SameSite=Strict cookies. The Secure flag depends on the configured HTTPS origin. Sessions expire after 12 hours. State changes and WebSocket upgrades check Origin. Input limits and rate limits apply. Password hashing uses per-user random salts and scrypt with N=131072, r=8, p=1. See the [OWASP password storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html) and [WebSocket security](https://cheatsheetseries.owasp.org/cheatsheets/WebSocket_Security_Cheat_Sheet.html) guidance.
+A viewer can download simulator recordings. Finer-grained camera and archive permissions are outstanding. First registration is local-only by default. Non-loopback binds also require a server-side setup key. Never reuse passwords. User registration beyond the first account requires an administrator. Session tokens are random, stored as digests and sent via HttpOnly SameSite=Strict cookies. The Secure flag depends on the configured HTTPS origin. Sessions expire after 12 hours. Browser state changes and WebSocket upgrades check Origin. Input limits and rate limits apply. Password hashing uses per-user random salts and scrypt with N=131072, r=8, p=1. See the [OWASP password storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html) and [WebSocket security](https://cheatsheetseries.owasp.org/cheatsheets/WebSocket_Security_Cheat_Sheet.html) guidance.
+
+## Device credentials and media
+
+Only the [four device ingestion routes](docs/device-pairing.md) use bearer authentication. They reject browser cookies and Origin headers. Invitations are model-bound random 256-bit values. Single-use exchange within five minutes yields an independent random credential. The server retains SHA-256 digests. Keys remain valid across restarts until revoked. Model and capability claims are self-reported. The server rejects undeclared measurements, stale timestamps and repeated sequence numbers. Unpair and enroll again to rotate credentials. A backup predating revocation can restore old access. Revoke restored entries before enabling network access.
+
+Use private HTTPS with a restricted reverse proxy. The origin setting does not configure TLS or secure an exposed upstream. Limit request sizes and rates and prevent logging of credentials, invitations and frame bodies. Keep physical control of the camera and USB port. Device NVS contains the Wi-Fi and device secrets without a configured hardware encryption layer. Treat the pairing clipboard, USB data, recordings, metadata, previews, screenshots and debugging traces as private. Disable or revoke a device before retiring it. See the [OWASP REST guidance](https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html).
 
 Protect the data directory and volume backups. Treat model responses, ONNX files, recordings and telemetry as sensitive. Run trusted models only. Use authenticated service endpoints on isolated networks. There is no user recovery workflow. In a suspected compromise, isolate the host, preserve evidence, stop the service, invalidate sessions and rotate affected credentials before recovery.
 

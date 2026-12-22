@@ -2,6 +2,8 @@
 
 The [Node runtime inventory](docs/dependencies.md) is generated with `pnpm inventory`. Package metadata is an inventory, not a legal review. Preserve each dependency's license and notices when redistributing. Fonts Inter and JetBrains Mono use the SIL Open Font License. Lucide uses ISC. The application includes a local shadcn/ui-style button built with Radix Slot and class-variance-authority.
 
+Image processing uses sharp and its platform-specific libvips package. The firmware links Arduino-ESP32, its camera library and ArduinoJson through the pinned PlatformIO project. Review their source and binary notices and the target's bundled libraries before distributing any image. The optional USB helper uses pyserial.
+
 The [Python lock](services/ai/uv.lock) pins optional packages including FastAPI (MIT), Uvicorn (BSD), NumPy (BSD) and opencv-python-headless (MIT packaging with OpenCV under Apache-2.0 and additional bundled notices). Check wheel notices for each target. No model weights are included.
 
 Eclipse Mosquitto has EPL/EDL licensing. FFmpeg build options determine applicable licenses, including GPL when built with libx264. Native use of the installer and container use of distribution builds can differ. Check the distributed binary's license output, source obligations and platform-specific notices before redistribution.

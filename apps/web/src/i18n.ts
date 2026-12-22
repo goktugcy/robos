@@ -116,7 +116,23 @@ delete|Delete|Sil
 confirmDelete|Permanently delete this clip?|Bu kayıt kalıcı olarak silinsin mi?
 download|Download|İndir
 noClips|No recordings for this selection|Bu seçim için kayıt yok
-allDates|All dates|Tüm tarihler
+allDates|Date|Tarih
+clipFrom|From|Başlangıç
+clipTo|To|Bitiş
+clipEvent|Event|Olay
+allEvents|All events|Tüm olaylar
+manual|Manual|Manuel
+unknownTrigger|Unknown event|Olay bilinmiyor
+resetFilters|Clear filters|Filtreleri temizle
+manualSettings|Manual recording|Manuel kayıt
+browserSettings|Applies to new manual recordings for this source in this browser.|Bu tarayıcıda bu kaynak için başlatacağınız manuel kayıtlara uygulanır.
+clipLimit|Stop after|Kayıt süresi
+untilStopped|Until stopped|Durdurulana kadar
+clipQuality|Video quality|Video kalitesi
+compact|Small file|Küçük dosya
+standard|Standard|Standart
+high|High|Yüksek
+showMore|Show more|Daha fazla göster
 testFeed|Fixed test scene · Live simulator clock and heading|Sabit test sahnesi · Canlı simülatör saati ve yönü
 line|Line sensor|Çizgi sensörü
 left|Left|Sol
@@ -150,7 +166,44 @@ history|History|Geçmiş
 current|Current|Anlık
 devices|Devices|Cihazlar
 local|Local server|Yerel sunucu
-unverified|Physical hardware has not been validated. Pairing and motor output are disabled.|Fiziksel donanım doğrulanmadı. Eşleştirme ve motor çıkışı kapalı.
+unverified|These controls change the simulator only. Physical drive is disabled.|Bu kontroller yalnızca simülatörü etkiler. Fiziksel sürüş devre dışı.
+devicesHelp|Pair a controller and camera to monitor their data separately from the simulator.|Kontrolcü ve kamera verilerini simülatörden ayrı izlemek için cihazları eşleştirin.
+manageDevices|Manage devices|Cihazları yönet
+controller|Controller|Kontrolcü
+readOnly|Monitoring only|Yalnızca izleme
+separateDevices|Bench-01 groups one controller and one camera. Pairing never enables motors or automatic recording.|Bench-01 bir kontrolcü ve bir kamerayı birleştirir. Eşleştirme motorları veya otomatik kaydı etkinleştirmez.
+unpaired|Not paired|Eşleşmedi
+sourceType|Device type|Cihaz türü
+testController|Test controller|Test kontrolcüsü
+testCamera|Test camera|Test kamerası
+untested|Hardware untested|Donanımda denenmedi
+demoInfo|Use the local test client to check the connection without a physical device.|Fiziksel cihaz olmadan bağlantıyı yerel test istemcisiyle deneyin.
+demoHelp|Run this in the repository and enter the code when prompted.|Depo dizininde bu komutu çalıştırın ve istendiğinde kodu girin.
+camInfo|Requires a U174-B revision 0x01, a trusted HTTPS endpoint and RobOS firmware.|U174-B sürüm 0x01, güvenilir HTTPS bağlantısı ve RobOS yazılımı gerekir.
+camProvision|Enter the code in the USB provisioning tool on your computer.|Kodu bilgisayarınızdaki USB yapılandırma aracına girin.
+bridgeHelp|For a compatible telemetry bridge. CyberPi upload firmware is not available yet.|Uyumlu bir telemetri köprüsü gerektirir. CyberPi yükleme yazılımı henüz hazır değil.
+issueInvite|Create pairing code|Eşleştirme kodu oluştur
+cancelInvite|Cancel code|Kodu iptal et
+privateToken|Keep this single-use code private. You can only see it on this page until you leave.|Tek kullanımlık kodu gizli tutun. Sayfadan ayrıldıktan sonra kod tekrar gösterilmez.
+pairCode|Pairing code|Eşleştirme kodu
+inviteHidden|Waiting for registration. Cancel this code to create another.|Cihazın kaydolması bekleniyor. Yeni kod için mevcut kodu iptal edin.
+copy|Copy|Kopyala
+copied|Copied|Kopyalandı
+hideKey|Hide code|Kodu gizle
+revealKey|Show code|Kodu göster
+unpair|Unpair device|Eşleştirmeyi kaldır
+confirmUnpair|Revoke this device’s access now? Its stream and active recording will stop. Saved clips are kept.|Bu cihazın erişimi kaldırılsın mı? Yayın ve etkin kayıt durur. Kaydedilmiş videolar korunur.
+pairHint|Codes expire after five minutes. Only administrators can access this group and its recordings.|Kodlar beş dakika geçerlidir. Bu gruba ve kayıtlarına yalnızca yöneticiler erişebilir.
+pairIssued|Pairing code created|Eşleştirme kodu oluşturuldu
+inviteCancelled|Pairing code cancelled|Eşleştirme kodu iptal edildi
+devicePaired|Device paired|Cihaz eşleştirildi
+deviceRevoked|Device access revoked|Cihaz erişimi kaldırıldı
+firmware|Firmware|Cihaz yazılımı
+missingDevice|The device is no longer registered.|Cihazın kaydı artık yok.
+slotBusy|A device or active invitation already occupies this slot.|Bu yuva bir cihaz veya geçerli davet tarafından kullanılıyor.
+benchArchive|Bench recordings|Cihaz kayıtları
+pairedFeed|Paired camera|Eşleşmiş kamera
+waitingFrames|Waiting for a fresh frame|Yeni görüntü bekleniyor
 lightsOff|Lights off|Işıkları kapat
 lights|CyberPi LEDs|CyberPi LED'leri
 color|Color|Renk

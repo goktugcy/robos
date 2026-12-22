@@ -156,6 +156,7 @@ function Auth({ data }: { data: Endpoints['/auth/status'] }) {
 }
 function Sidebar({ user, toggle, close }: { user: User; toggle: () => void; close: () => void }) {
   const [opened, set] = useState(false)
+  const bench = useLocation().pathname === '/devices'
   return (
     <aside>
       <div className="brand">
@@ -175,6 +176,9 @@ function Sidebar({ user, toggle, close }: { user: User; toggle: () => void; clos
                 onClick={close}
                 key={key}
                 title={t(key)}
+                className={({ isActive }) =>
+                  isActive || (bench && key === 'hardware') ? 'active' : undefined
+                }
                 to={key === 'overview' ? '/' : '/' + key}
               >
                 <Icon />
@@ -223,6 +227,23 @@ function Top({ s, user, toggle }: { s: State; user: User; toggle: () => void }) 
     document.addEventListener('keydown', esc)
     return () => document.removeEventListener('keydown', esc)
   }, [])
+  if (location.pathname === '/devices' && user.role === 'admin')
+    return (
+      <header className="benchHeader">
+        <button onClick={toggle} className="mobile" aria-label={t('menu')}>
+          <Menu />
+        </button>
+        <span className="flex items-center gap-2 font-semibold">
+          <Cpu size={18} />
+          Bench-01
+        </span>
+        <span className="sim">{t('readOnly')}</span>
+        {s.benchRecording && <span className="rec mono">● REC</span>}
+        <Link to="/" aria-label={t('overview')} className="textlink ml-auto">
+          <span>{t('overview')}</span> <LayoutGrid size={17} />
+        </Link>
+      </header>
+    )
   return (
     <header>
       <button onClick={toggle} className="mobile" aria-label={t('menu')}>
@@ -244,6 +265,12 @@ function Top({ s, user, toggle }: { s: State; user: User; toggle: () => void }) 
             <span>
               {t(s.mode)} · {t(s.camera ? 'camConnected' : 'camOffline')}
             </span>
+            {user.role === 'admin' && (
+              <Link to="/devices">
+                <Cpu size={15} />
+                {t('devices')}
+              </Link>
+            )}
             <Link to="/hardware">
               <SlidersHorizontal size={15} />
               {t('simControls')}
@@ -259,6 +286,11 @@ function Top({ s, user, toggle }: { s: State; user: User; toggle: () => void }) 
         {t('simulation')}
       </Link>
       <div className="indicators">
+        {s.benchRecording && user.role === 'admin' && (
+          <Link className="benchRec" to="/devices">
+            ● REC · Bench
+          </Link>
+        )}
         {s.recording && (
           <Link to="/recordings" className="rec">
             ● REC
@@ -342,7 +374,7 @@ function Shell({ user }: { user: User }) {
       <main>
         <Top s={s} user={user} toggle={toggle} />
         <article>
-          {s.emergency ? (
+          {page === 'devices' ? null : s.emergency ? (
             <div className="banner alert">
               <OctagonX />
               {t('emergency')}
@@ -377,7 +409,7 @@ function Shell({ user }: { user: User }) {
           <div className="title">
             <h1>{t(page)}</h1>
             <div>
-              <ModeSelect s={s} />
+              {page !== 'devices' && <ModeSelect s={s} />}
               {['overview', 'pilot', 'camera'].includes(page) && user.role !== 'viewer' && (
                 <PilotButton s={s} pilot={page === 'pilot'} />
               )}

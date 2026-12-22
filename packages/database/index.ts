@@ -2,6 +2,7 @@ import { createClient } from '@libsql/client'
 import { drizzle } from 'drizzle-orm/libsql'
 import { sqliteTable, text, integer } from 'drizzle-orm/sqlite-core'
 import { desc, eq, lt } from 'drizzle-orm'
+import { deviceStore } from './devices'
 import { readFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 
@@ -30,10 +31,16 @@ export async function database(file: string) {
     'PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; ' +
       (await readFile(new URL('./migrations/001_core.sql', import.meta.url), 'utf8')),
   )
+  const applied = await client.execute("SELECT id FROM migrations WHERE id = '002_devices'")
+  if (!applied.rows.length)
+    await client.executeMultiple(
+      await readFile(new URL('./migrations/002_devices.sql', import.meta.url), 'utf8'),
+    )
   const db = drizzle(client)
   return {
     close: () => client.close(),
     db,
+    devices: deviceStore(db),
     async get<T>(key: string, fallback: T) {
       const row = await db.select().from(settings).where(eq(settings.key, key)).get()
       return row ? (JSON.parse(row.value) as T) : fallback

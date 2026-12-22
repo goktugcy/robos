@@ -6,7 +6,7 @@ import websocket from '@fastify/websocket'
 import staticFiles from '@fastify/static'
 import swagger from '@fastify/swagger'
 import swaggerUI from '@fastify/swagger-ui'
-import { mkdirSync, existsSync, unlinkSync, readFileSync } from 'node:fs'
+import { mkdirSync, existsSync, readFileSync } from 'node:fs'
 import { writeFile, unlink } from 'node:fs/promises'
 import { resolve, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -18,6 +18,9 @@ import {
   automation,
   action,
   type Action,
+  recordingProfile,
+  type RecordingProfile,
+  type RecordingTrigger,
   type Rule,
   type Change,
   type Event,
@@ -28,7 +31,9 @@ import {
 import { SimulatedCameraAdapter, SimulatedRobotAdapter } from '@robos/simulator'
 import { Recorder } from '@robos/recorder'
 import { auth, v } from './auth'
+import { mediaRoutes } from './media'
 import { Control } from './control'
+import { deviceGateway } from './devices'
 import { Vision } from './vision'
 import { Rules } from './rules'
 import { suspended } from '@robos/shared'
@@ -137,6 +142,7 @@ export async function createServer(
       owner: control.name,
       lease: null,
       recording: recorder.started,
+      benchRecording: benchRecorder.started !== null,
       events: events.slice(0, 6),
     }
   }
@@ -204,7 +210,7 @@ export async function createServer(
       control.release()
     bot.apply(change)
     if (!bot.camera || suspended(bot.mode)) vision.clear()
-    if (change.camera === false) void recorder.stop()
+    if (change.camera === false) void recorder.stop(true)
     if (change.mode) {
       log('mode', 'info', change.mode)
       void checkAI()
@@ -242,26 +248,23 @@ export async function createServer(
   })
   const clips = recorder.dir
   await app.register(staticFiles, { root: clips, serve: false })
-  app.get(v + '/recordings', () => recorder.list())
-  const file = z.object({ id: z.string().regex(/^\d{13}\.mp4$/) })
-  app.get(v + '/recordings/:id', async (req, res) => {
-    const { id } = file.parse(req.params)
-    return res.sendFile(id, clips)
+  const benchRecorder = deviceGateway(app, {
+    store,
+    root: clips,
+    origin: options.origin,
+    retention,
+    log,
   })
-  app.delete(v + '/recordings/:id', async (req, res) => {
-    if (req.account.role !== 'admin') return res.code(403).send({ error: 'denied' })
-    const { id } = file.parse(req.params)
-    if (!existsSync(recorder.path(id))) return res.code(404).send({ error: 'invalid' })
-    unlinkSync(recorder.path(id))
-    log('deleted', 'info', req.account.name)
-    return { ok: true }
-  })
-  function perform(code: Action) {
+  mediaRoutes(app, v + '/recordings', recorder, /^\d{13}\.mp4$/, (user) => log('deleted', 'info', user))
+  function perform(code: Action, trigger: RecordingTrigger = 'manual', profile?: RecordingProfile) {
     switch (code) {
       case 'record': {
         const success =
           bot.camera &&
-          recorder.start(() => cam.frame(bot.sample(Date.now())), bot.sample(Date.now()).fps)
+          recorder.start(() => cam.frame(bot.sample(Date.now())), bot.sample(Date.now()).fps, {
+            trigger,
+            profile,
+          })
         if (success) log('recordStart', 'ok')
         return success
       }
@@ -285,8 +288,12 @@ export async function createServer(
   }
   app.post(v + '/recordings', async (req, res) => {
     if (req.account.role !== 'admin') return res.code(403).send({ error: 'denied' })
-    const start = z.object({ start: z.boolean() }).parse(req.body).start
-    if (start && !perform('record')) return res.code(409).send({ error: 'recorderError' })
+    const { start, profile } = z
+      .object({ start: z.boolean(), profile: recordingProfile.optional() })
+      .strict()
+      .parse(req.body)
+    if (start && !perform('record', 'manual', profile))
+      return res.code(409).send({ error: 'recorderError' })
     if (!start) await recorder.stop()
     control.publish()
     return { ok: true }
@@ -374,7 +381,7 @@ export async function createServer(
       return res.code(403).send({ error: 'denied' })
     const code = action.parse(req.body)
     log('aiAction', 'info', req.account.name + ' · ' + code)
-    if (!perform(code)) return res.code(409).send({ error: 'failed' })
+    if (!perform(code, 'aiAction')) return res.code(409).send({ error: 'failed' })
     return { ok: true }
   })
   let cpu = 0,

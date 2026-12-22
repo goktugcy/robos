@@ -11,8 +11,12 @@ import {
   type Clip,
   type Sample,
   type Rule,
+  type Inventory,
 } from '@robos/protocol'
 export type Endpoints = {
+  '/devices/registry': Inventory
+  '/devices/recordings': Clip[]
+  '/devices/storage': Pick<Diagnostics, 'used' | 'free' | 'limit'>
   '/robots': State
   '/diagnostics': Diagnostics
   '/auth/status': { user: User | null; setup: boolean; keyRequired: boolean }

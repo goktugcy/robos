@@ -26,6 +26,9 @@ Package | Versions | Reported license
 @ffmpeg-installer/ffmpeg | 1.1.0 | LGPL-2.1
 @fontsource-variable/inter | 5.3.2 | OFL-1.1
 @fontsource/jetbrains-mono | 5.3.1 | OFL-1.1
+@img/colour | 1.1.0 | MIT
+@img/sharp-darwin-arm64 | 0.35.6 | Apache-2.0
+@img/sharp-libvips-darwin-arm64 | 1.3.5 | LGPL-3.0-or-later
 @isaacs/nonrecursive-glob-match | 1.1.9 | BlueOak-1.0.0
 @libsql/client | 0.17.4 | MIT
 @libsql/core | 0.17.4 | MIT
@@ -94,7 +97,7 @@ debug | 4.4.3 | MIT
 decimal.js-light | 2.5.1 | MIT
 depd | 2.0.0 | MIT
 dequal | 2.0.3 | MIT
-detect-libc | 2.0.2 | Apache-2.0
+detect-libc | 2.0.2, 2.1.2 | Apache-2.0
 drizzle-orm | 0.45.4 | Apache-2.0
 duplexify | 4.1.3 | MIT
 end-of-stream | 1.4.5 | MIT
@@ -180,6 +183,7 @@ secure-json-parse | 4.1.1 | BSD-3-Clause
 semver | 7.8.6 | ISC
 set-cookie-parser | 2.7.3, 4.1.1 | MIT
 setprototypeof | 1.2.0 | ISC
+sharp | 0.35.6 | Apache-2.0
 smart-buffer | 4.2.0 | MIT
 socks | 2.8.11 | MIT
 sonic-boom | 4.2.1 | MIT

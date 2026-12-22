@@ -5,6 +5,7 @@ import { get, request, type Endpoints } from '@robos/sdk'
 import {
   action,
   automation,
+  defaultRecording,
   modes,
   role,
   type Action,
@@ -20,7 +21,6 @@ import {
   Activity,
   BatteryMedium,
   Bot,
-  Camera,
   Cpu,
   Download,
   Languages,
@@ -38,6 +38,8 @@ import {
   Zap,
 } from 'lucide-react'
 import { Feed, Health, Telemetry, ActivityLog, Tag } from './Dashboard'
+import { Pairing, PairingLink } from './Pairing'
+import { Clips, CaptureOptions } from './Library'
 import { Lines } from './Pilot'
 import i18n, { t } from './i18n'
 import { useLive, attempt, configure, bytes, timeOf, client, download, usable } from './store'
@@ -174,68 +176,6 @@ function Hardware({ s, user }: { s: State; user: User }) {
       </section>
       <Health s={s} />
     </div>
-  )
-}
-function Clips({ admin }: { admin: boolean }) {
-  const clips = useData('/recordings', 3000),
-    d = useData('/diagnostics')
-  const [day, setDay] = useState('')
-  const matches = clips?.filter((c) => !day || new Date(c.time).toLocaleDateString('sv-SE') === day)
-  return (
-    <>
-      <section className="panel form">
-        <div className="flex flex-wrap justify-between gap-3 items-center">
-          <h2>
-            <Camera />
-            {t('recordings')} · {clips?.length ?? '—'}
-          </h2>
-          {d && (
-            <p>
-              {bytes(d.used)} / {bytes(d.limit)} · {t('freeSpace')} {bytes(d.free)}
-            </p>
-          )}
-          <input
-            aria-label={t('allDates')}
-            type="date"
-            value={day}
-            onChange={(e) => setDay(e.target.value)}
-          />
-        </div>
-        {!matches?.length && <p>{t('noClips')}</p>}
-      </section>
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {matches?.map((c) => {
-          const url = '/api/v1/recordings/' + c.id
-          return (
-            <section className="panel form" key={c.id}>
-              <video width="100%" preload="metadata" controls src={url} />
-              <div>
-                {new Date(c.time).toLocaleString(i18n.language)} · {bytes(c.bytes)}
-              </div>
-              <div className="flex gap-3">
-                <Button asChild>
-                  <a href={url} download={c.id}>
-                    <Download size={16} />
-                    {t('download')}
-                  </a>
-                </Button>
-                {admin && (
-                  <Button
-                    aria-label={t('delete')}
-                    onClick={() => {
-                      if (confirm(t('confirmDelete')))
-                        void update('/recordings', request('/recordings/' + c.id, undefined, 'DELETE'))
-                    }}
-                  >
-                    <Trash2 size={16} />
-                  </Button>
-                )}
-              </div>
-            </section>
-          )
-        })}
-      </div>
-    </>
   )
 }
 function Settings({ admin }: { admin: boolean }) {
@@ -485,6 +425,7 @@ function Report({ s }: { s: State }) {
 function Rules({ admin }: { admin: boolean }) {
   const vision = useLive((x) => x.state?.vision)
   const rows = useData('/automations') || []
+  const [recording, setRecording] = useState(defaultRecording)
   const [trigger, choose] = useState<Rule['trigger']>('battery'),
     [actions, select] = useState<Action[]>(['eco'])
   const save = (data: Rule[]) => update('/automations', request('/automations', data))
@@ -497,6 +438,7 @@ function Rules({ admin }: { admin: boolean }) {
       {
         id: crypto.randomUUID(),
         trigger,
+        recording: actions.includes('record') ? recording : undefined,
         actions,
         enabled: true,
         value: trigger === 'time' ? time[0] * 60 + time[1] : Number(data.get('value')),
@@ -526,6 +468,15 @@ function Rules({ admin }: { admin: boolean }) {
             </div>
             <p>
               {t('delay')} {r.delay} · {t('cooldown')} {r.cooldown}
+              {r.recording && (
+                <>
+                  {' '}
+                  · {r.recording.seconds
+                    ? r.recording.seconds + ' ' + t('seconds')
+                    : t('untilStopped')}{' '}
+                  · {t(r.recording.quality)}
+                </>
+              )}
             </p>
             {admin && (
               <div className="flex gap-4">
@@ -600,6 +551,7 @@ function Rules({ admin }: { admin: boolean }) {
               toggle={(value) => select(value ? [...actions, a] : actions.filter((n) => n !== a))}
             />
           ))}
+          {actions.includes('record') && <CaptureOptions value={recording} change={setRecording} />}
           <Button variant="primary" disabled={!actions.length || actions.length > 5}>
             <Plus size={16} />
             {t('add')}
@@ -712,7 +664,21 @@ export default function Pages(props: Props) {
     admin = user.role === 'admin'
   switch (page) {
     case 'hardware':
-      return <Hardware {...props} />
+      return (
+        <>
+          {admin && <PairingLink />}
+          <Hardware {...props} />
+        </>
+      )
+    case 'devices':
+      return admin ? (
+        <>
+          <Pairing />
+          <Clips admin bench />
+        </>
+      ) : (
+        <Navigate to="/hardware" replace />
+      )
     case 'settings':
       return <Settings admin={admin} />
     case 'camera':

@@ -3,6 +3,7 @@ export default ts.config(
   {
     ignores: [
       '**/dist/**',
+      '**/.pio/**',
       '**/node_modules/**',
       '.tools/**',
       'data/**',

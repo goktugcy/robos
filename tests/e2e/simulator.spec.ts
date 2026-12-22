@@ -47,6 +47,7 @@ test('local setup, exclusive pilot, input loss, camera, recording and translatio
     window.dispatchEvent(new Event('gamepaddisconnected'))
   })
   await expect(wheel).toHaveText('0.00 m/s')
+  await expect(page.getByTestId('padReady')).toHaveCount(0)
   await page.keyboard.down('ArrowUp')
   await expect(wheel).not.toHaveText('0.00 m/s')
   await page.evaluate(() => window.dispatchEvent(new Event('blur')))

@@ -14,6 +14,9 @@ const derive = (password: string, salt: string) =>
 export type Store = Awaited<ReturnType<typeof database>>
 export type Auth = User & { expires: number; digest: string }
 declare module 'fastify' {
+  interface FastifyContextConfig {
+    deviceIngress?: boolean
+  }
   interface FastifyRequest {
     account: Auth
   }
@@ -35,6 +38,7 @@ export async function auth(
   app.addHook('onRequest', async (req, res) => {
     if (!req.routeOptions.url?.startsWith(v + '/') && !req.url.startsWith(v + '/')) return
     res.header('cache-control', 'no-store')
+    if (req.routeOptions.config.deviceIngress) return
     const path = req.routeOptions.url || req.url.split('?')[0]
     if ((req.method !== 'GET' && req.method !== 'HEAD') || path === v + '/control') {
       if (!sameOrigin(req, origin)) return res.code(403).send({ error: 'origin' })

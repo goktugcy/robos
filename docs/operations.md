@@ -20,12 +20,19 @@ Compose reads `.env`. Native runs read the process environment. Use absolute pat
 | ROBOS_DATA, ROBOS_MEDIA | Native SQLite and media directories. Media defaults to recordings inside the data directory |
 | ROBOS_RECORDINGS | Compose host storage parent or named volume |
 | ROBOS_QUOTA_MB, ROBOS_RETENTION_DAYS | Soft media limit in MiB and retention days. Defaults 2048 and 14. Old matching files are removed at startup and hourly. A 128 MiB free-space floor also limits recording |
+| ROBOS_BENCH_QUOTA_MB | Separate soft limit for the administrator archive in `bench-01/`, default 1024 MiB. The same retention period and free-space floor apply to both archives |
 | ROBOS_MEMORY, VISION_MEMORY | Compose memory limits for server and worker. Defaults 1536m and 1024m |
 | FFMPEG_PATH | Optional local FFmpeg with libx264. Compose uses the OS package |
 | MQTT_URL, MQTT_PASSWORD_FILE | Optional native telemetry broker and password file for user robos. No consumer or control topic is needed |
 | OLLAMA_URL, OLLAMA_MODEL | Base URL of a trusted existing local server and exact installed model name including tag |
 | ROBOS_VISION_URL, VISION_SECRET_FILE | Native private worker address and shared secret file. Compose sets these automatically |
 | ROBOS_MODELS | Optional host model directory mounted read-only in the AI profile |
+
+## Recordings and pairing
+
+The simulator and [device group](device-pairing.md) have independent recording limits under the media root. Each new MP4 can have a `.mp4.jpg` thumbnail and `.mp4.json` index. Keep the entire tree together when backing up. Usage and cleanup include these files. Never serve a recording directory as static content. Old recordings remain playable without metadata. A process crash can leave a partial recording that is quarantined on startup. A clean loss of input closes the clip and marks it interrupted. Only an explicit start creates another bench recording.
+
+When restoring a backup, keep the server isolated until you have reviewed and revoked restored device entries. A saved credential digest can re-enable a previously revoked device. Confirm the new group and the simulator each have the intended storage policy.
 
 ## Optional intelligence
 

@@ -16,7 +16,8 @@
     "test": "vitest run",
     "e2e": "playwright test",
     "inventory": "node scripts/licenses.mjs",
-    "benchmark": "tsx scripts/benchmark.ts"
+    "benchmark": "tsx scripts/benchmark.ts",
+    "device:demo": "tsx scripts/device-demo.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.56",

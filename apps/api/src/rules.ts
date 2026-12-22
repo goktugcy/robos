@@ -3,7 +3,7 @@ export class Rules {
   private memory = new Map<string, { matching: boolean; last: number; due: number }>()
   constructor(
     public rows: Rule[],
-    private perform: (action: Action) => boolean,
+    private perform: (action: Action, trigger: Rule['trigger'], profile: Rule['recording']) => boolean,
     private log: (ok: boolean) => void,
   ) {}
   tick(s: State) {
@@ -36,7 +36,12 @@ export class Rules {
       if (state.due && s.time >= state.due) {
         state.due = 0
         state.last = s.time
-        if (!rule.mode || s.mode === rule.mode) this.log(rule.actions.map(this.perform).every(Boolean))
+        if (!rule.mode || s.mode === rule.mode)
+          this.log(
+            rule.actions
+              .map((action) => this.perform(action, rule.trigger, rule.recording))
+              .every(Boolean),
+          )
       }
       this.memory.set(rule.id, state)
     }

@@ -5,12 +5,6 @@
   "type": "module",
   "exports": "./src/server.ts",
   "dependencies": {
-    "@robos/protocol": "workspace:*",
-    "@robos/database": "workspace:*",
-    "@robos/shared": "workspace:*",
-    "@robos/simulator": "workspace:*",
-    "@robos/recorder": "workspace:*",
-    "fastify": "^5",
     "@fastify/cookie": "^11",
     "@fastify/helmet": "^13",
     "@fastify/rate-limit": "^10",
@@ -18,12 +12,18 @@
     "@fastify/swagger": "^9",
     "@fastify/swagger-ui": "^6.1.5",
     "@fastify/websocket": "^11",
-    "ws": "^8",
+    "@robos/database": "workspace:*",
+    "@robos/protocol": "workspace:*",
+    "@robos/recorder": "workspace:*",
+    "@robos/shared": "workspace:*",
+    "@robos/simulator": "workspace:*",
+    "fastify": "^5",
     "mqtt": "^5",
-    "zod": "^4",
-    "tsx": "^4"
+    "sharp": "^0.35.6",
+    "tsx": "^4",
+    "ws": "^8",
+    "zod": "^4"
   },
-  "devDependencies": {},
   "scripts": {
     "dev": "tsx watch src/main.ts"
   }

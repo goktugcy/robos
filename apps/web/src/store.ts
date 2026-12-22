@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { Link, get, patch, request } from '@robos/sdk'
+import { recordingProfile, defaultRecording } from '@robos/protocol'
 import type { Change, Sample, State, User } from '@robos/protocol'
 import { QueryClient } from '@tanstack/react-query'
 export const client = new QueryClient({
@@ -76,9 +77,18 @@ export function connect(user: User) {
   )
   return () => link.close()
 }
+export function manualProfile(bench = false) {
+  try {
+    return recordingProfile.parse(
+      JSON.parse(localStorage.getItem(bench ? 'benchProfile' : 'simProfile') || ''),
+    )
+  } catch {
+    return defaultRecording
+  }
+}
 export function record(start: boolean) {
   void attempt(
-    request('/recordings', { start }).then(() =>
+    request('/recordings', start ? { start, profile: manualProfile() } : { start }).then(() =>
       client.invalidateQueries({ queryKey: ['/recordings'] }),
     ),
   )

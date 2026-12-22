@@ -4,7 +4,7 @@ RobOS is a self-hosted robotics console for a private network. The current relea
 
 ![RobOS live simulator in the browser](docs/dashboard.png)
 
-**Development preview, MIT.** Physical pairing, firmware and motor output are disabled. RobOS is an independent project with no official affiliation to Makeblock or M5Stack. See [development status](docs/development-status.md) and [hardware compatibility](docs/hardware-compatibility.md) before connecting equipment.
+**Development preview, MIT.** An independent read-only device group supports deliberate pairing. CamS3 firmware compiles for one revision and awaits hardware verification. Physical motor output is disabled. RobOS is an independent project with no official affiliation to Makeblock or M5Stack. See [development status](docs/development-status.md) and [hardware compatibility](docs/hardware-compatibility.md) before connecting equipment.
 
 ## Start locally
 
@@ -24,9 +24,15 @@ Visit [the local console](http://127.0.0.1:5173). The API listens on loopback po
 5. Start recording from the camera toolbar. You can close the browser, return and stop recording. View, filter, download or delete clips in **Recordings**. Camera uses a fixed workshop test image with a live UTC clock and simulated heading. The scene does not represent the obstacle arena. No microphone is used.
 6. Try a rule under **Automations**, for example battery ≤ 20% → Eco. Set the simulated battery to 19% under Hardware. Verify the event and mode, then restore the battery and power profile.
 
+## Device monitoring and recording
+
+Open **Hardware → Manage devices** as administrator. Pair an independent test camera or test controller by following the [device guide in English and Turkish](docs/device-pairing.md). You can use either one on its own. There is no automatic discovery or physical driving. Bench media lives on the Devices page, separate from the simulator.
+
+Open **Manual recording** in either library to choose an automatic stop time and video quality for future manual recordings on this browser. A simulator automation with a recording action has its own settings. Browse clips by day, local start time and trigger. Thumbnails, playback, interruption indicators, download and deletion share the archive's access checks.
+
 ## Raspberry Pi and Compose
 
-Use a 64-bit OS on the central server. No service runs on a robot in this release. In a local checkout with Docker Engine and Compose v2 or newer run the following.
+Use a 64-bit OS on the central server. The server and recording service stay on the host. In a local checkout with Docker Engine and Compose v2 or newer run the following.
 
 ```sh
 cp .env.example .env

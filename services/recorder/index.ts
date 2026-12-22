@@ -3,21 +3,38 @@ import {
   existsSync,
   mkdirSync,
   readdirSync,
+  readFileSync,
+  writeFileSync,
   renameSync,
   statfsSync,
   statSync,
   unlinkSync,
 } from 'node:fs'
+import sharp from 'sharp'
+import {
+  clipInfo,
+  defaultRecording,
+  type RecordingTrigger,
+  type ClipInfo,
+  type RecordingProfile,
+  type Clip,
+} from '@robos/protocol'
 import { join } from 'node:path'
 import installer from '@ffmpeg-installer/ffmpeg'
 
-const filePattern = /^(\d{13})\.mp4$/
+const filePattern = /^(?:(cams3|testCamera)-)?(\d{13})\.mp4$/
+type Options = { source?: Clip['source']; trigger?: RecordingTrigger; profile?: RecordingProfile }
+const managedFile =
+  /^(?:(?:cams3|testCamera)-)?(\d{13})\.(?:mp4(?:\.(?:json|jpg))?|part(?:\.interrupted)?)$/
 const binary = process.env.FFMPEG_PATH || installer.path
 export class Recorder {
   private process?: ChildProcessWithoutNullStreams
   private timer?: NodeJS.Timeout
   private finished?: Promise<void>
-  private busy = false
+  private deadline?: NodeJS.Timeout
+  private metadata = new Map<string, ClipInfo>()
+  private interrupted = false
+  private archivedBytes?: number
   private stopping = false
   started: number | null = null
   available = spawnSync(binary, ['-version'], { timeout: 4000 }).status === 0
@@ -28,48 +45,93 @@ export class Recorder {
   ) {
     mkdirSync(dir, { recursive: true })
     // Recover fragmented files to a separate, clearly identified area.
-    for (const name of readdirSync(dir))
-      if (/^\d{13}\.part$/.test(name)) renameSync(join(dir, name), join(dir, name + '.interrupted'))
+    for (const name of readdirSync(dir)) {
+      if (/^(?:(?:cams3|testCamera)-)?\d{13}\.part$/.test(name))
+        renameSync(join(dir, name), join(dir, name + '.interrupted'))
+      if (!filePattern.test(name)) continue
+      const path = this.path(name)
+      if (!existsSync(path + '.json')) continue
+      try {
+        if (statSync(path + '.json').size > 1024) continue
+        const info = clipInfo.parse(JSON.parse(readFileSync(path + '.json', 'utf8')))
+        this.metadata.set(name, { ...info, thumbnail: info.thumbnail && existsSync(path + '.jpg') })
+      } catch {
+        /* A missing or incomplete index must never hide a playable clip. */
+      }
+    }
   }
   path(id: string) {
     if (!filePattern.test(id)) throw new Error('id')
     return join(this.dir, id)
   }
-  list() {
+  remove(id: string) {
+    const path = this.path(id)
+    if (!existsSync(path)) return false
+    for (const file of [path + '.jpg', path + '.json', path]) if (existsSync(file)) unlinkSync(file)
+    this.archivedBytes = undefined
+    this.metadata.delete(id)
+    return true
+  }
+  list(): Clip[] {
     return readdirSync(this.dir)
       .filter((n) => filePattern.test(n))
-      .sort()
-      .reverse()
-      .map((id) => ({ id, time: Number(id.split('.')[0]), bytes: statSync(this.path(id)).size }))
+      .map((id) => {
+        const [, source, time] = filePattern.exec(id)!
+        return {
+          id,
+          time: Number(time),
+          source: source as Clip['source'],
+          info: this.metadata.get(id),
+          bytes: statSync(this.path(id)).size,
+        }
+      })
+      .sort((a, b) => b.time - a.time)
   }
   usage() {
     const { bsize, bavail } = statfsSync(this.dir)
     return {
       limit: this.limit,
       used: readdirSync(this.dir)
-        .filter((n) => /^\d{13}\.(mp4|part(\.interrupted)?)$/.test(n))
+        .filter((n) => managedFile.test(n))
         .reduce((sum, n) => sum + statSync(join(this.dir, n)).size, 0),
       free: bsize * bavail,
     }
   }
   cleanup(days: number) {
+    this.archivedBytes = undefined
     for (const file of readdirSync(this.dir)) {
-      if (!/^\d{13}\.(mp4|part\.interrupted)$/.test(file)) continue
-      if (Number(file.slice(0, 13)) < Date.now() - days * 86400000) unlinkSync(join(this.dir, file))
+      const match = managedFile.exec(file)
+      if (!match || file.endsWith('.part') || Number(match[1]) >= Date.now() - days * 86400000) continue
+      if (filePattern.test(file)) this.remove(file)
+      else if (existsSync(join(this.dir, file))) unlinkSync(join(this.dir, file))
     }
   }
-  private room() {
-    const { used, limit, free } = this.usage()
-    return used + 1024 * 1024 < limit && free > 128 * 1024 * 1024
+  private room(active?: string) {
+    // Count finalized files once per recording and after cleanup. Only the partial grows per frame.
+    const partial = active && existsSync(active) ? statSync(active).size : 0
+    if (!active || this.archivedBytes === undefined) this.archivedBytes = this.usage().used - partial
+    const { bsize, bavail } = statfsSync(this.dir)
+    return this.archivedBytes + partial + 1024 * 1024 < this.limit && bsize * bavail > 128 * 1024 * 1024
   }
-  start(frame: () => Promise<Buffer>, fps: number) {
+  start(
+    frame: () => Promise<Buffer>,
+    fps: number,
+    { source, trigger = 'manual', profile = defaultRecording }: Options = {},
+  ) {
+    if (!Number.isFinite(fps) || fps <= 0) return false
     if (this.process || !this.available) return false
     if (!this.room()) {
       this.report('storage')
       return false
     }
     const time = Date.now(),
-      partial = join(this.dir, time + '.part')
+      base = (source ? source + '-' : '') + time,
+      partial = join(this.dir, base + '.part')
+    const id = base + '.mp4'
+    if (existsSync(this.path(id)) || existsSync(partial)) return false
+    let first: Buffer | undefined,
+      frames = 0
+    this.interrupted = false
     this.started = time
     const proc = (this.process = spawn(binary, [
       '-loglevel',
@@ -90,7 +152,7 @@ export class Recorder {
       '-threads',
       '1',
       '-crf',
-      '22',
+      String({ compact: 28, standard: 22, high: 18 }[profile.quality]),
       '-g',
       String(fps * 2),
       '-pix_fmt',
@@ -104,15 +166,43 @@ export class Recorder {
     proc.stdout.resume()
     proc.stderr.resume()
     proc.stdin.on('error', () => {
-      void this.stop()
+      void this.stop(true)
     })
     proc.on('error', () => this.report('recorderError'))
     this.finished = new Promise((resolve) =>
-      proc.once('close', (code) => {
+      proc.once('close', async (code) => {
+        this.stopping = true
+        clearTimeout(this.deadline)
         clearInterval(this.timer)
         try {
           if (code === 0 && existsSync(partial) && statSync(partial).size > 1024) {
-            renameSync(partial, this.path(time + '.mp4'))
+            const path = this.path(id)
+            // Keep the video when a preview fails. The first submitted frame needs no video decode.
+            const poster = first
+              ? await sharp(first, { limitInputPixels: 1280 * 720 })
+                  .resize({ width: 384, withoutEnlargement: true })
+                  .jpeg({ quality: 74 })
+                  .toBuffer()
+                  .catch(() => null)
+              : null
+            renameSync(partial, path)
+            const info = {
+              trigger,
+              durationMs: Math.max(1, Math.round((frames * 1000) / fps)),
+              quality: profile.quality,
+              interrupted: this.interrupted,
+              thumbnail: false,
+            }
+            try {
+              if (poster) {
+                writeFileSync(path + '.jpg', poster, { mode: 0o600, flag: 'wx' })
+                info.thumbnail = true
+              }
+              writeFileSync(path + '.json', JSON.stringify(info), { mode: 0o600, flag: 'wx' })
+            } catch {
+              this.report('storage')
+            }
+            this.metadata.set(id, info)
             this.report('recordEnd')
           } else this.report('recorderError')
         } catch {
@@ -124,30 +214,39 @@ export class Recorder {
         resolve()
       }),
     )
+    let busy = false
     const push = async () => {
-      if (this.busy || this.stopping || proc.stdin.writableNeedDrain) return
-      this.busy = true
+      if (busy || this.stopping || proc.stdin.writableNeedDrain) return
+      busy = true
       try {
-        if (!this.room()) {
+        if (!this.room(partial)) {
           this.report('storage')
-          void this.stop()
+          void this.stop(true)
           return
         }
         const jpeg = await frame()
-        if (this.process === proc && !this.stopping) proc.stdin.write(jpeg)
+        if (this.process === proc && !this.stopping) {
+          proc.stdin.write(jpeg)
+          first ??= jpeg
+          frames++
+        }
       } catch {
-        this.report('interrupted')
-        void this.stop()
+        if (this.process === proc) void this.stop(true)
       } finally {
-        this.busy = false
+        busy = false
       }
     }
+    if (profile.seconds > 0) this.deadline = setTimeout(() => void this.stop(), profile.seconds * 1000)
     this.timer = setInterval(push, 1000 / fps)
     void push()
     return true
   }
-  async stop() {
+  async stop(interrupted = false) {
     if (!this.process) return
+    if (this.stopping) return this.finished
+    clearTimeout(this.deadline)
+    this.interrupted = interrupted
+    if (interrupted) this.report('interrupted')
     this.stopping = true
     clearInterval(this.timer)
     const proc = this.process

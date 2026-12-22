@@ -96,3 +96,23 @@ test('Ollama-compatible stub cannot issue motion and a suggestion requires confi
     rmSync(data, { recursive: true, force: true })
   }
 })
+
+test('a recording rule passes its trigger, timer and quality to the recorder', () => {
+  const perform = vi.fn(() => true)
+  const recording = { quality: 'high' as const, seconds: 60 }
+  const rule = {
+    id: randomUUID(),
+    trigger: 'distance' as const,
+    value: 40,
+    actions: ['record' as const],
+    recording,
+    cooldown: 10,
+    delay: 0,
+    enabled: true,
+  }
+  const rules = new Rules([rule], perform, () => {})
+  const state = new SimulatedRobotAdapter().sample(Date.now()) as State
+  rules.tick({ ...state, distance: 25 })
+  rules.tick({ ...state, distance: 23 })
+  expect(perform).toHaveBeenCalledExactlyOnceWith('record', 'distance', recording)
+})

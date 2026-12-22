@@ -36,8 +36,17 @@ export const deviceChange = z
   .strict()
 export type Change = z.infer<typeof deviceChange>
 export const action = z.enum(['eco', 'cameraOnly', 'lightsOff', 'stop', 'record', 'finish', 'notify'])
+export const recordingProfile = z
+  .object({
+    seconds: z.number().int().min(0).max(86400),
+    quality: z.enum(['compact', 'standard', 'high']),
+  })
+  .strict()
+export type RecordingProfile = z.infer<typeof recordingProfile>
+export const defaultRecording: RecordingProfile = { seconds: 0, quality: 'standard' }
 export const automation = z
   .object({
+    recording: recordingProfile.optional(),
     trigger: z.enum(['battery', 'distance', 'offline', 'time', 'recording', 'motion', 'person']),
     value: z.number().int().min(0).max(1439),
     actions: z.array(action).min(1).max(5),
@@ -79,7 +88,25 @@ export type Drive = Extract<Command, { messageType: 'drive' }>
 export type Kind = Command['messageType']
 export type Level = 'ok' | 'info' | 'warning' | 'critical'
 export type Event = { id: number; time: number; event: string; detail: string; level: Level }
-export type Clip = { id: string; bytes: number; time: number }
+export const recordingTrigger = z.enum(['manual', 'aiAction', ...automation.shape.trigger.options])
+export type RecordingTrigger = z.infer<typeof recordingTrigger>
+export const clipInfo = z
+  .object({
+    trigger: recordingTrigger,
+    durationMs: z.number().int().positive(),
+    interrupted: z.boolean(),
+    thumbnail: z.boolean(),
+    quality: recordingProfile.shape.quality,
+  })
+  .strict()
+export type ClipInfo = z.infer<typeof clipInfo>
+export type Clip = {
+  info?: ClipInfo
+  source?: 'cams3' | 'testCamera'
+  id: string
+  bytes: number
+  time: number
+}
 export type Capability =
   | 'drive'
   | 'range'
@@ -130,6 +157,7 @@ export type State = Telemetry & {
   vision: { motion: boolean; ms: number; model: boolean; objects: Detection[] } | null
   owner: string | null
   lease: string | null
+  benchRecording: boolean
   recording: number | null
   events: Event[]
   ai: boolean
@@ -163,3 +191,4 @@ export type Diagnostics = {
   used: number
   limit: number
 }
+export * from './devices'

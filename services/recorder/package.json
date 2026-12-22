@@ -5,7 +5,9 @@
   "type": "module",
   "exports": "./index.ts",
   "dependencies": {
-    "@ffmpeg-installer/ffmpeg": "^1.1.0"
+    "@ffmpeg-installer/ffmpeg": "^1.1.0",
+    "@robos/protocol": "workspace:*",
+    "sharp": "^0.35.6"
   },
   "devDependencies": {},
   "scripts": {}

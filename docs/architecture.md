@@ -1,12 +1,17 @@
 # Architecture
 
-The Pi is a central server. The proposed physical layout has a separate CyberPi and a separate U174-B on a private network. Video never passes through the motion controller. The shipped runtime substitutes two in-process simulated devices behind one logical robot ID.
+The Pi is a central server. The proposed physical layout has a separate CyberPi and a separate U174-B on a private network. Video never passes through the motion controller. The default robot combines two simulated devices. A second read-only group accepts [independent device connections](device-pairing.md) through the API.
 
 ```mermaid
 flowchart LR
   UI[React browser] <-->|authenticated control and state WS| API[Fastify authority]
   UI <-->|REST and authenticated JPEG / MP4| API
   API --> DB[(SQLite)]
+  Device[Controller or test sender] -->|telemetry| Bench[Read-only device gateway]
+  Cam[CamS3 or test sender] -->|JPEG and RSSI| Bench
+  Bench --> API
+  Bench --> Capture2[Separate FFmpeg process]
+  Capture2 --> Private[(Admin archive)]
   API --> Controller[SimulatedRobotAdapter]
   API --> Camera[SimulatedCameraAdapter]
   Camera --> Capture[FFmpeg process]
@@ -15,6 +20,8 @@ flowchart LR
   API -. optional questions .-> Ollama
   API -. bounded JPEG inference .-> Vision[OpenCV service]
 ```
+
+The gateway holds fresh telemetry and one sanitized JPEG in memory. SQLite persists enrollment and capability declarations. The controller and camera have independent credentials and stream sequences. The logical group has no movement interface. Device media never enters simulator MQTT, AI or automation. Its recording lifecycle is independent from the browser and the simulator, and depends on the API process.
 
 ## Boundaries
 

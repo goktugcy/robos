@@ -39,6 +39,7 @@ services:
       ROBOS_DATA: /storage/server
       ROBOS_MEDIA: /media/robos
       ROBOS_QUOTA_MB: ${ROBOS_QUOTA_MB:-2048}
+      ROBOS_BENCH_QUOTA_MB: ${ROBOS_BENCH_QUOTA_MB:-1024}
       ROBOS_RETENTION_DAYS: ${ROBOS_RETENTION_DAYS:-14}
       MQTT_URL: mqtt://mqtt:1883
       MQTT_PASSWORD_FILE: /keys/mqtt

@@ -7,6 +7,7 @@ for (const key of [
   'ROBOS_VISION_URL',
   'VISION_SECRET_FILE',
   'ROBOS_QUOTA_MB',
+  'ROBOS_BENCH_QUOTA_MB',
   'ROBOS_RETENTION_DAYS',
 ])
   delete process.env[key]

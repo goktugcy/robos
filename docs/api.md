@@ -20,6 +20,14 @@ Use the same origin as the browser. All paths below are relative to `/api/v1`. S
 | POST /ai/confirm, /ai/vision | Confirm a JSON action string or toggle camera analysis via enabled |
 | GET /diagnostics | Node CPU, RSS, uptime, storage, quota and free space |
 
+## Recording profiles and paired devices
+
+POST /recordings accepts `{"start":true,"profile":{"seconds":60,"quality":"standard"}}`. The profile is optional. Use an integer from 0 to 86400 seconds. Zero means until stopped or interrupted. Quality choices compact, standard and high use H.264 CRF 28, 22 and 18. The server owns the timer. Stop with `{"start":false}`. An automation may carry the same profile in `recording` for its record action. Automated capture is limited to simulation.
+
+New clip entries include `info` with trigger, quality, interruption status, thumbnail availability and durationMs calculated from frames submitted at the selected encoding rate. Existing files can lack these fields. GET /recordings/{id}/thumbnail reads the authenticated JPEG preview. Filtering uses browser-local start date and time. A time range crossing midnight matches either side of midnight. Scheduled actions use server time.
+
+See [device pairing and ingress](device-pairing.md) for the separate administrator-only archive, device registration and stream protocol. GET /devices alone retains the simulator inventory.
+
 ## WebSocket
 
 Version 1 envelopes use protocolVersion, messageId (UUID), robotId (`mbot2-01`), deviceId (`cyberpi`), timestamp (Unix ms), sequence (positive, strictly increasing per connection), messageType and payload. Drive also requires commandExpiration in Unix ms. The server sends telemetry and ack/error frames. Responses reference the originating messageId in payload.request. Reasons are stable codes.

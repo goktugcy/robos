@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0 development preview · 2026-12-22
+
+- Added admin-managed device enrollment and revocation, telemetry and independent camera monitoring. The simulator remains the only motion target.
+- Added a PlatformIO build for the newer U174-B, a USB configuration helper and two synthetic senders. Hardware validation remains open.
+- Added independent archive quotas, thumbnail generation, timed and quality-controlled recording, daily grouping, time and event filters and interruption tracking.
+- Fixed a duplicate gamepad disconnect transition that could cancel the next keyboard input.
+
 ## 0.1.0 development preview · 2026-12-22
 
 - Added the simulation-first console, authenticated API, SQLite history and bilingual UI.

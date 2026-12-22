@@ -207,7 +207,10 @@ export default function Pilot({ s }: { s: State }) {
       if (document.hidden) release()
     }
     function disconnection() {
-      neutral = false
+      // Consume this transition once. The next poll must not stop a fresh keyboard command.
+      if (!padId) return
+      padId = ''
+      setPad('')
       stop()
     }
     window.addEventListener('gamepaddisconnected', disconnection)
