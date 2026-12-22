@@ -24,6 +24,10 @@ Visit [the local console](http://127.0.0.1:5173). The API listens on loopback po
 5. Start recording from the camera toolbar. You can close the browser, return and stop recording. View, filter, download or delete clips in **Recordings**. Camera uses a fixed workshop test image with a live UTC clock and simulated heading. The scene does not represent the obstacle arena. No microphone is used.
 6. Try a rule under **Automations**, for example battery ≤ 20% → Eco. Set the simulated battery to 19% under Hardware. Verify the event and mode, then restore the battery and power profile.
 
+## Power management
+
+Use **Power management** to compare the simulator presets or save one custom profile. Set the wheel speed limit, sampling interval, camera frame rate and JPEG quality, display brightness, lights, sound and optional vision processing. A profile change releases the pilot. A running camera recording continues. Review the estimated runtime, warning threshold, recent profile changes and up to 24 hours of battery history. These estimates describe the simulator only. See the [power settings](docs/api.md#simulator-power).
+
 ## Device monitoring and recording
 
 Open **Hardware → Manage devices** as administrator. Pair an independent test camera or test controller by following the [device guide in English and Turkish](docs/device-pairing.md). You can use either one on its own. There is no automatic discovery or physical driving. Bench media lives on the Devices page, separate from the simulator.

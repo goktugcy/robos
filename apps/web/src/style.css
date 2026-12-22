@@ -1951,3 +1951,293 @@ input {
     grid-column: 1/-1;
   }
 }
+.powerLayout {
+  display: grid;
+  grid-template-columns: minmax(340px, 0.88fr) minmax(0, 1.4fr);
+  gap: var(--gap);
+}
+.batterySummary {
+  justify-content: space-between;
+}
+.batteryValues,
+.batteryValues p,
+.batterySummary form,
+.energyLegend,
+.energyLegend span,
+.profilePanel button,
+.profileEntry,
+.powerActions,
+.powerChecks,
+.powerToggle {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.batterySummary form {
+  align-items: end;
+  margin-top: auto;
+}
+.batterySummary label {
+  flex: 1;
+}
+.batterySummary .btn {
+  height: 44px;
+}
+.batteryValues {
+  gap: 26px;
+}
+.batteryValues strong {
+  font-size: 45px;
+  line-height: 1.2;
+  font-weight: 600;
+  letter-spacing: -0.05em;
+}
+.batteryValues small {
+  font-size: 24px;
+  margin-left: 3px;
+}
+.batteryValues b {
+  font: 17px var(--mono);
+}
+.batteryGauge {
+  display: flex;
+  gap: 3px;
+  height: 21px;
+  position: relative;
+}
+.batteryGauge i {
+  flex: 1;
+  background: #283344;
+  border-radius: 2px;
+}
+.batteryGauge .charged {
+  background: var(--green);
+}
+.batteryGauge.reserve .charged,
+.energyLegend span + span:before {
+  background: var(--amber);
+}
+.batteryGauge span {
+  position: absolute;
+  inset-block: -4px;
+  border-left: 2px solid var(--amber);
+  box-shadow: 0 0 0 1px var(--card);
+}
+.batteryPlot {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-block: 8px 18px;
+}
+.batteryPlot .tabs {
+  white-space: nowrap;
+}
+.batteryPlot .tabs button {
+  min-width: 58px;
+}
+.powerGraph,
+.batteryPlot > p {
+  flex: auto;
+  min-height: 170px;
+  position: relative;
+  margin-inline: 12px;
+}
+.powerGraph > .recharts-responsive-container {
+  position: absolute;
+  inset: 0;
+}
+.batteryPlot > p {
+  display: grid;
+  place-items: center;
+}
+.energyLegend {
+  justify-content: center;
+  font-size: 12px;
+  color: var(--muted);
+  gap: 24px;
+}
+.energyLegend span:before {
+  content: '';
+  width: 14px;
+  height: 3px;
+  background: var(--green);
+  border-radius: 6px;
+}
+.profilePanel {
+  padding: 4px 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.profilePanel .panelHead {
+  padding-inline: 8px;
+}
+.profilePanel button {
+  border: 1px solid transparent;
+  flex: 1;
+  min-height: 46px;
+  border-radius: 8px;
+  text-align: left;
+  padding: 8px 10px;
+  gap: 12px;
+  font-size: 14px;
+}
+.profilePanel button:disabled,
+.profileEditor:disabled :is(input, select) {
+  opacity: 1;
+}
+.profilePanel button small {
+  margin-left: auto;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.profilePanel button svg {
+  color: var(--muted);
+}
+.profilePanel button i {
+  width: 17px;
+}
+.profilePanel button:hover:enabled {
+  background: #192430;
+}
+.profilePanel button[aria-pressed='true'] {
+  background: #0f2b3d;
+  border-color: #205470;
+  color: var(--blue);
+}
+.profilePanel button[aria-pressed='true'] :is(svg, small) {
+  color: inherit;
+}
+.profilePanel p,
+.powerLog p {
+  font-size: 13px;
+  line-height: 1.55;
+  padding: 8px 8px 0;
+}
+.powerFields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px 26px;
+}
+.profileEditor {
+  justify-content: space-between;
+}
+.profileEditor .range input {
+  height: 20px;
+  margin-top: 3px;
+}
+.powerChecks {
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.profileEditor .powerToggle {
+  flex-direction: row;
+  border: 1px solid #303c4b;
+  padding: 10px 13px;
+  border-radius: 9px;
+  cursor: pointer;
+  min-height: 43px;
+}
+.powerToggle input {
+  width: 16px;
+  height: 16px;
+}
+.powerActions {
+  justify-content: flex-end;
+}
+.powerActions .btn {
+  min-height: 42px;
+}
+.powerLog p {
+  padding: 0 20px 20px;
+}
+.profileEntry {
+  border-top: 1px solid var(--line);
+  padding: 15px 20px;
+  font-size: 13px;
+}
+.profileEntry svg {
+  color: var(--blue);
+}
+.profileEntry time {
+  font: 12px var(--mono);
+  margin-left: auto;
+  color: var(--muted);
+}
+@media (max-width: 1120px) and (min-width: 810px) {
+  .powerLayout {
+    grid-template-columns: minmax(325px, 1fr) minmax(0, 1.25fr);
+  }
+  .batteryPlot .panelHead {
+    height: auto;
+    flex-wrap: wrap;
+    gap: 14px;
+    padding: 10px 16px;
+  }
+  .profilePanel button {
+    gap: 8px;
+  }
+  .profilePanel button i {
+    width: 0;
+  }
+  .powerFields {
+    gap: 16px;
+  }
+}
+@media (max-width: 809px) {
+  .powerLayout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .powerGraph {
+    min-height: 182px;
+  }
+  .profilePanel button {
+    min-height: 50px;
+  }
+}
+@media (max-width: 530px) {
+  .batteryPlot .panelHead {
+    flex-direction: column;
+    height: auto;
+    align-items: stretch;
+    padding: 10px 16px;
+    gap: 14px;
+  }
+  .powerFields {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  .batteryValues {
+    gap: 18px;
+  }
+  .profilePanel button {
+    font-size: 13px;
+    gap: 7px;
+    padding-inline: 6px;
+  }
+  .profilePanel button i {
+    display: none;
+  }
+  .profilePanel button small {
+    font-size: 11px;
+  }
+  .profilePanel button svg {
+    width: 15px;
+  }
+  .profileEntry {
+    flex-wrap: wrap;
+    padding: 14px;
+  }
+  .profileEntry time {
+    font-size: 11px;
+  }
+  .powerChecks {
+    gap: 8px;
+  }
+  .batterySummary input {
+    width: 100%;
+  }
+  .powerActions .btn.primary {
+    flex: 1;
+  }
+}

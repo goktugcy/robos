@@ -1,5 +1,6 @@
 import {
   WATCHDOG,
+  defaultPower,
   validTime,
   type Capability,
   type Change,
@@ -7,7 +8,7 @@ import {
   type Mode,
   type Telemetry,
 } from '@robos/protocol'
-import { suspended, type RobotAdapter } from '@robos/shared'
+import { powerFor, suspended, type RobotAdapter } from '@robos/shared'
 export { SimulatedCameraAdapter } from './camera'
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
@@ -37,6 +38,10 @@ export class SimulatedRobotAdapter implements RobotAdapter {
   low = 20
   threshold = 20
   mode: Mode = 'balanced'
+  custom = { ...defaultPower }
+  get power() {
+    return powerFor(this.mode, this.custom)
+  }
   lights = '#00baff'
   display = 'RobOS'
   volume = 25
@@ -74,18 +79,22 @@ export class SimulatedRobotAdapter implements RobotAdapter {
     return !!(this.left || this.right || this.target.left || this.target.right)
   }
   get drain() {
+    // Illustrative percentage points per second. This is not a measured battery curve.
+    const p = this.power
     return (
-      (suspended(this.mode) ? 0.003 : this.mode === 'eco' ? 0.006 : 0.009) +
+      0.002 +
+      (suspended(this.mode) ? 0 : 0.002) +
+      0.001 * (250 / p.sampleMs) +
+      (0.0015 * p.brightness) / 100 +
+      (p.lighting && this.lights !== '#000000' ? 0.001 : 0) +
+      (this.camera ? p.fps * p.jpegQuality * 0.000005 : 0) +
       (Math.abs(this.left) + Math.abs(this.right)) * 0.024
     )
   }
   apply(change: Change) {
+    if (change.mode || (change.custom && this.mode === 'custom')) this.disarm()
     Object.assign(this, change)
-    if (suspended(this.mode) || this.mode === 'eco') this.lights = '#000000'
-    if (suspended(this.mode)) {
-      this.volume = 0
-      this.display = ''
-    }
+    // Preserve user preferences while the active profile suppresses their output.
     if (!this.ready || this.obstacle || this.range() <= this.threshold) this.halt()
   }
   arm(lease: string) {
@@ -124,7 +133,7 @@ export class SimulatedRobotAdapter implements RobotAdapter {
       this.halt()
       return true
     }
-    const limit = this.mode === 'eco' ? 0.25 : 0.6
+    const limit = this.power.maxSpeedCm / 100
     this.target = { left: left * limit, right: right * limit }
     this.until = Math.min(command.commandExpiration, now + WATCHDOG)
     return true
@@ -134,8 +143,7 @@ export class SimulatedRobotAdapter implements RobotAdapter {
     this.last = now
     const dt = clamp(elapsed / 1000, 0, 0.1)
     if (this.active && !this.stale) {
-      if (!this.heartbeat || now - this.heartbeat >= (suspended(this.mode) ? 1000 : 100))
-        this.heartbeat = now
+      if (!this.heartbeat || now - this.heartbeat >= this.power.sampleMs) this.heartbeat = now
       this.battery = Math.max(0, this.battery - this.drain * dt)
     }
     if (!this.ready || now >= this.until || elapsed < 0 || elapsed > WATCHDOG) {
@@ -156,7 +164,9 @@ export class SimulatedRobotAdapter implements RobotAdapter {
   sample(time: number): Telemetry {
     const valid = this.active && !this.stale
     const poll = valid && !suspended(this.mode)
-    const t = time / 1000
+    const power = this.power
+    // Rate-limit nonessential readings only. Proximity and the watchdog still run on every tick.
+    const t = (Math.floor(time / power.sampleMs) * power.sampleMs) / 1000
     const noise = Math.sin(t * 3.7) + Math.cos(8.3 * t) * 0.6 + Math.sin(t / 3)
     return {
       time,
@@ -165,9 +175,11 @@ export class SimulatedRobotAdapter implements RobotAdapter {
       online: this.active,
       camera: this.camera,
       mode: this.mode,
-      display: this.display,
-      volume: this.volume,
-      lights: this.lights,
+      power,
+      custom: this.custom,
+      display: power.brightness ? this.display : '',
+      volume: power.sound ? this.volume : 0,
+      lights: power.lighting ? this.lights : '#000000',
       low: this.low,
       threshold: this.threshold,
       obstacle: this.obstacle,
@@ -190,7 +202,7 @@ export class SimulatedRobotAdapter implements RobotAdapter {
         : null,
       latency: valid ? Math.max(0, Math.round(this.latency + noise * 3)) : null,
       delay: this.latency,
-      fps: this.mode === 'eco' ? 2 : this.mode === 'performance' ? 8 : 4,
+      fps: power.fps,
     }
   }
 }

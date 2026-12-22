@@ -10,9 +10,18 @@ export class SimulatedCameraAdapter implements CameraAdapter {
   private canvas = createCanvas(1280, 720)
   private cache?: Promise<Buffer>
   private next = 0
+  private quality = 0
+  private rate = 0
   frame(s: Telemetry) {
     if (!s.camera) return Promise.reject(new Error('camera'))
-    if (!this.cache || s.time >= this.next) {
+    if (
+      !this.cache ||
+      s.time >= this.next ||
+      this.quality !== s.power.jpegQuality ||
+      this.rate !== s.fps
+    ) {
+      this.quality = s.power.jpegQuality
+      this.rate = s.fps
       this.next = s.time + 1000 / s.fps
       this.cache = this.render(s)
     }
@@ -28,6 +37,6 @@ export class SimulatedCameraAdapter implements CameraAdapter {
     ctx.fillStyle = 'white'
     ctx.fillText(new Date(s.time).toISOString().slice(0, 19).replace('T', ' ') + 'Z', 1040, 44)
     if (s.heading !== null && s.heading !== 0) ctx.fillText(s.heading + '°', 623, 407)
-    return this.canvas.encode('jpeg', 88)
+    return this.canvas.encode('jpeg', s.power.jpegQuality)
   }
 }

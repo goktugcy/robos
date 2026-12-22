@@ -37,3 +37,27 @@ Acquire, stop, release, emergency and heartbeat have empty object payloads. Send
 ## MQTT
 
 The only publisher topic is `robos/v1/mbot2-01/telemetry`. A JSON object contains time, battery, distance, signal, speed, light and latency with unavailable fields nullable. Units are Unix ms, %, cm, dBm, m/s, % and ms. QoS 0, no retain, no command topic. The bundled ACL grants only this write. No stream, credentials or lease is published. The server continues without the broker.
+
+## Simulator power
+
+`PATCH /settings` accepts an optional mode of `custom` and a complete `custom` object. Administrators can send the two together to save and activate a profile. The profile persists in the existing SQLite settings row. Example payload
+
+```json
+{
+  "mode": "custom",
+  "custom": {
+    "maxSpeedCm": 30,
+    "fps": 4,
+    "jpegQuality": 80,
+    "sampleMs": 500,
+    "brightness": 50,
+    "lighting": false,
+    "sound": true,
+    "vision": false
+  }
+}
+```
+
+The [profile schema](../packages/protocol/power.ts) bounds speed to 10–60 cm/s, FPS to 2, 4 or 8, JPEG quality to 50–95, sensor interval to 100, 250, 500 or 1000 ms and brightness to 0–100%. Vision permission still requires the configured worker and its separate enable switch. GET /robots and WebSocket state include the saved custom profile and the effective `power` settings. Changing the active profile releases the drive lease. Preferences for display, sound and lights survive temporary suppression.
+
+GET /power/history returns the final battery reading per minute for the last 24 hours and the 50 latest retained profile events. A missing or stale controller gives a null history reading. The browser combines recent live data with those readings and leaves gaps for missing periods. All figures refer to the simulator. Estimated minutes use current battery divided by the simulated discharge rate, which varies with wheel velocity, camera settings, display, lighting and sensor cadence. No physical power bank, charging state or battery voltage is inferred.

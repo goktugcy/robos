@@ -79,7 +79,7 @@ export async function createServer(
     cam = new SimulatedCameraAdapter()
   const latch = join(data, 'emergency')
   bot.emergency = existsSync(latch)
-  let settings = await store.get<Change>('profile', {})
+  let settings = deviceChange.parse(await store.get<Change>('profile', {}))
   bot.apply(settings)
   let events = (await store.recent()) as Event[]
   function log(event: string, level: Level = 'info', detail = '') {
@@ -162,6 +162,7 @@ export async function createServer(
   app.get(v + '/control', { websocket: true }, (ws, req) => control.connect(ws, req.account))
   app.get(v + '/robots', () => snapshot())
   app.get(v + '/events', () => store.recent())
+  app.get(v + '/power/history', () => store.powerHistory(Date.now()))
   app.get(v + '/sensors', () => store.history())
   app.get(v + '/devices', () => ({
     id: 'mbot2-01',
@@ -201,6 +202,7 @@ export async function createServer(
   function configure(change: Change) {
     if (
       change.mode ||
+      (change.custom && bot.mode === 'custom') ||
       change.stale ||
       change.online === false ||
       change.obstacle ||
@@ -208,13 +210,15 @@ export async function createServer(
       change.threshold
     )
       control.release()
+    const previous = bot.mode
     bot.apply(change)
-    if (!bot.camera || suspended(bot.mode)) vision.clear()
+    if (!bot.camera || !bot.power.vision) vision.clear()
     if (change.camera === false) void recorder.stop(true)
     if (change.mode) {
-      log('mode', 'info', change.mode)
+      if (previous !== change.mode || change.custom) log('mode', 'info', change.mode)
       void checkAI()
     }
+    if (change.custom && !change.mode && bot.mode === 'custom') log('mode', 'info', bot.mode)
     if (change.online !== undefined)
       log(change.online ? 'connected' : 'offline', change.online ? 'ok' : 'warning')
     if (change.camera !== undefined)
@@ -224,6 +228,7 @@ export async function createServer(
     if (change.lights) log('lighting', 'info', bot.lights)
     settings = {
       mode: bot.mode,
+      custom: bot.custom,
       lights: bot.lights,
       display: bot.display,
       volume: bot.volume,
@@ -409,7 +414,8 @@ export async function createServer(
     setInterval(() => control.publish(), 200),
     setInterval(() => {
       const s = snapshot()
-      const status = s.battery <= 5 ? 'critical' : s.battery <= s.low ? 'low' : ''
+      const status =
+        !s.online || s.stale ? '' : s.battery <= 5 ? 'critical' : s.battery <= s.low ? 'low' : ''
       if (status && warning !== status) log(status, status === 'critical' ? 'critical' : 'warning')
       warning = status
       const near = s.distance !== null && s.distance <= s.threshold
@@ -441,10 +447,7 @@ export async function createServer(
       recorder.cleanup(retention)
     }, 3600000),
     setInterval(
-      () =>
-        void vision.tick(bot.camera && !suspended(bot.mode) && bot.mode !== 'eco', () =>
-          cam.frame(bot.sample(Date.now())),
-        ),
+      () => void vision.tick(bot.camera && bot.power.vision, () => cam.frame(bot.sample(Date.now()))),
       500,
     ),
     setInterval(checkAI, 30000),

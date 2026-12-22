@@ -19,7 +19,6 @@ import { suspended, percentile } from '@robos/shared'
 import { Button } from '@robos/ui'
 import {
   Activity,
-  BatteryMedium,
   Bot,
   Cpu,
   Download,
@@ -35,11 +34,11 @@ import {
   Users,
   Volume2,
   Workflow,
-  Zap,
 } from 'lucide-react'
 import { Feed, Health, Telemetry, ActivityLog, Tag } from './Dashboard'
 import { Pairing, PairingLink } from './Pairing'
 import { Clips, CaptureOptions } from './Library'
+import { Power } from './Power'
 import { Lines } from './Pilot'
 import i18n, { t } from './i18n'
 import { useLive, attempt, configure, bytes, timeOf, client, download, usable } from './store'
@@ -260,7 +259,9 @@ function Accounts() {
 function Devices({ page, s, user }: Props) {
   const [color, setColor] = useState(s.lights),
     [text, setText] = useState(s.display)
-  const disabled = user.role !== 'admin' || suspended(s.mode) || !usable(s)
+  const blocked =
+    page === 'lighting' ? !s.power.lighting : page === 'audio' ? !s.power.sound : !s.power.brightness
+  const disabled = user.role !== 'admin' || blocked || !usable(s)
   const controls = (body: Change) => (
     <Button disabled={disabled} variant="primary" onClick={() => void configure(body)}>
       {t('save')}
@@ -280,6 +281,7 @@ function Devices({ page, s, user }: Props) {
   return (
     <div className="dashboard">
       <fieldset className="panel form" disabled={disabled}>
+        {blocked && <p>{t('powerBlocked')}</p>}
         {page === 'lighting' && (
           <>
             <h2>
@@ -335,7 +337,9 @@ function Devices({ page, s, user }: Props) {
               <Monitor />
               CyberPi
             </h2>
-            <div className="screen">{s.display}</div>
+            <div className="screen" style={{ filter: 'brightness(' + s.power.brightness + '%)' }}>
+              {s.display}
+            </div>
             <label>
               {t('text')}
               <input value={text} maxLength={80} onChange={(e) => setText(e.target.value)} />
@@ -630,7 +634,8 @@ function Assistant({ admin, s }: { admin: boolean; s: State }) {
           <Bot />
           mBot2-01
         </h2>
-        {ai?.vision && admin && (
+        {ai?.vision && !s.power.vision && <p>{t('powerBlocked')}</p>}
+        {ai?.vision && s.power.vision && admin && (
           <Flag
             label="vision"
             value={ai.analyze}
@@ -716,55 +721,16 @@ export default function Pages(props: Props) {
         </>
       )
     case 'power':
-      return (
-        <>
-          <div className="dashboard">
-            <section className="panel form">
-              <h2>
-                <Zap />
-                {t('profile')}
-              </h2>
-              <div className="grid grid-cols-2 gap-3">
-                {modes.map((mode) => (
-                  <Button
-                    key={mode}
-                    variant={s.mode === mode ? 'primary' : 'secondary'}
-                    disabled={!admin}
-                    onClick={() => void configure({ mode })}
-                  >
-                    {t(mode)}
-                  </Button>
-                ))}
-              </div>
-              <p>{t('offHelp')}</p>
-            </section>
-            <section className="panel form">
-              <h2>
-                <BatteryMedium />
-                {t('battery')} · {usable(s) ? s.battery : '—'}%
-              </h2>
-              <p>
-                {t('runtime')} · {s.runtime ?? '—'} {t('minutes')}
-              </p>
-              {admin && (
-                <NumberBox
-                  label="warning"
-                  value={s.low}
-                  min={6}
-                  max={50}
-                  unit="%"
-                  save={(low) => void configure({ low })}
-                />
-              )}
-            </section>
-          </div>
-          <Telemetry />
-        </>
-      )
+      return <Power s={s} admin={admin} />
     case 'lighting':
     case 'audio':
     case 'display':
-      return <Devices key={page} {...props} />
+      return (
+        <Devices
+          key={page + s.mode + String(s.power.brightness) + String(s.power.lighting)}
+          {...props}
+        />
+      )
     default:
       return <Navigate to="/" replace />
   }

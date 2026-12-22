@@ -2,6 +2,7 @@ import { createClient } from '@libsql/client'
 import { drizzle } from 'drizzle-orm/libsql'
 import { sqliteTable, text, integer } from 'drizzle-orm/sqlite-core'
 import { desc, eq, lt } from 'drizzle-orm'
+import { modes, type PowerHistory, type Mode } from '@robos/protocol'
 import { deviceStore } from './devices'
 import { readFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
@@ -61,6 +62,29 @@ export async function database(file: string) {
         .insert(samples)
         .values({ time, value: JSON.stringify(point) })
         .onConflictDoNothing()
+    },
+    async powerHistory(now: number): Promise<PowerHistory> {
+      const since = now - 86400000
+      const result = await client.execute({
+        sql: 'SELECT time, value FROM samples WHERE time IN (SELECT MAX(time) FROM samples WHERE time >= ? AND time <= ? GROUP BY time / 60000) ORDER BY time',
+        args: [since, now],
+      })
+      const changes = await db
+        .select({ time: audit.time, mode: audit.detail })
+        .from(audit)
+        .where(eq(audit.event, 'mode'))
+        .orderBy(desc(audit.id))
+        .limit(50)
+        .all()
+      return {
+        battery: result.rows.map((row) => ({
+          time: Number(row.time),
+          battery: JSON.parse(String(row.value)).battery ?? null,
+        })),
+        changes: changes.filter((row): row is { time: number; mode: Mode } =>
+          modes.includes(row.mode as Mode),
+        ),
+      }
     },
     async history() {
       return (await db.select().from(samples).orderBy(desc(samples.time)).limit(360).all())

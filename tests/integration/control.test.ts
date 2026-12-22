@@ -7,7 +7,7 @@ import { once } from 'node:events'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { WebSocket } from 'ws'
 import { createServer } from '@robos/api'
-import { robotId, TTL, type Kind, type ServerFrame, type State } from '@robos/protocol'
+import { defaultPower, robotId, TTL, type Kind, type ServerFrame, type State } from '@robos/protocol'
 const data = mkdtempSync(join(tmpdir(), 'robos-api-'))
 let app: Awaited<ReturnType<typeof createServer>>
 let origin: string, cookie: string, viewer: string
@@ -78,6 +78,7 @@ describe('access boundary', () => {
   it('requires login for state, video, downloads, API schema and settings', async () => {
     for (const path of [
       '/robots',
+      '/power/history',
       '/camera/frame',
       '/recordings/1234567890000.mp4',
       '/docs/json',
@@ -173,6 +174,65 @@ describe('control and recording lifecycle', () => {
     expect(res.status).toBe(206)
     expect((await res.arrayBuffer()).byteLength).toBe(128)
     await post('/settings', { camera: true })
+  })
+  it('validates custom power settings, revokes the running lease and keeps recording through standby', async () => {
+    const custom = { ...defaultPower, maxSpeedCm: 22, lighting: false }
+    for (const invalid of [
+      { ...custom, maxSpeedCm: 100 },
+      { ...custom, sampleMs: 15000 },
+      { ...custom, fps: 75 },
+      { ...custom, watchdog: false },
+    ]) {
+      expect((await post('/settings', { mode: 'custom', custom: invalid })).status).toBe(400)
+    }
+    expect((await post('/settings', { custom }, viewer)).status).toBe(403)
+    const c = await connect()
+    expect(await c.send('acquire')).toBe('ok')
+    expect(await c.send('drive')).toBe('ok')
+    expect((await post('/settings', { mode: 'custom', custom, low: 35 })).status).toBe(200)
+    expect(await state()).toMatchObject({
+      owner: null,
+      mode: 'custom',
+      speed: 0,
+      low: 35,
+      power: custom,
+    })
+    expect(await c.send('acquire')).toBe('ok')
+    await post('/settings', { custom: { ...custom, fps: 2 } })
+    expect((await state()).owner).toBeNull()
+    await post('/recordings', { start: true })
+    const started = (await state()).recording
+    expect(started).toBeTruthy()
+    await post('/settings', { mode: 'independent' })
+    expect(await state()).toMatchObject({
+      online: false,
+      camera: true,
+      runtime: null,
+      recording: started,
+    })
+    await post('/settings', { mode: 'custom' })
+    await post('/recordings', { start: false })
+    c.ws.close()
+    await app.close()
+    await start()
+    expect(await state()).toMatchObject({
+      mode: 'custom',
+      custom: { ...custom, fps: 2 },
+      owner: null,
+      recording: null,
+      low: 35,
+    })
+    const history = await fetch(origin + api + '/power/history', { headers: { cookie } }).then((r) =>
+      r.json(),
+    )
+    expect(history).toMatchObject({
+      changes: expect.arrayContaining([expect.objectContaining({ mode: 'custom' })]),
+    })
+    await post('/settings', { battery: 30 })
+    await expect
+      .poll(async () => (await state()).events.some((event) => event.event === 'low'), { timeout: 3500 })
+      .toBe(true)
+    await post('/settings', { mode: 'balanced', battery: 84, low: 20 })
   })
   it('keeps the stop latch and automation rules across restart, requires admin reset', async () => {
     const rules = [

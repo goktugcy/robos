@@ -31,6 +31,25 @@ reset|Emergency stop reset|Acil durdurma sıfırlandı
 profile|Power mode|Güç modu
 performance|Performance|Performans
 balanced|Balanced|Dengeli
+custom|Custom|Özel
+customProfile|Custom profile|Özel profil
+profileHistory|Profile history|Profil geçmişi
+batteryHistory|Battery history|Pil geçmişi
+estimateHelp|Estimate based on current simulated load.|Tahmin, simülatördeki anlık yüke dayanır.
+noBattery|Battery data unavailable|Pil verisi alınamıyor
+noProfileChanges|No profile changes yet.|Henüz profil değişikliği yok.
+defaults|Defaults|Varsayılanlar
+maxSpeedCm|Speed limit|Hız sınırı
+brightness|Display brightness|Ekran parlaklığı
+frameRate|Camera frame rate|Kamera kare hızı
+sampleRate|Sensor interval|Sensör aralığı
+jpegQuality|JPEG quality|JPEG kalitesi
+sound|Sound|Ses
+applyPower|Save and activate|Kaydet ve etkinleştir
+powerBlocked|The active power profile disables this feature.|Etkin güç profili bu özelliği kapatıyor.
+powerStops|Switching profiles ends the driving session. Camera recording continues.|Profil değiştiğinde sürüş oturumu sona erer. Kamera kaydı devam eder.
+customHelp|The sensor interval affects nonessential readings. Obstacle checks remain active. Camera analysis also requires an enabled vision service.|Sensör aralığı yardımcı ölçümleri etkiler. Engel kontrolü çalışmaya devam eder. Kamera analizi için görüntü işleme hizmeti de açık olmalıdır.
+showLess|Show less|Daha az göster
 eco|Eco|Ekonomi
 standby|Standby|Bekleme
 cameraOnly|Camera only|Yalnızca kamera

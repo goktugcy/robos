@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
-export const modes = ['performance', 'balanced', 'eco', 'standby', 'cameraOnly', 'independent'] as const
-export type Mode = (typeof modes)[number]
+import { modes, powerProfile, type Mode, type PowerProfile, type EffectivePower } from './power'
+export * from './power'
 export const robotId = 'mbot2-01'
 export const WATCHDOG = 300
 export const TTL = 230
@@ -27,6 +27,7 @@ export const deviceChange = z
     latency: z.number().int().min(0).max(500),
     threshold: z.number().min(10).max(100),
     mode: z.enum(modes),
+    custom: powerProfile,
     lights: z.string().regex(/^#[a-fA-F0-9]{6}$/),
     display: z.string().max(80),
     volume: z.number().int().min(0).max(100),
@@ -138,6 +139,8 @@ export type Telemetry = Sample & {
   threshold: number
   low: number
   mode: Mode
+  custom: PowerProfile
+  power: EffectivePower
   lights: string
   display: string
   volume: number
