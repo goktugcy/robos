@@ -32,5 +32,6 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       - run: uv venv --python 3.12 .tools/camera
       - run: uv pip install --python .tools/camera/bin/python platformio==6.2.0 pyserial==3.5
+      - run: .tools/camera/bin/python firmware/cyberpi/test_bridge.py
       - run: .tools/camera/bin/python firmware/cams3/test_provision.py
       - run: .tools/camera/bin/pio run -d firmware/cams3 -e u174b

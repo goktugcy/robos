@@ -102,10 +102,14 @@ export async function database(file: string) {
         .limit(50)
         .all()
       return {
-        battery: result.rows.map((row) => ({
-          time: Number(row.time),
-          battery: JSON.parse(String(row.value)).battery ?? null,
-        })),
+        battery: result.rows.map((row) => {
+          const value = JSON.parse(String(row.value))
+          return {
+            time: Number(row.time),
+            battery: value.battery ?? null,
+            ...(value.source === 'cyberpi' && { source: 'cyberpi' as const }),
+          }
+        }),
         changes: changes.filter((row): row is { time: number; mode: Mode } =>
           modes.includes(row.mode as Mode),
         ),

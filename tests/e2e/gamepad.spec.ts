@@ -1,6 +1,7 @@
 import '../setup'
 import { test, expect } from '@playwright/test'
 import { createServer } from '@robos/api'
+import { closeTestServer } from './closeTestServer'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -222,8 +223,7 @@ test('controller badge, local notices and the live diagram work before taking co
     await expect(chip).toHaveAccessibleName('Kumanda algılanmadı')
     expect(errors).toEqual([])
   } finally {
-    await page.close()
-    await app.close()
+    await closeTestServer(page, app)
     rmSync(dir, { recursive: true, force: true })
   }
 })

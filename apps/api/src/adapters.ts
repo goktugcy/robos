@@ -3,6 +3,7 @@ import {
   staleMs,
   type DeviceModel,
   type Measurements,
+  type SensorPoint,
   type Registration,
   type PairedDevice,
 } from '@robos/protocol'
@@ -11,6 +12,8 @@ export const frameTTL = 3000
 export class CyberPiAdapter {
   private sample: Measurements = {}
   private reportedAt = 0
+  private history: SensorPoint[] = []
+  private arrivals: number[] = []
   lastSeen = 0
   sequence = 0
   constructor(
@@ -18,18 +21,36 @@ export class CyberPiAdapter {
     readonly model: DeviceModel,
     readonly capabilities: Registration['capabilities'],
   ) {}
-  report(sample: Measurements, time: number) {
+  report(sample: Measurements, time: number, receivedAt = time) {
     const keys = Object.keys(sample) as (keyof Measurements)[]
     if (!keys.length || !keys.every((key) => this.capabilities.includes(key))) return false
+    if (this.model === 'cyberpi') {
+      const { distance, light, loudness } = sample
+      if (typeof distance === 'number' && (distance < 5 || distance >= 300)) return false
+      // One point per server second and a bounded window of actual arrival times.
+      const second = Math.floor(receivedAt / 1000) * 1000
+      this.history = this.history.filter((p) => second - p.time < 60_000 && p.time < second)
+      this.history.push({ time: second, distance, light, loudness })
+      this.arrivals = this.arrivals.filter((t) => receivedAt - t < 5000).slice(-99)
+      this.arrivals.push(receivedAt)
+    }
     this.sample = sample
     this.lastSeen = this.reportedAt = time
     return true
   }
-  status(now: number): Pick<PairedDevice, 'online' | 'lastSeen' | 'readings' | 'frame'> {
+  status(now: number): Pick<PairedDevice, 'online' | 'lastSeen' | 'readings' | 'frame' | 'monitor'> {
+    const times = this.arrivals.filter((t) => now - t < 5000)
+    const span = times[times.length - 1] - times[0]
     return {
       online: this.lastSeen > 0 && now - this.lastSeen < staleMs,
       lastSeen: this.lastSeen || null,
       readings: now - this.reportedAt < staleMs ? this.sample : {},
+      ...(this.model === 'cyberpi' && {
+        monitor: {
+          hz: span > 0 ? Math.round(((times.length - 1) * 10000) / span) / 10 : null,
+          history: this.history.filter((p) => now - p.time < 60_000),
+        },
+      }),
       frame: null,
     }
   }

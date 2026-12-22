@@ -34,6 +34,7 @@ import {
 import { Button } from '@robos/ui'
 import { get, request } from '@robos/sdk'
 import { Tag } from './Dashboard'
+import { CyberPiSetup, CyberPiMonitor, Reading } from './CyberPi'
 import i18n, { t } from './i18n'
 import { attempt, client, download, warn, manualProfile } from './store'
 const registry = '/devices/registry'
@@ -102,8 +103,13 @@ function Ticket({ ticket, model }: { ticket: Invitation; model: DeviceModel }) {
             pnpm device:demo {model} {location.origin}
           </code>
         </>
+      ) : model === 'cyberpi' ? (
+        <>
+          <p>{t('bridgeRun')}</p>
+          <code>uv run firmware/cyberpi/bridge.py {location.origin}</code>
+        </>
       ) : (
-        <p>{t(model === 'cams3' ? 'camProvision' : 'bridgeHelp')}</p>
+        <p>{t('camProvision')}</p>
       )}
     </div>
   )
@@ -139,7 +145,6 @@ function Slot({ slot, device, now }: { slot: DeviceSlot; device?: PairedDevice; 
     }
   }
   const ttl = device?.expires ? Math.max(0, Math.ceil((device.expires - now) / 1000)) : 0
-  const units = { battery: '%', signal: ' dBm', distance: ' cm', light: '%', line: '' }
   return (
     <section className={'panel form benchSlot' + (valid ? ' joined' : '')} aria-label={t(slot)}>
       <div className="flex items-center gap-3">
@@ -181,15 +186,19 @@ function Slot({ slot, device, now }: { slot: DeviceSlot; device?: PairedDevice; 
           {t(simulatedSource(model) ? 'simulation' : 'untested')}
         </span>
       </div>
-      {!device && (
-        <p>{t(simulatedSource(model) ? 'demoInfo' : model === 'cams3' ? 'camInfo' : 'bridgeHelp')}</p>
-      )}
+      {!device &&
+        (model === 'cyberpi' ? (
+          <CyberPiSetup />
+        ) : (
+          <p>{t(simulatedSource(model) ? 'demoInfo' : 'camInfo')}</p>
+        ))}
       {device?.expires &&
         (ticket?.id === device.id ? (
           <Ticket ticket={ticket} model={model} />
         ) : (
           <p>{t('inviteHidden')}</p>
         ))}
+      {device && valid && model === 'cyberpi' && <CyberPiMonitor device={device} now={now} />}
       {device && valid && (
         <div className="rows p-0">
           <div>
@@ -210,19 +219,9 @@ function Slot({ slot, device, now }: { slot: DeviceSlot; device?: PairedDevice; 
                   <span>{device.frame ? device.frame.width + ' × ' + device.frame.height : '—'}</span>
                 </div>
               )
-            const value = device.readings[k]
-            return (
-              <div key={k}>
-                {t(k)}
-                <span className="mono">
-                  {value === undefined
-                    ? '—'
-                    : Array.isArray(value)
-                      ? value.map((v) => (v ? '●' : '○')).join(' ')
-                      : value + units[k]}
-                </span>
-              </div>
-            )
+            if (model === 'cyberpi' && (k === 'distance' || k === 'light' || k === 'loudness'))
+              return null
+            return <Reading key={k} name={k} readings={device.readings} />
           })}
         </div>
       )}
@@ -353,7 +352,8 @@ export function Pairing() {
   const { data, isError } = useQuery({
     queryKey: [registry],
     queryFn: () => get(registry),
-    refetchInterval: 1000,
+    refetchInterval: (query) =>
+      query.state.data?.devices.some((d) => d.model === 'cyberpi' && d.online) ? 350 : 1000,
     gcTime: 0,
   })
   if (isError) return <div className="banner">{t('failed')}</div>

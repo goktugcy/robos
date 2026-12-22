@@ -12,6 +12,7 @@ import {
   measurements,
   registration,
   recordingProfile,
+  type Hardware,
   type Inventory,
   type Level,
 } from '@robos/protocol'
@@ -90,6 +91,14 @@ export function deviceGateway(app: FastifyInstance, { store, root, retention, or
       recording: recorder.started,
       canRecord: recorder.available,
     }
+  }
+  // Only a real CyberPi qualifies. It stays attached after its stream stops, so the
+  // main views show it offline until it reconnects or is unpaired.
+  function hardware(now = Date.now()): Hardware | null {
+    const device = group.controller
+    if (!device || device.model !== 'cyberpi') return null
+    const { online, lastSeen, readings } = device.status(now)
+    return { online, lastSeen, readings, capabilities: device.capabilities }
   }
   function detach(id: string) {
     for (const [nonce, connection] of sessions) if (connection.device.id === id) sessions.delete(nonce)
@@ -259,12 +268,12 @@ export function deviceGateway(app: FastifyInstance, { store, root, retention, or
             )
               return res.code(422).send({ error: 'invalidFrame' })
             if (!sessions.has(conn.nonce)) return res.code(401).send({ error: 'denied' })
-          } else if (!d.report(measurements.parse(req.body), Math.min(now, time)))
+          } else if (!d.report(measurements.parse(req.body), Math.min(now, time), now))
             return res.code(422).send({ error: 'unsupportedReading' })
           return { sequence, receivedAt: now }
         },
       )
     }
   })
-  return recorder
+  return { recorder, hardware }
 }

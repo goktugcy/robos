@@ -40,6 +40,8 @@ Use **Power management** to compare the simulator presets or save one custom pro
 
 Open **Hardware → Manage devices** as administrator. Pair an independent test camera or test controller by following the [device guide in English and Turkish](docs/device-pairing.md). You can use either one on its own. There is no automatic discovery or physical driving. Bench media lives on the Devices page, separate from the simulator.
 
+For CyberPi, see the [mBlock Upload program and USB setup in Turkish and English](firmware/cyberpi/README.md). **Sensors → Manage devices → CyberPi · mBot2** offers the source file and host command. The dashboard includes recent distance, light and sound levels, four line channels, motion sensors, buttons and encoder readings when declared. The program and USB transport still need an on-device trial.
+
 Open **Manual recording** in either library to choose an automatic stop time and video quality for future manual recordings on this browser. A simulator automation with a recording action has its own settings. Browse clips by day, local start time and trigger. Thumbnails, playback, interruption indicators, download and deletion share the archive's access checks.
 
 ## Local camera analysis

@@ -217,7 +217,7 @@ current|Current|Anlık
 devices|Devices|Cihazlar
 local|Local server|Yerel sunucu
 unverified|These controls change the simulator only. Physical drive is disabled.|Bu kontroller yalnızca simülatörü etkiler. Fiziksel sürüş devre dışı.
-devicesHelp|Pair a controller and camera to monitor their data separately from the simulator.|Kontrolcü ve kamera verilerini simülatörden ayrı izlemek için cihazları eşleştirin.
+devicesHelp|Pair devices and monitor CyberPi sensors or a camera separately from the simulator.|CyberPi sensörlerini veya kamerayı simülatörden ayrı izlemek için cihazları eşleştirin.
 manageDevices|Manage devices|Cihazları yönet
 controller|Controller|Kontrolcü
 readOnly|Monitoring only|Yalnızca izleme
@@ -231,7 +231,29 @@ demoInfo|Use the local test client to check the connection without a physical de
 demoHelp|Run this in the repository and enter the code when prompted.|Depo dizininde bu komutu çalıştırın ve istendiğinde kodu girin.
 camInfo|Requires a U174-B revision 0x01, a trusted HTTPS endpoint and RobOS firmware.|U174-B sürüm 0x01, güvenilir HTTPS bağlantısı ve RobOS yazılımı gerekir.
 camProvision|Enter the code in the USB provisioning tool on your computer.|Kodu bilgisayarınızdaki USB yapılandırma aracına girin.
-bridgeHelp|For a compatible telemetry bridge. CyberPi upload firmware is not available yet.|Uyumlu bir telemetri köprüsü gerektirir. CyberPi yükleme yazılımı henüz hazır değil.
+bridgeHelp|Back up your current program and disconnect the motors. In mBlock Python, choose CyberPi and upload sensors.py in Upload mode. This replaces the selected program. Close mBlock to release USB.|Mevcut programı yedekleyin ve motorları ayırın. mBlock Python’da CyberPi’yi seçip Upload modunda sensors.py dosyasını yükleyin. Seçili programın üzerine yazılır. USB bağlantısını serbest bırakmak için mBlock’u kapatın.
+copyProgram|Copy program|Programı kopyala
+cyberCheck|In the project folder, run this USB check with uv and select the port. Create a code once readings appear.|Proje klasöründe uv ile USB kontrolünü çalıştırın ve portu seçin. Ölçümleri gördükten sonra kod oluşturun.
+bridgeRun|Run this in the project folder. Select the USB port, wait for a sample and paste the code at the hidden prompt. Keep the terminal open.|Proje klasöründe çalıştırın. USB portunu seçin, ilk ölçümü bekleyin ve kodu gizli giriş alanına yapıştırın. Terminali açık tutun.
+outOfRange|Out of range|Menzil dışı
+realBatteryHelp|Reported by the paired CyberPi. No runtime estimate, because the model only covers the simulated load.|Eşleşen CyberPi'nin bildirdiği değer. Model yalnızca simülatör yükünü kapsadığı için süre tahmini gösterilmez.
+realSensorsHelp|Live readings from the paired CyberPi. Overview, battery, rules and history use them. Driving stays on the simulator.|Eşleşen CyberPi'den canlı ölçümler. Genel bakış, pil, kurallar ve geçmiş bunları kullanır. Sürüş simülatörde kalır.
+realSensorsOffline|The paired CyberPi stopped reporting. Values stay empty until the bridge reconnects or the device is unpaired.|Eşleşen CyberPi veri göndermiyor. Köprü yeniden bağlanana veya eşleştirme kaldırılana kadar değerler boş kalır.
+loudness|Sound level|Ses seviyesi
+orientation|Orientation|Yönelim
+pitch|Pitch|Eğim
+roll|Roll|Yatış
+yaw|Relative yaw|Bağıl dönüş
+acceleration|Acceleration|İvme
+gyro|Angular speed|Açısal hız
+encoderAngles|Encoder angle|Enkoder açısı
+encoderSpeeds|Encoder speed|Enkoder hızı
+inputs|Buttons and joystick|Düğmeler ve joystick
+sensorActive|Active|Etkin
+sensorInactive|Inactive|Pasif
+sensorGroups|Reporting groups|Veri gelen gruplar
+receivedRate|Received|Alım hızı
+cyberTrend|Last 60 s · Gaps indicate missing or out-of-range readings.|Son 60 sn · Boşluklar eksik veya menzil dışı ölçümleri gösterir.
 issueInvite|Create pairing code|Eşleştirme kodu oluştur
 cancelInvite|Cancel code|Kodu iptal et
 privateToken|Keep this single-use code private. You can only see it on this page until you leave.|Tek kullanımlık kodu gizli tutun. Sayfadan ayrıldıktan sonra kod tekrar gösterilmez.

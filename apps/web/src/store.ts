@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { Link, get, patch, request } from '@robos/sdk'
-import { recordingProfile, defaultRecording } from '@robos/protocol'
+import { recordingProfile, defaultRecording, samplePoint } from '@robos/protocol'
 import type { Change, Sample, State, User } from '@robos/protocol'
 import { QueryClient } from '@tanstack/react-query'
 export const client = new QueryClient({
@@ -47,8 +47,8 @@ export function connect(user: User) {
         return
       }
       const { history } = useLive.getState()
-      const { time, battery, light, distance, latency, speed, signal } = s
-      const row = { time, battery: usable(s) ? battery : null, light, distance, latency, speed, signal }
+      const row = samplePoint(s)
+      const { time } = row
       useLive.setState({
         state: s,
         online: true,

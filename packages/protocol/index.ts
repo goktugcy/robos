@@ -4,6 +4,7 @@ import { modes, powerProfile, type Mode, type PowerProfile, type EffectivePower 
 export * from './power'
 export * from './vision'
 import { detectionLabel, type Analysis } from './vision'
+import type { Hardware } from './devices'
 export const robotId = 'mbot2-01'
 export const WATCHDOG = 300
 export const TTL = 230
@@ -153,6 +154,8 @@ export type Capability =
   | 'record'
 export type Sample = {
   time: number
+  // Absent in rows stored before real sensors and in simulator rows.
+  source?: 'cyberpi'
   battery: number | null
   distance: number | null
   signal: number | null
@@ -187,6 +190,7 @@ export type Telemetry = Sample & {
   delay: number
 }
 export type State = Telemetry & {
+  hardware: Hardware | null
   vision: Analysis | null
   owner: string | null
   lease: string | null
@@ -225,3 +229,4 @@ export type Diagnostics = {
   limit: number
 }
 export * from './devices'
+export * from './sensors'

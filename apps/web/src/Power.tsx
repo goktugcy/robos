@@ -15,10 +15,18 @@ import {
   RotateCcw,
 } from 'lucide-react'
 import { Button } from '@robos/ui'
-import { defaultPower, modes, type Mode, type PowerProfile, type State } from '@robos/protocol'
+import {
+  defaultPower,
+  modes,
+  sensorView,
+  type Mode,
+  type PowerProfile,
+  type State,
+} from '@robos/protocol'
 import { powerFor } from '@robos/shared'
 import { get } from '@robos/sdk'
-import { configure, usable, client, timeOf } from './store'
+import { configure, client, timeOf } from './store'
+import { SourceTag } from './Dashboard'
 import i18n, { t } from './i18n'
 
 const Trend = lazy(() => import('./BatteryTrend'))
@@ -34,8 +42,12 @@ const icons = {
 const historyPath = '/power/history'
 function Battery({ s, admin }: { s: State; admin: boolean }) {
   const [warning, set] = useState(s.low)
-  const live = usable(s)
-  const minutes = s.runtime
+  const view = sensorView(s)
+  const real = view.source === 'cyberpi'
+  const battery = view.battery
+  const live = battery !== null
+  // The estimate models the simulated load, so a real battery has none.
+  const minutes = real ? null : s.runtime
   return (
     <section className="panel form batterySummary">
       <div className="flex items-center justify-between gap-2">
@@ -43,11 +55,11 @@ function Battery({ s, admin }: { s: State; admin: boolean }) {
           <BatteryMedium />
           {t('battery')}
         </h2>
-        <span className="sim">{t('simulation')}</span>
+        <SourceTag s={s} />
       </div>
       <div className="batteryValues">
-        <strong className={live ? (s.battery <= s.low ? 'amber' : 'green') : 'muted'}>
-          {live ? s.battery : '—'}
+        <strong className={live ? (battery <= s.low ? 'amber' : 'green') : 'muted'}>
+          {battery ?? '—'}
           <small>%</small>
         </strong>
         <div>
@@ -69,13 +81,19 @@ function Battery({ s, admin }: { s: State; admin: boolean }) {
           </b>
         </div>
       </div>
-      <div className={'batteryGauge ' + (live && s.battery <= s.low ? 'reserve' : '')} aria-hidden>
+      <div className={'batteryGauge ' + (live && battery <= s.low ? 'reserve' : '')} aria-hidden>
         {Array.from({ length: 40 }, (_, n) => (
-          <i key={n} className={live && n < s.battery * 0.4 ? 'charged' : ''} />
+          <i key={n} className={live && n < battery * 0.4 ? 'charged' : ''} />
         ))}
         <span style={{ left: s.low + '%' }} />
       </div>
-      <p>{live ? t('estimateHelp') : t(s.mode === 'independent' ? 'offHelp' : 'noBattery')}</p>
+      <p>
+        {real
+          ? t(live ? 'realBatteryHelp' : 'noBattery')
+          : live
+            ? t('estimateHelp')
+            : t(s.mode === 'independent' ? 'offHelp' : 'noBattery')}
+      </p>
       {admin ? (
         <form
           onSubmit={(e) => {

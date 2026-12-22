@@ -23,13 +23,14 @@ import {
   visionDefaults,
   visionUpdate,
   visionSettings,
+  samplePoint,
+  sensorView,
   type RecordingProfile,
   type RecordingTrigger,
   type Change,
   type Event,
   type Level,
   type State,
-  type Sample,
 } from '@robos/protocol'
 import { SimulatedCameraAdapter, SimulatedRobotAdapter } from '@robos/simulator'
 import { Recorder } from '@robos/recorder'
@@ -153,6 +154,7 @@ export async function createServer(
   function snapshot(): State {
     return {
       ...bot.sample(Date.now()),
+      hardware: bench.hardware(),
       ai: ai && aiEnabled && !suspended(bot.mode),
       vision: vision.read(),
       recorder: recorder.available,
@@ -160,7 +162,7 @@ export async function createServer(
       owner: control.name,
       lease: null,
       recording: recorder.started,
-      benchRecording: benchRecorder.started !== null,
+      benchRecording: bench.recorder.started !== null,
       events: events.slice(0, 6),
     }
   }
@@ -271,7 +273,7 @@ export async function createServer(
   })
   const clips = recorder.dir
   await app.register(staticFiles, { root: clips, serve: false })
-  const benchRecorder = deviceGateway(app, {
+  const bench = deviceGateway(app, {
     store,
     root: clips,
     origin: options.origin,
@@ -464,8 +466,9 @@ export async function createServer(
     setInterval(() => control.publish(), 200),
     setInterval(() => {
       const s = snapshot()
+      const { live, battery } = sensorView(s)
       const status =
-        !s.online || s.stale ? '' : s.battery <= 5 ? 'critical' : s.battery <= s.low ? 'low' : ''
+        !live || battery === null ? '' : battery <= 5 ? 'critical' : battery <= s.low ? 'low' : ''
       if (status && warning !== status) log(status, status === 'critical' ? 'critical' : 'warning')
       warning = status
       const near = s.distance !== null && s.distance <= s.threshold
@@ -478,17 +481,8 @@ export async function createServer(
       at = Date.now()
     }, 1000),
     setInterval(() => {
-      const { time, battery, distance, signal, speed, light, latency } = bot.sample(Date.now())
-      const point: Sample = {
-        time,
-        battery: bot.active && !bot.stale ? battery : null,
-        distance,
-        signal,
-        speed,
-        light,
-        latency,
-      }
-      void store.sample(time, point).catch((err) => app.log.error(err))
+      const point = samplePoint(snapshot())
+      void store.sample(point.time, point).catch((err) => app.log.error(err))
       if (broker?.connected)
         broker.publish('robos/v1/mbot2-01/telemetry', JSON.stringify(point), { qos: 0, retain: false })
     }, 5000),

@@ -6,7 +6,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { SimulatedCameraAdapter, SimulatedRobotAdapter } from '@robos/simulator'
-import type { Invitation, Inventory, DeviceModel, Registration } from '@robos/protocol'
+import { samplePoint, sensorView, staleMs } from '@robos/protocol'
+import type { Invitation, Inventory, DeviceModel, Registration, State } from '@robos/protocol'
 
 const data = mkdtempSync(join(tmpdir(), 'robos-pairing-'))
 let app: Awaited<ReturnType<typeof createServer>>
@@ -209,4 +210,41 @@ it('stops when frames go stale even with fresh camera telemetry, and waits for a
   expect((await ui(path + '/' + clip.id, undefined, 'DELETE')).status).toBe(200)
   expect((await ui(thumbnail)).status).toBe(404)
   expect(await (await ui('devices/storage')).json()).toMatchObject({ used: 0 })
+})
+it('feeds a paired CyberPi into the shared robot state without falling back to the simulator', async () => {
+  const robot = async () => (await (await ui('robots', undefined, 'GET', viewer)).json()) as State
+  const ticket = await issue('cyberpi')
+  const response = await send('register', ticket.token, {
+    model: 'cyberpi',
+    firmware: '44.01.011',
+    protocolVersion: 1,
+    capabilities: ['battery', 'distance', 'light', 'line'],
+  })
+  expect(response.status).toBe(201)
+  const { token } = (await response.json()) as { token: string }
+  expect((await robot()).hardware).toBeNull()
+  const stream = await connect(token)
+  const reading = { battery: 64, distance: 'outOfRange', light: 9, line: [true, false, false, true] }
+  expect((await send('telemetry', token, reading, stream)).status).toBe(200)
+  const live = await robot()
+  expect(live).toMatchObject({ simulated: true, hardware: { online: true, readings: reading } })
+  expect(sensorView(live)).toEqual({
+    source: 'cyberpi',
+    live: true,
+    battery: 64,
+    distance: null,
+    outOfRange: true,
+    light: 9,
+  })
+  expect(samplePoint(live)).toMatchObject({ source: 'cyberpi', battery: 64, speed: null, latency: null })
+  const later = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + staleMs)
+  try {
+    expect(sensorView(await robot())).toMatchObject({ source: 'cyberpi', live: false, battery: null })
+  } finally {
+    later.mockRestore()
+  }
+  await revoke(ticket.id)
+  const after = await robot()
+  expect(after.hardware).toBeNull()
+  expect(sensorView(after).source).toBe('simulation')
 })

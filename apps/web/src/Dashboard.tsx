@@ -29,7 +29,7 @@ import {
 } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Button } from '@robos/ui'
-import { modes, type Mode, type State, type Event } from '@robos/protocol'
+import { modes, sensorView, type Mode, type State, type Event } from '@robos/protocol'
 import { suspended } from '@robos/shared'
 import { t } from './i18n'
 import { useLive, link, configure, record, usable, download, timeOf } from './store'
@@ -43,6 +43,15 @@ export function Tag({ children, on }: { children: ReactNode; on: boolean }) {
       <Dot active={on} />
       {children}
     </span>
+  )
+}
+// Names the origin of the sensor values next to them.
+export function SourceTag({ s }: { s: State }) {
+  const { source, live } = sensorView(s)
+  return source === 'cyberpi' ? (
+    <span className="sim real">CyberPi · {t(live ? 'online' : 'disconnected')}</span>
+  ) : (
+    <span className="sim">{t('simulation')}</span>
   )
 }
 export function ModeSelect({ s }: { s: State }) {
@@ -347,35 +356,49 @@ function Spark({ values, min, max }: { values: number[]; min: number; max: numbe
 }
 export function Metrics({ s }: { s: State }) {
   const history = useLive((x) => x.history)
+  const view = sensorView(s)
+  const real = view.source === 'cyberpi'
+  // The runtime estimate models the simulated load, so it is hidden for a real battery.
   const minutes = s.runtime
   return (
     <div className="metrics">
-      <Link to="/power" className={'panel metric ' + (s.battery <= s.low ? 'amber' : 'green')}>
+      <Link
+        to="/power"
+        className={
+          'panel metric ' + (view.battery !== null && view.battery <= s.low ? 'amber' : 'green')
+        }
+      >
         <h3>
           <BatteryMedium />
           {t('battery')}
         </h3>
         <strong>
-          {usable(s) ? s.battery : '—'}
+          {view.battery ?? '—'}
           <small>%</small>
         </strong>
         <div className="meter">
           {Array.from({ length: 24 }, (_, i) => (
-            <i key={i} className={usable(s) && i < s.battery * 0.24 ? 'filled' : ''} />
+            <i key={i} className={i < (view.battery ?? 0) * 0.24 ? 'filled' : ''} />
           ))}
         </div>
-        <p title={t('runtime')}>
-          {minutes === null
-            ? '—'
-            : '≈ ' +
-              Math.floor(minutes / 60) +
-              ' ' +
-              t('hours') +
-              ' ' +
-              (minutes % 60) +
-              ' ' +
-              t('minutes')}
-        </p>
+        {real ? (
+          <p>
+            <SourceTag s={s} />
+          </p>
+        ) : (
+          <p title={t('runtime')}>
+            {minutes === null
+              ? '—'
+              : '≈ ' +
+                Math.floor(minutes / 60) +
+                ' ' +
+                t('hours') +
+                ' ' +
+                (minutes % 60) +
+                ' ' +
+                t('minutes')}
+          </p>
+        )}
       </Link>
       <Link to="/pilot" className="panel metric sky">
         <h3>
@@ -410,14 +433,15 @@ export function Metrics({ s }: { s: State }) {
           {t('distance')}
         </h3>
         <strong>
-          {s.distance ?? '—'} <small>cm</small>
+          {view.outOfRange ? t('outOfRange') : (view.distance ?? '—')}{' '}
+          {!view.outOfRange && <small>cm</small>}
         </strong>
         <Spark
-          values={history.flatMap((p) => p.distance ?? [])}
-          min={(s.distance ?? 0) - 4}
-          max={(s.distance ?? 0) + 4}
+          values={history.flatMap((p) => ((p.source === 'cyberpi') === real && p.distance) || [])}
+          min={(view.distance ?? 0) - 4}
+          max={(view.distance ?? 0) + 4}
         />
-        <p>{t('range')}</p>
+        <p>{real ? <SourceTag s={s} /> : t('range')}</p>
       </Link>
       <Link to="/diagnostics" className="panel metric violet">
         <h3>
@@ -473,11 +497,13 @@ export function ActivityLog({ events }: { events: Event[] }) {
     </div>
   )
 }
+// Plots only rows from the current sensor source so the two never share a line.
 export function Telemetry() {
   const history = useLive((x) => x.history)
+  const real = useLive((x) => !!x.state?.hardware)
   return (
     <Suspense fallback={<div className="panel" />}>
-      <Plot samples={history} />
+      <Plot samples={history.filter((row) => (row.source === 'cyberpi') === real)} />
     </Suspense>
   )
 }

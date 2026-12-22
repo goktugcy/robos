@@ -39,9 +39,14 @@ export default function BatteryTrend({
 }) {
   const [minutes, choose] = useState(30)
   const live = useLive((x) => x.history)
+  const real = useLive((x) => !!x.state?.hardware)
   const now = live.at(-1)?.time || Date.now()
   const from = now - minutes * 60000
-  const data = useMemo(() => series(stored || [], live, from), [stored, live, from])
+  // Show one battery at a time: the paired CyberPi or the simulator.
+  const data = useMemo(() => {
+    const own = (p: Points[number]) => (p.source === 'cyberpi') === real
+    return series((stored || []).filter(own), live.filter(own), from)
+  }, [stored, live, from, real])
   const hasValue = data.some((p) => p.battery !== null)
   return (
     <section className="panel batteryPlot">

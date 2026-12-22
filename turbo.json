@@ -1,5 +1,6 @@
 {
   "$schema": "https://turbo.build/schema.json",
+  "globalDependencies": ["firmware/cyberpi/sensors.py"],
   "tasks": {
     "dev": {
       "cache": false,

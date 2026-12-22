@@ -36,6 +36,6 @@ export const defaultPower: PowerProfile = {
   vision: true,
 }
 export type PowerHistory = {
-  battery: { time: number; battery: number | null }[]
+  battery: { time: number; battery: number | null; source?: 'cyberpi' }[]
   changes: { time: number; mode: Mode }[]
 }

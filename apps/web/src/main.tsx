@@ -36,7 +36,7 @@ import {
   ChevronUp,
 } from 'lucide-react'
 import { Button } from '@robos/ui'
-import type { State, User } from '@robos/protocol'
+import { sensorView, type State, type User } from '@robos/protocol'
 import { request, get, type Endpoints } from '@robos/sdk'
 import { useTranslation } from 'react-i18next'
 import { suspended } from '@robos/shared'
@@ -222,6 +222,7 @@ function Top({ s, user, toggle }: { s: State; user: User; toggle: () => void }) 
   const padUnread = usePad((p) => p.unread)
   const [read, mark] = useState(+(localStorage.lastSeen || 0))
   const location = useLocation()
+  const battery = sensorView(s)
   useEffect(() => {
     set('')
   }, [location])
@@ -321,9 +322,13 @@ function Top({ s, user, toggle }: { s: State; user: User; toggle: () => void }) 
           <Activity />
           {s.latency ?? '—'} ms
         </span>
-        <span title={t('battery')}>
-          <BatteryFull className={s.battery <= s.low ? 'amber' : 'green'} />
-          {usable(s) ? s.battery : '—'}%
+        <span
+          title={t('battery') + ' · ' + (battery.source === 'cyberpi' ? 'CyberPi' : t('simulation'))}
+        >
+          <BatteryFull
+            className={battery.battery !== null && battery.battery <= s.low ? 'amber' : 'green'}
+          />
+          {battery.battery ?? '—'}%
         </span>
       </div>
       <button

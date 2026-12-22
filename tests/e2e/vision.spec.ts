@@ -1,6 +1,7 @@
 import '../setup'
 import { test, expect } from '@playwright/test'
 import { createServer } from '@robos/api'
+import { closeTestServer } from './closeTestServer'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -53,8 +54,7 @@ test('vision settings filter overlays, archive and object rules', async ({ page 
     await expect(page.getByText('No detections for this selection.')).toBeVisible()
     expect(errors).toEqual([])
   } finally {
-    await page.close()
-    await app.close()
+    await closeTestServer(page, app)
     worker.close()
     delete process.env.ROBOS_VISION_URL
     if (oldSecret === undefined) delete process.env.VISION_SECRET

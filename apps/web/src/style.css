@@ -406,6 +406,11 @@ header {
   width: 14px;
   height: 14px;
 }
+.sim.real {
+  color: #6ee7b7;
+  background: #0f2a20;
+  border-color: #1d4f3b;
+}
 .indicators {
   margin-left: auto;
   gap: 20px;
@@ -1723,6 +1728,7 @@ input {
   flex: 1;
   min-width: 0;
 }
+.cyberSetup code,
 .ticket code {
   background: var(--bg);
   border-radius: 7px;
@@ -1731,6 +1737,84 @@ input {
   color: #a1d9fa;
   overflow-wrap: anywhere;
   user-select: all;
+}
+.cyberSetup,
+.cyberMonitor {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.cyberMonitor {
+  color: var(--muted);
+  font-size: 13px;
+}
+.cyberMonitor b {
+  color: #ecf1fa;
+}
+.cyberPlots {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.cyberPlots > div {
+  flex: 1 0 112px;
+  padding: 10px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  font-size: 12px;
+}
+.cyberPlots span {
+  display: block;
+  margin: 5px 0;
+  font-weight: 600;
+  font-size: 15px;
+  color: #ecf1fa;
+}
+.cyberPlots svg {
+  width: 100%;
+  height: 34px;
+  color: var(--blue);
+}
+.cyberPlots > div:nth-child(2) svg {
+  color: var(--amber);
+}
+.cyberPlots > div:nth-child(3) svg {
+  color: var(--green);
+}
+.benchSlot.joined .rows .cyberGroup,
+.liveSensors .cyberGroup {
+  align-items: stretch;
+  flex-direction: column;
+  padding-block: 9px;
+}
+.cyberChannels {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.cyberChannels > span {
+  flex: 1 1 26px;
+  border-radius: 5px;
+  text-align: center;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  padding: 4px;
+  font-size: 12px;
+}
+.cyberChannels b {
+  display: block;
+  font-size: 13px;
+}
+.benchSlot .rows .cyberChannels span[data-on='true'],
+.liveSensors .cyberChannels span[data-on='true'] {
+  color: var(--bg);
+  background: var(--green);
+  font-weight: 700;
+  box-shadow: inset 0 -3px 0 #1b8663;
+}
+.benchSlots:has(.cyberMonitor) {
+  align-items: start;
 }
 .benchHint,
 .benchFrame div {

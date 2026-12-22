@@ -251,3 +251,38 @@ test('authenticated schedule status survives a real API restart and disabling cl
     rmSync(data, { recursive: true, force: true })
   }
 })
+test('sensor rules follow a paired CyberPi and its loss instead of the simulator', async () => {
+  const near = { ...intervalRule, id: randomUUID(), trigger: 'distance' as const, delay: 0, value: 20 }
+  const lost = {
+    ...intervalRule,
+    id: randomUUID(),
+    trigger: 'offline' as const,
+    delay: 0,
+    value: 0,
+    actions: ['lightsOff' as const],
+  }
+  const dispatch = vi.fn((action: Action) => !!action)
+  const engine = new Rules(
+    [near, lost],
+    dispatch,
+    () => {},
+    vi.fn(async () => {}),
+  )
+  await engine.restore({}, initialTime)
+  // The simulated obstacle at 5 cm must not count while CyberPi reports its own range.
+  const cyberpi = (sec: number, online: boolean, distance?: number): State => ({
+    ...sample(sec),
+    distance: 5,
+    hardware: {
+      online,
+      lastSeen: initialTime,
+      capabilities: ['distance'],
+      readings: distance === undefined ? {} : { distance },
+    },
+  })
+  await engine.tick(cyberpi(1, true, 50))
+  expect(dispatch).not.toHaveBeenCalled()
+  await engine.tick(cyberpi(2, true, 12))
+  await engine.tick(cyberpi(3, false))
+  expect(dispatch.mock.calls.map(([action]) => action)).toEqual(['notify', 'lightsOff'])
+})

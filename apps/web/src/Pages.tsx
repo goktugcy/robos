@@ -2,7 +2,14 @@ import { useState, type FormEvent, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, Navigate } from 'react-router-dom'
 import { get, request, type Endpoints } from '@robos/sdk'
-import { role, type Action, type Change, type State, type User } from '@robos/protocol'
+import {
+  role,
+  type Action,
+  type Change,
+  type Measurements,
+  type State,
+  type User,
+} from '@robos/protocol'
 import { suspended, percentile } from '@robos/shared'
 import { Button } from '@robos/ui'
 import {
@@ -21,7 +28,8 @@ import {
   Users,
   Volume2,
 } from 'lucide-react'
-import { Feed, Health, Telemetry, ActivityLog, Tag } from './Dashboard'
+import { Feed, Health, Telemetry, ActivityLog, Tag, SourceTag } from './Dashboard'
+import { Reading } from './CyberPi'
 import { Pairing, PairingLink } from './Pairing'
 import { Clips } from './Library'
 import { Rules } from './Rules'
@@ -31,6 +39,20 @@ import { Lines } from './Pilot'
 import i18n, { t } from './i18n'
 import { useLive, attempt, configure, bytes, timeOf, client, download, usable } from './store'
 type Props = { s: State; user: User; page: string }
+// The wire order of sensors.py.
+const sensorOrder: (keyof Measurements)[] = [
+  'battery',
+  'distance',
+  'light',
+  'loudness',
+  'line',
+  'orientation',
+  'acceleration',
+  'gyro',
+  'inputs',
+  'encoderAngles',
+  'encoderSpeeds',
+]
 function useData<K extends keyof Endpoints>(key: K, interval = 10000) {
   return useQuery({ queryKey: [key], queryFn: () => get(key), refetchInterval: interval }).data
 }
@@ -395,7 +417,8 @@ function Report({ s }: { s: State }) {
             {t('status')}
           </h2>
           {Object.entries({
-            CyberPi: usable(s),
+            simulation: usable(s),
+            ...(s.hardware && { CyberPi: s.hardware.online }),
             CamS3: s.camera,
             MQTT: s.broker,
             recorder: s.recorder,
@@ -557,17 +580,36 @@ export default function Pages(props: Props) {
     case 'sensors':
       return (
         <>
-          <section className="panel rows">
-            <h2>
-              <Radio />
-              {t('sensors')}
-            </h2>
-            <Lines s={s} />
-            <Pair label="distance">{s.distance ?? '—'} cm</Pair>
-            <Pair label="light">{s.light ?? '—'}%</Pair>
-            <Pair label="heading">{s.heading ?? '—'}°</Pair>
-            <Pair label="signal">{s.signal ?? '—'} dBm</Pair>
-          </section>
+          {admin && <PairingLink />}
+          {s.hardware ? (
+            <section className="panel rows liveSensors">
+              <div>
+                <h2>
+                  <Radio />
+                  {t('sensors')} · CyberPi
+                </h2>
+                <SourceTag s={s} />
+              </div>
+              {sensorOrder
+                .filter((k) => s.hardware!.capabilities.includes(k))
+                .map((k) => (
+                  <Reading key={k} name={k} readings={s.hardware!.readings} />
+                ))}
+              <p className="help">{t(s.hardware.online ? 'realSensorsHelp' : 'realSensorsOffline')}</p>
+            </section>
+          ) : (
+            <section className="panel rows">
+              <h2>
+                <Radio />
+                {t('sensors')} · {t('simulation')}
+              </h2>
+              <Lines s={s} />
+              <Pair label="distance">{s.distance ?? '—'} cm</Pair>
+              <Pair label="light">{s.light ?? '—'}%</Pair>
+              <Pair label="heading">{s.heading ?? '—'}°</Pair>
+              <Pair label="signal">{s.signal ?? '—'} dBm</Pair>
+            </section>
+          )}
           <Telemetry />
         </>
       )

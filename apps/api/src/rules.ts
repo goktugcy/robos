@@ -1,6 +1,13 @@
 import { isDeepStrictEqual } from 'node:util'
 import { z } from 'zod'
-import { ruleSet, type Rule, type State, type Action, type RuleStatus } from '@robos/protocol'
+import {
+  ruleSet,
+  sensorView,
+  type Rule,
+  type State,
+  type Action,
+  type RuleStatus,
+} from '@robos/protocol'
 
 const timestamp = z.number().int().nonnegative()
 const clock = z.object({ matching: z.boolean(), last: timestamp, due: timestamp, next: timestamp })
@@ -26,17 +33,18 @@ function advance(next: number, now: number, period: number) {
   return next + (Math.floor((now - next) / period) + 1) * period
 }
 
+// Sensor triggers follow the active source: the paired CyberPi, otherwise the simulator.
 function matches(rule: Rule, s: State) {
-  const fresh = s.online && !s.stale
+  const { live, battery, distance, light, source } = sensorView(s)
   switch (rule.trigger) {
     case 'battery':
-      return fresh && s.battery <= rule.value
+      return live && battery !== null && battery <= rule.value
     case 'distance':
-      return fresh && s.distance !== null && s.distance <= rule.value
+      return live && distance !== null && distance <= rule.value
     case 'light':
-      return fresh && s.light !== null && s.light <= rule.value
+      return live && light !== null && light <= rule.value
     case 'offline':
-      return !s.online
+      return source === 'cyberpi' ? !live : !s.online
     case 'time': {
       const date = new Date(s.time)
       return date.getHours() * 60 + date.getMinutes() === rule.value

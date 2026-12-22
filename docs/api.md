@@ -60,6 +60,8 @@ GET /ai returns `vision` for worker configuration, `analyze` for the saved switc
 
 The [schema](../packages/protocol/vision.ts) allows 0.5, 1, 2 or 4 FPS and confidence from 0.1 to 1. Use up to 32 case-insensitive labels, each 1–60 characters without commas or control characters. Defaults are 2 FPS, 0.45 and an empty list for all classes. Select `trigger: "object"`, `label: "cup"` and `value: 0` in an automation to respond when the filtered class first appears. Motion detection is independent of the class filter.
 
+GET /robots and WebSocket updates contain a nullable `hardware` object while a real CyberPi is attached to the bench controller slot: `online`, `lastSeen`, `capabilities` and the current `readings`, which are empty once stale. The top-level simulated sensor fields are unchanged. Clients choose values through `sensorView` in the [protocol package](../packages/protocol/sensors.ts). GET /sensors rows from a CyberPi carry `source: "cyberpi"` and null link values. GET /power/history battery points carry the same marker.
+
 GET /robots and WebSocket updates contain a nullable `vision` result with capture time, worker processing milliseconds, motion flag, model availability and objects. Each box has a label, score, temporary trackId and normalized x, y, w and h measured from the top left. Results expire after four seconds. GET /ai/vision/history returns up to 500 events from the past 24 hours, newest first. Each has id, time in Unix milliseconds, kind (`object` or `motion`), label and score. Motion starts have null label and score. New object events use the trackId as id. Deletion leaves active tracks and the separate audit log intact.
 
 ## Recording profiles and paired devices
