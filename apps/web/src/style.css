@@ -363,6 +363,7 @@ header {
   gap: 8px;
 }
 .robotSelect button {
+  white-space: nowrap;
   font-size: 14px;
   font-weight: 620;
   letter-spacing: -0.01em;
@@ -2357,4 +2358,313 @@ input {
 .ruleRow small,
 .ruleSchedule span:not(.amber) {
   color: var(--muted);
+}
+
+/* Physical controller input stays local to the browser. */
+.padBadge,
+.padIdentity,
+.padToast {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.padBadge {
+  margin-left: auto;
+  height: 38px;
+  min-width: 58px;
+  max-width: 274px;
+  padding: 0 11px;
+  gap: 7px;
+  border-radius: 8px;
+  background: var(--card);
+  border: 1px solid #2a394b;
+  color: #b7c6d8;
+  font-size: 12px;
+}
+.padBadge + .indicators,
+.padPopover + .indicators {
+  margin-left: 0;
+}
+.padBadge span {
+  font-weight: 550;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.padBadge svg:last-child {
+  color: var(--muted);
+}
+.padBadge.plugged {
+  color: #7bf0c6;
+  background: #0b2825;
+  border-color: #1e534b;
+}
+.padBadge:hover,
+.padBadge[aria-expanded='true'] {
+  border-color: var(--blue);
+}
+.padBadge[aria-expanded='true'],
+header:has(.padPopover) .estop {
+  position: relative;
+  z-index: 30;
+}
+.padPopover {
+  right: clamp(12px, 17vw, 330px);
+  top: calc(100% - 5px);
+  width: min(420px, calc(100vw - 26px));
+  max-height: calc(100dvh - var(--top) - 45px);
+  overflow: auto;
+  padding: 16px;
+  background: var(--card);
+}
+.padDetails {
+  min-width: 0;
+}
+.padIdentity {
+  gap: 11px;
+}
+.padIdentity strong,
+.padIdentity span,
+.padToast span {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.padIdentity strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+.padIdentity span {
+  margin-top: 2px;
+  font-size: 12px;
+}
+.padClose {
+  display: grid;
+  place-items: center;
+  margin: -6px -5px -6px auto;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  color: var(--muted);
+  border-radius: 8px;
+}
+.padClose:hover {
+  color: white;
+  background: #243449;
+}
+.padDetails p {
+  font-size: 13px;
+  line-height: 1.55;
+  margin-top: 10px;
+}
+.padPilot {
+  padding: 16px 18px;
+  margin-bottom: var(--gap);
+  container-type: inline-size;
+}
+.padLive {
+  display: grid;
+  align-items: center;
+  gap: 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+  margin-top: 12px;
+}
+.padDrawing {
+  display: block;
+  width: 100%;
+  max-width: 360px;
+  margin: auto;
+  background: radial-gradient(ellipse at center, #1c334d 0, transparent 70%);
+  filter: drop-shadow(0 5px 6px #0004);
+}
+.padKey {
+  color: #dbe7f4;
+}
+.padKey text {
+  text-anchor: middle;
+  font-weight: 650;
+  font-size: 12px;
+  fill: currentColor;
+}
+.padKey .padLetter {
+  fill: #33485a;
+  font-size: 14px;
+}
+.padKey[data-down='true'] {
+  color: #002339;
+}
+.padKey[data-down='true'] > :first-child {
+  fill: var(--blue);
+  stroke: #00567e;
+  stroke-width: 2.5;
+}
+.padKey[data-down='true'] .padLetter {
+  fill: currentColor;
+}
+.padValues {
+  min-width: 0;
+  font-size: 12px;
+  color: #adbed3;
+}
+.padTriggers,
+.padAxes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 18px;
+}
+.padTriggers span,
+.padAxes span,
+.padPressed {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.padTriggers b,
+.padAxes b {
+  font-family: var(--mono);
+  color: #eef4fc;
+  font-weight: 400;
+}
+.padTriggers > div > div {
+  height: 5px;
+  border-radius: 8px;
+  background: #2e3e53;
+  overflow: hidden;
+  margin-top: 5px;
+}
+.padTriggers i {
+  display: block;
+  height: 100%;
+  transform-origin: left;
+  background: var(--blue);
+}
+.padAxes {
+  margin: 12px 0;
+}
+.padPressed {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  flex-wrap: wrap;
+}
+.padPressed strong {
+  color: var(--blue);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+@container (min-width: 490px) {
+  .padPilot .padLive {
+    grid-template-columns: minmax(0, 1.2fr) minmax(222px, 1fr);
+    gap: 22px;
+  }
+}
+.padToast {
+  pointer-events: none;
+  z-index: 160;
+  position: fixed;
+  bottom: 22px;
+  right: 22px;
+  max-width: min(360px, calc(100vw - 32px));
+  padding: 14px 18px;
+  font-size: 14px;
+  background: #12212b;
+  border: 1px solid #295047;
+  border-radius: 12px;
+  box-shadow: 0 12px 36px #0007;
+}
+.padToast span {
+  color: #cedbe9;
+  margin-top: 2px;
+  font-size: 13px;
+}
+.padToast.amber {
+  background: #2b2218;
+  border-color: #69502b;
+}
+@media (min-width: 761px) and (max-width: 1300px) {
+  .padBadge {
+    max-width: 182px;
+    height: 44px;
+  }
+  .padBadge span {
+    white-space: normal;
+    line-height: 1.25;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow-wrap: anywhere;
+  }
+}
+@media (max-width: 1080px) {
+  .padBadge {
+    padding: 0 8px;
+    gap: 5px;
+    min-width: 50px;
+  }
+  .padBadge svg:last-child {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .padPopover {
+    right: 13px;
+    max-height: calc(100dvh - 125px);
+  }
+  .padToast {
+    right: 16px;
+    bottom: 16px;
+  }
+  header:has(.padBadge.plugged) {
+    height: auto;
+    flex-wrap: wrap;
+    row-gap: 0;
+    padding-top: 9px;
+    padding-bottom: 7px;
+  }
+  .padBadge.plugged {
+    order: 1;
+    width: 100%;
+    max-width: none;
+    border: 0;
+    padding: 0;
+    height: 34px;
+    background: transparent;
+    justify-content: center;
+  }
+  .padBadge.plugged svg:last-child {
+    display: block;
+  }
+  .padBadge:not(.plugged) span {
+    display: none;
+  }
+}
+@media (max-width: 570px) {
+  .padBadge:not(.plugged) {
+    padding: 0 4px;
+    min-width: 38px;
+    border: none;
+    background: transparent;
+  }
+  .padBadge.plugged ~ .indicators {
+    margin-left: auto;
+  }
+  .padBadge:not(.plugged) ~ .indicators:empty {
+    display: none;
+  }
+}
+@media (max-width: 405px) {
+  header:has(.padBadge) {
+    column-gap: 4px;
+  }
+  header:has(.padBadge.plugged) .bell {
+    display: grid;
+  }
+}
+@media (max-width: 350px) {
+  header:has(.padBadge) .robotSelect button svg:last-child {
+    display: none;
+  }
+  header:has(.padBadge) .sim {
+    padding-inline: 3px;
+  }
 }

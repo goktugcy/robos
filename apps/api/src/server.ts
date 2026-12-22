@@ -449,9 +449,10 @@ export async function createServer(
     ...recorder.usage(),
   }))
   if (existsSync(join(web, 'index.html'))) {
-    await app.register(staticFiles, { root: web, decorateReply: false, wildcard: false })
+    // Asset hashes change on rebuild. Resolve files at request time rather than registering a fixed list.
+    await app.register(staticFiles, { root: web, decorateReply: false })
     app.setNotFoundHandler((req, res) =>
-      req.method === 'GET' && !req.url.startsWith('/api/')
+      req.method === 'GET' && !req.url.startsWith('/api/') && !req.url.startsWith('/assets/')
         ? res.sendFile('index.html', web)
         : res.code(404).send({ error: 'invalid' }),
     )

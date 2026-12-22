@@ -6,6 +6,7 @@ import {
   Activity,
   LayoutGrid,
   Gamepad2,
+  UserRound,
   Video,
   Clapperboard,
   Sparkles,
@@ -43,6 +44,8 @@ import i18n, { t } from './i18n'
 import { client, useLive, connect, emergency, attempt, warn, usable, link } from './store'
 import { ModeSelect, Overview, PilotButton, Tag, ActivityLog } from './Dashboard'
 import Pilot from './Pilot'
+import { PadBadge, PadDetails, PadToast } from './GamepadStatus'
+import { usePad, watchPads } from './gamepad'
 import '@fontsource-variable/inter'
 import '@fontsource/jetbrains-mono/400.css'
 import './style.css'
@@ -215,6 +218,8 @@ function Sidebar({ user, toggle, close }: { user: User; toggle: () => void; clos
 }
 function Top({ s, user, toggle }: { s: State; user: User; toggle: () => void }) {
   const [popup, set] = useState('')
+  const padEvents = usePad((p) => p.events)
+  const padUnread = usePad((p) => p.unread)
   const [read, mark] = useState(+(localStorage.lastSeen || 0))
   const location = useLocation()
   useEffect(() => {
@@ -285,6 +290,12 @@ function Top({ s, user, toggle }: { s: State; user: User; toggle: () => void }) 
         <Box />
         {t('simulation')}
       </Link>
+      <PadBadge open={popup === 'pad'} toggle={() => set(popup === 'pad' ? '' : 'pad')} />
+      {popup === 'pad' && (
+        <section className="popover padPopover" aria-label={t('padDrawing')}>
+          <PadDetails close={() => set('')} />
+        </section>
+      )}
       <div className="indicators">
         {s.benchRecording && user.role === 'admin' && (
           <Link className="benchRec" to="/devices">
@@ -298,7 +309,7 @@ function Top({ s, user, toggle }: { s: State; user: User; toggle: () => void }) 
         )}
         {s.owner && (
           <span title={t('owner')}>
-            <Gamepad2 />
+            <UserRound />
             {s.owner}
           </span>
         )}
@@ -320,17 +331,18 @@ function Top({ s, user, toggle }: { s: State; user: User; toggle: () => void }) 
         aria-label={t('notifications')}
         onClick={() => {
           set('alerts')
+          usePad.setState({ unread: false })
           mark(s.time)
           localStorage.lastSeen = String(s.time)
         }}
       >
         <Bell size={19} />
-        {s.events.some((e) => e.time > read) && <i />}
+        {(padUnread || s.events.some((e) => e.time > read)) && <i />}
       </button>
       {popup === 'alerts' && (
         <div className="popover notices">
           <h2>{t('notifications')}</h2>
-          <ActivityLog events={s.events} />
+          <ActivityLog events={[...padEvents, ...s.events].sort((a, b) => b.time - a.time)} />
           <Link to="/events">
             {t('all')}
             <ChevronRight size={15} />
@@ -440,6 +452,7 @@ function Loading() {
 }
 function App() {
   useTranslation()
+  useEffect(watchPads, [])
   const { data, isError } = useQuery({
     queryKey: ['auth'],
     queryFn: () => get('/auth/status'),
@@ -449,6 +462,7 @@ function App() {
   const error = useLive((s) => s.error)
   return (
     <>
+      <PadToast />
       {(error || isError) && (
         <div role="alert" className="toast">
           {t(error || 'failed')}

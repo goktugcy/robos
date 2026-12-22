@@ -167,7 +167,16 @@ stick|Joystick|Kumanda kolu
 keys|Buttons|Düğmeler
 gamepad|Gamepad|Oyun kumandası
 releasePad|Release drive button|Sürüş düğmesini bırakın
-padHint|Connect a controller and press a button.|Bir kumanda bağlayıp düğmeye basın.
+padHint|Connect via USB or Bluetooth and press a button while this tab is active. On a PS5 controller, try ×.|USB veya Bluetooth ile bağlayıp bu sekme açıkken bir tuşa basın. PS5 kolunda × tuşunu deneyin.
+padWaiting|No controller detected|Kumanda algılanmadı
+padConnected|Controller connected|Kumanda bağlandı
+padDisconnected|Controller disconnected|Kumanda bağlantısı kesildi
+padInsecure|Open RobOS over HTTPS or on localhost to use a controller.|Kumanda için RobOS’u HTTPS veya localhost üzerinden açın.
+padUnsupported|This browser does not support gamepad input.|Bu tarayıcı oyun kumandasını desteklemiyor.
+padBlocked|This browser has blocked gamepad access. Check site permissions.|Tarayıcı kumandaya erişimi engelledi. Site izinlerini kontrol edin.
+padDrawing|Live gamepad inputs|Canlı kumanda görünümü
+padPressed|Pressed buttons|Basılan tuşlar
+padRaw|Nonstandard layout. Use button and axis numbers to check the mapping.|Standart dışı düzen. Eşlemeyi tuş ve eksen numaralarından kontrol edin.
 padInstructions|Hold the drive button to steer with the left stick. Right trigger controls speed.|Sol kolla yön vermek için sürüş düğmesini basılı tutun. Sağ tetik hızı ayarlar.
 dead|Dead zone|Ölü bölge
 sensitivity|Sensitivity|Hassasiyet

@@ -448,6 +448,8 @@ export function ActivityLog({ events }: { events: Event[] }) {
               started: Power,
               mode: Zap,
               acquired: Gamepad2,
+              padConnected: Gamepad2,
+              padDisconnected: Gamepad2,
               recordStart: Video,
               lighting: LightbulbOff,
               emergency: ShieldCheck,

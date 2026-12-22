@@ -13,6 +13,8 @@ import { wheels } from '@robos/shared'
 import type { State } from '@robos/protocol'
 import { Button } from '@robos/ui'
 import { Feed } from './Dashboard'
+import { PadDetails } from './GamepadStatus'
+import { samplePad, usePad } from './gamepad'
 import { t } from './i18n'
 import { link, useLive } from './store'
 
@@ -72,12 +74,11 @@ export function Lines({ s }: { s: State }) {
 }
 export default function Pilot({ s }: { s: State }) {
   const [profile, set] = useState(load),
-    [pad, setPad] = useState(''),
     [stick, toggle] = useState(false),
     [selected, select] = useState(''),
     [pos, move] = useState<Axes>([0, 0])
-  const [armed, arm] = useState(false),
-    [axes, showAxes] = useState('')
+  const [armed, arm] = useState(false)
+  const pad = usePad((state) => state.device)
   const config = useRef(profile),
     pointer = useRef<number | null>(null)
   const actions = useRef<{ drive: (v: Axes) => void; stop: () => void }>({
@@ -95,7 +96,6 @@ export default function Pilot({ s }: { s: State }) {
     const held = new Set<string>()
     let vector: Axes = [0, 0],
       source = '',
-      padId = '',
       neutral = false,
       last = 0
     function stop() {
@@ -165,13 +165,7 @@ export default function Pilot({ s }: { s: State }) {
       )
     }
     const poll = setInterval(() => {
-      const gamepad = Array.from(navigator.getGamepads?.() || []).find((p) => p?.connected)
-      if (padId !== (gamepad?.id || '')) {
-        if (padId) stop()
-        neutral = false
-        padId = gamepad?.id || ''
-        setPad(padId)
-      }
+      const gamepad = samplePad()
       if (gamepad && lease) {
         const p = config.current
         const axis = (n: number) =>
@@ -185,14 +179,6 @@ export default function Pilot({ s }: { s: State }) {
           neutral = true
           arm(true)
         }
-        showAxes(
-          'X ' +
-            x.toFixed(2) +
-            ' · Y ' +
-            y.toFixed(2) +
-            ' · R2 ' +
-            (gamepad.buttons[7]?.value || 0).toFixed(2),
-        )
         if (neutral && pressed && (x || y)) {
           const gain = 0.25 + 0.75 * (gamepad.buttons[7]?.value || 0)
           if (!source || source === 'pad') {
@@ -206,14 +192,13 @@ export default function Pilot({ s }: { s: State }) {
     function hide() {
       if (document.hidden) release()
     }
-    function disconnection() {
-      // Consume this transition once. The next poll must not stop a fresh keyboard command.
-      if (!padId) return
-      padId = ''
-      setPad('')
-      stop()
-    }
-    window.addEventListener('gamepaddisconnected', disconnection)
+    // Invalidate held input synchronously, including same-model replacements.
+    const unwatch = usePad.subscribe((next, previous) => {
+      if (next.device === previous.device) return
+      if (previous.device) stop()
+      neutral = false
+      arm(false)
+    })
     window.addEventListener('keydown', key)
     window.addEventListener('keyup', key)
     window.addEventListener('blur', release)
@@ -230,7 +215,7 @@ export default function Pilot({ s }: { s: State }) {
       }
       window.removeEventListener('keydown', key)
       window.removeEventListener('keyup', key)
-      window.removeEventListener('gamepaddisconnected', disconnection)
+      unwatch()
       window.removeEventListener('blur', release)
       window.removeEventListener('pagehide', release)
       document.removeEventListener('visibilitychange', hide)
@@ -272,6 +257,9 @@ export default function Pilot({ s }: { s: State }) {
         <div>
           <Feed s={s} pilot />
           <p className="help">{t('testFeed')}</p>
+          <section className="panel padPilot">
+            <PadDetails />
+          </section>
           <div className="panel rows">
             <Lines s={s} />
             {(['left', 'right'] as const).map((k) => (
@@ -358,12 +346,9 @@ export default function Pilot({ s }: { s: State }) {
           <SlidersHorizontal />
           {t('gamepad')}
         </h2>
-        <p>
-          {pad || t('padHint')} {t('padInstructions')}
-        </p>
+        <p>{t('padInstructions')}</p>
         {pad && lease && (
           <div className="flex flex-wrap gap-4">
-            <span className="mono">{axes}</span>
             <span data-testid="padReady" className={armed ? 'green' : 'amber'}>
               {t(armed ? 'ready' : 'releasePad')}
             </span>
