@@ -38,6 +38,7 @@ import {
 import { Feed, Health, Telemetry, ActivityLog, Tag } from './Dashboard'
 import { Pairing, PairingLink } from './Pairing'
 import { Clips, CaptureOptions } from './Library'
+import { VisionPanel } from './VisionPanel'
 import { Power } from './Power'
 import { Lines } from './Pilot'
 import i18n, { t } from './i18n'
@@ -442,6 +443,7 @@ function Rules({ admin }: { admin: boolean }) {
       {
         id: crypto.randomUUID(),
         trigger,
+        label: trigger === 'object' ? String(data.get('label')).trim() : undefined,
         recording: actions.includes('record') ? recording : undefined,
         actions,
         enabled: true,
@@ -462,7 +464,7 @@ function Rules({ admin }: { admin: boolean }) {
         {rows.map((r) => (
           <div className="panel form" key={r.id}>
             <div>
-              {t(r.trigger)}{' '}
+              {t(r.trigger)} {r.label}{' '}
               {r.trigger === 'time'
                 ? Math.floor(r.value / 60) + ':' + String(r.value % 60).padStart(2, '0')
                 : r.trigger === 'battery' || r.trigger === 'distance'
@@ -508,7 +510,11 @@ function Rules({ admin }: { admin: boolean }) {
             {t('when')}
             <select value={trigger} onChange={(e) => choose(e.target.value as Rule['trigger'])}>
               {automation.shape.trigger.options
-                .filter((k) => (k === 'person' ? vision?.model : k !== 'motion' || !!vision))
+                .filter(
+                  (k) =>
+                    k === trigger ||
+                    (k === 'object' || k === 'person' ? !!vision?.model : k !== 'motion' || !!vision),
+                )
                 .map((k) => (
                   <option value={k} key={k}>
                     {t(k)}
@@ -516,6 +522,12 @@ function Rules({ admin }: { admin: boolean }) {
                 ))}
             </select>
           </label>
+          {trigger === 'object' && (
+            <label>
+              {t('objectLabel')}
+              <input type="text" name="label" required maxLength={60} pattern="[^,]+" />
+            </label>
+          )}
           {['battery', 'distance'].includes(trigger) && (
             <label>
               ≤ {trigger === 'battery' ? '%' : 'cm'}
@@ -583,77 +595,79 @@ function Assistant({ admin, s }: { admin: boolean; s: State }) {
     wait(false)
   }
   return (
-    <div className="dashboard">
-      <section className="panel form">
-        <h2>
-          <Sparkles />
-          Ollama · {ai?.model || t('disabled')}
-        </h2>
-        {!ai?.configured ? (
-          <p>{t('aiHelp')}</p>
-        ) : admin && !suspended(s.mode) ? (
-          <>
-            <Flag
-              label="enabled"
-              value={ai.enabled}
-              toggle={(enabled) => void update('/ai', request('/ai', { enabled }))}
-            />
-            {s.ai ? (
-              <form className="form" onSubmit={ask}>
-                <label>
-                  {t('ask')}
-                  <textarea name="q" maxLength={1200} required />
-                </label>
-                <Button disabled={busy}>{busy ? '…' : t('send')}</Button>
-              </form>
+    <>
+      <div className="dashboard aiWorkspace">
+        {ai?.analyze && ai.vision && s.power.vision && !ai.configured ? (
+          <Feed s={s} />
+        ) : (
+          <section className="panel form">
+            <h2>
+              <Sparkles />
+              Ollama · {ai?.model || t('disabled')}
+            </h2>
+            {!ai?.configured ? (
+              <p>{t('aiHelp')}</p>
+            ) : admin && !suspended(s.mode) ? (
+              <>
+                <Flag
+                  label="enabled"
+                  value={ai.enabled}
+                  toggle={(enabled) => void update('/ai', request('/ai', { enabled }))}
+                />
+                {s.ai ? (
+                  <form className="form" onSubmit={ask}>
+                    <label>
+                      {t('ask')}
+                      <textarea name="q" maxLength={1200} required />
+                    </label>
+                    <Button disabled={busy}>{busy ? '…' : t('send')}</Button>
+                  </form>
+                ) : (
+                  <p>{t('aiOff')}</p>
+                )}
+                {result && (
+                  <>
+                    <p>{result.answer}</p>
+                    {result.suggest && (
+                      <Button
+                        onClick={() => {
+                          void attempt(request('/ai/confirm', result.suggest))
+                          set(undefined)
+                        }}
+                      >
+                        {t('confirm')} · {t(result.suggest)}
+                      </Button>
+                    )}
+                  </>
+                )}
+              </>
             ) : (
               <p>{t('aiOff')}</p>
             )}
-            {result && (
-              <>
-                <p>{result.answer}</p>
-                {result.suggest && (
-                  <Button
-                    onClick={() => {
-                      void attempt(request('/ai/confirm', result.suggest))
-                      set(undefined)
-                    }}
-                  >
-                    {t('confirm')} · {t(result.suggest)}
-                  </Button>
-                )}
-              </>
-            )}
-          </>
-        ) : (
-          <p>{t('aiOff')}</p>
+          </section>
         )}
-      </section>
-      <section className="panel rows">
-        <h2>
-          <Bot />
-          mBot2-01
-        </h2>
-        {ai?.vision && !s.power.vision && <p>{t('powerBlocked')}</p>}
-        {ai?.vision && s.power.vision && admin && (
-          <Flag
-            label="vision"
-            value={ai.analyze}
-            toggle={(enabled) => void update('/ai', request('/ai/vision', { enabled }))}
-          />
-        )}
-        {ai?.vision && <Pair label="OpenCV">{s.vision ? s.vision.ms + ' ms' : t('disabled')}</Pair>}
-        {s.vision && (
-          <>
-            <Pair label="YOLO">{t(s.vision.model ? 'enabled' : 'disabled')}</Pair>
-            <Pair label="motion">{t(s.vision.motion ? 'enabled' : 'disabled')}</Pair>
-          </>
-        )}
-        <Pair label="battery">{usable(s) ? s.battery : '—'}%</Pair>
-        <Pair label="distance">{s.distance ?? '—'} cm</Pair>
-        <Pair label="profile">{t(s.mode)}</Pair>
-      </section>
-    </div>
+        <section className="panel rows">
+          <h2>
+            <Bot />
+            mBot2-01
+          </h2>
+          {ai?.vision && <Pair label="OpenCV">{s.vision ? s.vision.ms + ' ms' : t('disabled')}</Pair>}
+          {s.vision && (
+            <>
+              <Pair label="YOLO">{t(s.vision.model ? 'enabled' : 'disabled')}</Pair>
+              <Pair label="motion">{t(s.vision.motion ? 'yes' : 'no')}</Pair>
+            </>
+          )}
+          <Pair label="battery">{usable(s) ? s.battery : '—'}%</Pair>
+          <Pair label="distance">{s.distance ?? '—'} cm</Pair>
+          <Pair label="profile">{t(s.mode)}</Pair>
+          {ai?.analyze && ai.vision && s.power.vision && !ai.configured && (
+            <Pair label="Ollama">{t('disabled')}</Pair>
+          )}
+        </section>
+      </div>
+      <VisionPanel admin={admin} ai={ai} s={s} />
+    </>
   )
 }
 function Events() {

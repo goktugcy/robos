@@ -34,6 +34,12 @@ Open **Hardware → Manage devices** as administrator. Pair an independent test 
 
 Open **Manual recording** in either library to choose an automatic stop time and video quality for future manual recordings on this browser. A simulator automation with a recording action has its own settings. Browse clips by day, local start time and trigger. Thumbnails, playback, interruption indicators, download and deletion share the archive's access checks.
 
+## Local camera analysis
+
+Configure the [optional vision worker](docs/operations.md) and open **AI Assistant** as administrator. In a profile that permits analysis, enable **Camera analysis** and save. OpenCV can detect changes between frames without a model. Object boxes and object rules require a compatible local ONNX model and its label file. No model is bundled or downloaded.
+
+Choose an analysis rate, a minimum confidence and optional comma-separated classes such as `person, cup`. Leave classes blank to allow all labels. Filters apply to overlays, history and object rules. With a detector running, use **Automations → Object detected** and enter one model label to trigger an action such as **Notify**. History shows up to 500 events from the last 24 hours. Short codes associate overlapping boxes across recent frames. Only the simulator feeds the worker.
+
 ## Raspberry Pi and Compose
 
 Use a 64-bit OS on the central server. The server and recording service stay on the host. In a local checkout with Docker Engine and Compose v2 or newer run the following.

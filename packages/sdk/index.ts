@@ -13,6 +13,8 @@ import {
   type Rule,
   type Inventory,
   type PowerHistory,
+  type VisionSettings,
+  type DetectionEvent,
 } from '@robos/protocol'
 export type Endpoints = {
   '/devices/registry': Inventory
@@ -27,7 +29,9 @@ export type Endpoints = {
   '/sensors': Sample[]
   '/power/history': PowerHistory
   '/automations': Rule[]
+  '/ai/vision/history': DetectionEvent[]
   '/ai': {
+    settings: VisionSettings
     vision: boolean
     analyze: boolean
     model: string | null

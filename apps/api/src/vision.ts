@@ -1,79 +1,164 @@
+import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { z } from 'zod'
-import type { Level } from '@robos/protocol'
+import {
+  detectionLabel,
+  type Analysis,
+  type Detection,
+  type DetectionEvent,
+  type Level,
+  type VisionSettings,
+} from '@robos/protocol'
 
 const unit = z.number().min(0).max(1)
-const detection = z.object({
-  label: z.string().max(60),
-  score: unit,
-  x: unit,
-  y: unit,
-  w: unit,
-  h: unit,
-})
-const schema = z.object({
+const box = z
+  .object({
+    label: detectionLabel,
+    score: unit,
+    x: unit,
+    y: unit,
+    w: unit.positive(),
+    h: unit.positive(),
+  })
+  .refine((b) => b.x + b.w <= 1.000001 && b.y + b.h <= 1.000001)
+type Box = z.infer<typeof box>
+const responseSchema = z.object({
   motion: z.boolean(),
   model: z.boolean(),
   ms: z.number().min(0),
-  objects: z.array(detection).max(32),
+  objects: z.array(box).max(32),
 })
+const stale = 4000
+function overlap(a: Box, b: Box) {
+  const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)
+  const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y)
+  return w <= 0 || h <= 0 ? 0 : (w * h) / (a.w * a.h + b.w * b.h - w * h)
+}
+
+// Associate boxes only within the same class and recent frames. No face or identity features.
+export class Tracker {
+  private tracks: { time: number; box: Detection }[] = []
+  clear() {
+    this.tracks = []
+  }
+  match(boxes: Box[], time: number) {
+    const prior = this.tracks.filter((t) => time >= t.time && time - t.time <= 2500)
+    const candidates = boxes
+      .flatMap((box, i) =>
+        prior.flatMap(({ box: old }, j) => {
+          if (box.label !== old.label) return []
+          const score = overlap(box, old)
+          return score >= 0.25 ? [{ score, i, j }] : []
+        }),
+      )
+      .sort((a, b) => b.score - a.score)
+    const matches = new Map<number, string>(),
+      used = new Set<number>()
+    for (const { i, j } of candidates) {
+      if (matches.has(i) || used.has(j)) continue
+      matches.set(i, prior[j].box.trackId)
+      used.add(j)
+    }
+    const events: DetectionEvent[] = []
+    const objects = boxes.map((box, i) => {
+      const trackId = matches.get(i) ?? randomUUID()
+      if (!matches.has(i))
+        events.push({ id: trackId, time, kind: 'object', label: box.label, score: box.score })
+      return { ...box, trackId }
+    })
+    this.tracks = [
+      ...objects.map((box) => ({ time, box })),
+      ...prior.filter((_, i) => !used.has(i)),
+    ].slice(0, 64)
+    return { objects, events }
+  }
+}
+type Options = { enabled: boolean; settings: VisionSettings }
 export class Vision {
   readonly url = process.env.ROBOS_VISION_URL
   readonly key = process.env.VISION_SECRET_FILE
     ? readFileSync(process.env.VISION_SECRET_FILE, 'utf8').trim()
     : process.env.VISION_SECRET
   readonly configured = Boolean(this.url && this.key)
-  private result: z.infer<typeof schema> | null = null
+  private tracker = new Tracker()
+  private result: Analysis | null = null
   private next = 0
-  private busy = false
-  private last = 0
-  private generation = 0
+  private pending?: AbortController
   private offline = false
   constructor(
-    public enabled: boolean,
+    public options: Options,
     private event: (event: string, level?: Level) => void,
+    private save: (items: DetectionEvent[]) => void,
+    private frameReady: () => void = () => {},
   ) {}
+  get enabled() {
+    return this.options.enabled
+  }
   read() {
-    return Date.now() - this.last < 4000 && this.enabled ? this.result : null
+    return this.enabled && this.result && Date.now() - this.result.time < stale ? this.result : null
   }
   clear() {
-    this.generation++
+    this.pending?.abort()
+    this.tracker.clear()
     this.result = null
+    this.next = 0
   }
   async tick(allowed: boolean, capture: () => Promise<Buffer>) {
     if (!this.configured || !this.enabled || !allowed) {
-      this.clear()
+      if (this.result || this.pending) this.clear()
       return
     }
-    if (this.busy || Date.now() < this.next) return
-    this.busy = true
-    const gen = this.generation
+    const time = Date.now()
+    if (this.pending || time < this.next) return
+    const controller = (this.pending = new AbortController())
+    const { classes, fps, confidence } = this.options.settings
     try {
-      const response = await fetch(this.url + '/detect', {
+      const body = new Uint8Array(await capture())
+      if (controller.signal.aborted) return
+      const response = await fetch(this.url + '/detect?confidence=' + confidence, {
         method: 'POST',
-        body: new Uint8Array(await capture()),
+        body,
+        redirect: 'error',
         headers: { authorization: 'Bearer ' + this.key, 'content-type': 'image/jpeg' },
-        signal: AbortSignal.timeout(3500),
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(3500)]),
       })
-      const result = schema.parse(await response.json())
-      if (gen !== this.generation) return
+      if (!response.ok) throw Error('vision')
+      const frame = responseSchema.parse(await response.json())
+      if (controller.signal.aborted) return
+      const duration = Date.now() - time
+      if (duration >= stale) throw Error('expired')
       this.offline = false
-      if (result.motion && !this.result?.motion) this.event('motion')
+      const allowedLabels = new Set(classes.map((v) => v.toLowerCase()))
+      const boxes = frame.model
+        ? frame.objects.filter(
+            (o) =>
+              o.score >= confidence && (!allowedLabels.size || allowedLabels.has(o.label.toLowerCase())),
+          )
+        : []
+      const { objects, events } = this.tracker.match(boxes, time)
+      const prev = this.read()
+      if (frame.motion && !prev?.motion) {
+        events.push({ id: randomUUID(), time, kind: 'motion', label: null, score: null })
+        this.event('motion')
+      }
       if (
-        result.objects.some((o) => o.label === 'person') &&
-        !this.result?.objects.some((o) => o.label === 'person')
+        objects.some((o) => o.label.toLowerCase() === 'person') &&
+        !prev?.objects.some((o) => o.label.toLowerCase() === 'person')
       )
         this.event('person')
-      this.last = Date.now()
-      this.result = result
-      this.next = this.last + Math.max(400, result.ms * 2)
+      this.result = { motion: frame.motion, model: frame.model, ms: frame.ms, objects, time }
+      this.next = time + Math.max(1000 / fps, Math.max(duration, frame.ms) * 2)
+      if (events.length) this.save(events)
+      this.frameReady()
     } catch {
+      if (controller.signal.aborted) return
       if (!this.offline) this.event('visionError', 'warning')
       this.offline = true
       this.result = null
+      this.tracker.clear()
       this.next = Date.now() + 5000
     } finally {
-      this.busy = false
+      this.pending = undefined
     }
   }
 }

@@ -181,22 +181,24 @@ export function Feed({ s, pilot = false }: { s: State; pilot?: boolean }) {
             </span>
             {t('front')}
           </div>
-          <div className="boxes">
-            {s.vision?.objects.map((o, i) => (
-              <span
-                key={i}
-                style={{
-                  top: o.y * 100 + '%',
-                  left: o.x * 100 + '%',
-                  width: o.w * 100 + '%',
-                  height: o.h * 100 + '%',
-                }}
-              >
-                <b>
-                  {o.label} {Math.round(o.score * 100)}%
-                </b>
-              </span>
-            ))}
+          <div className="frameOverlay">
+            <div className="boxes">
+              {s.vision?.objects.map((o) => (
+                <span
+                  key={o.trackId}
+                  style={{
+                    top: o.y * 100 + '%',
+                    left: o.x * 100 + '%',
+                    width: o.w * 100 + '%',
+                    height: o.h * 100 + '%',
+                  }}
+                >
+                  <b>
+                    {o.label} · #{o.trackId.slice(0, 6)} · {Math.round(o.score * 100)}%
+                  </b>
+                </span>
+              ))}
+            </div>
           </div>
           <div className="reticle">
             <i />

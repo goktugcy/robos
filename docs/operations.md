@@ -40,6 +40,8 @@ Enable only the services you intend to use. Ollama is independent of the vision 
 
 Run `docker compose --profile ai up -d --build` to start the OpenCV worker. Enable camera analysis in AI Assistant. Motion detection requires no model. To use a compatible trusted ONNX detector supply `detector.onnx` and `detector.txt` with one label per line in ROBOS_MODELS before starting. The worker expects unbatched scene input wrapped in a single 640 × 640 RGB batch, YOLO output [1, 4 + classes, anchors], center XYWH in pixels and per-class confidence without embedded NMS. The person trigger expects the literal label `person`. Confidence defaults to 0.45. A real model was not tested. No weights are distributed or fetched.
 
+Set the [analysis options](api.md#simulator-vision) separately from capture FPS. Analysis is limited to one request in flight and slows down when processing takes longer than half the requested interval. Eco, standby, camera loss or a profile without vision permission suspend analysis. The fixed simulator image usually has no motion. Changes to the clock and heading are masked. Object rules need a running detector and a model label allowed by the class filter. A person rule also requires the person class to pass the filter.
+
 For native testing, create a private random secret file outside the repository. Export its absolute path in VISION_SECRET_FILE for both processes. Export ROBOS_VISION_URL=http://127.0.0.1:8100 for the API. Run the worker with `uv run --directory services/ai --python 3.12 --frozen uvicorn main:app --host 127.0.0.1 --port 8100`. Set VISION_MODEL to an absolute ONNX path if needed. A single worker holds the previous motion frame for a single input source.
 
 ## Backup, restore and upgrade

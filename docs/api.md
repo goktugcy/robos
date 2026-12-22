@@ -15,10 +15,27 @@ Use the same origin as the browser. All paths below are relative to `/api/v1`. S
 | GET /camera/frame | JPEG, no cache. Used for snapshots and the test feed |
 | GET or POST /recordings | Library or admin recording toggle with a boolean start field |
 | GET or DELETE /recordings/{id} | Authorized byte-range MP4 or admin deletion |
-| GET or POST /automations | Read or replace up to 50 rules as admin. Each has UUID, trigger, integer value, optional mode, actions, cooldown and delay in seconds, and enabled flag. Time value is minutes from midnight |
+| GET or POST /automations | Read rules or replace up to 50 as admin. Each has a unique UUID, trigger, integer value, optional mode, actions, cooldown and delay in seconds, and enabled flag. Time value is minutes from midnight. Only the object trigger requires and accepts a label |
 | GET or POST /ai | Status, toggle via enabled, or send question and language to configured Ollama |
-| POST /ai/confirm, /ai/vision | Confirm a JSON action string or toggle camera analysis via enabled |
+| POST /ai/confirm | Confirm a JSON action string as admin |
+| POST /ai/vision | Update camera analysis settings or enable status as admin with a configured worker |
+| GET or DELETE /ai/vision/history | Read simulator detection events or clear all as admin |
 | GET /diagnostics | Node CPU, RSS, uptime, storage, quota and free space |
+
+## Simulator vision
+
+GET /ai returns `vision` for worker configuration, `analyze` for the saved switch and `settings` for the current filter. POST /ai/vision accepts either or both fields in this example. Supply all three settings when changing the filter.
+
+```json
+{
+  "enabled": true,
+  "settings": { "fps": 2, "confidence": 0.8, "classes": ["person", "cup"] }
+}
+```
+
+The [schema](../packages/protocol/vision.ts) allows 0.5, 1, 2 or 4 FPS and confidence from 0.1 to 1. Use up to 32 case-insensitive labels, each 1–60 characters without commas or control characters. Defaults are 2 FPS, 0.45 and an empty list for all classes. Select `trigger: "object"`, `label: "cup"` and `value: 0` in an automation to respond when the filtered class first appears. Motion detection is independent of the class filter.
+
+GET /robots and WebSocket updates contain a nullable `vision` result with capture time, worker processing milliseconds, motion flag, model availability and objects. Each box has a label, score, temporary trackId and normalized x, y, w and h measured from the top left. Results expire after four seconds. GET /ai/vision/history returns up to 500 events from the past 24 hours, newest first. Each has id, time in Unix milliseconds, kind (`object` or `motion`), label and score. Motion starts have null label and score. New object events use the trackId as id. Deletion leaves active tracks and the separate audit log intact.
 
 ## Recording profiles and paired devices
 

@@ -1602,11 +1602,31 @@ input {
     min-width: 44px;
   }
 }
-.boxes {
+.frameOverlay {
+  container-type: size;
   position: absolute;
   inset: 0;
-  pointer-events: none;
   overflow: hidden;
+  pointer-events: none;
+}
+/* Match the centered 16:9 image in both cropped and letterboxed views. */
+.boxes {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: max(100cqw, 177.777778cqh);
+  aspect-ratio: 16/9;
+}
+.feed.full .boxes {
+  width: min(100cqw, 177.777778cqh);
+}
+.aiWorkspace {
+  align-items: start;
+}
+.aiWorkspace .feed {
+  height: auto;
+  min-height: 0;
 }
 .boxes span {
   position: absolute;
@@ -2239,5 +2259,58 @@ input {
   }
   .powerActions .btn.primary {
     flex: 1;
+  }
+}
+.visionLayout {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gap);
+  align-items: start;
+}
+.form.visionSettings {
+  padding: 0;
+  gap: 14px;
+}
+.visionSettings input,
+.visionSettings select {
+  min-width: 0;
+  width: 100%;
+}
+.visionSettings input[type='checkbox'] {
+  width: 18px;
+}
+.visionEvents > div,
+.visionObjects > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.visionEvents span {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.visionEvents span:last-child {
+  align-items: end;
+}
+.visionEvents time,
+.visionEvents small,
+.visionObjects span.mono {
+  font-size: 12px;
+  color: var(--muted);
+}
+.visionObjects h3 {
+  margin-bottom: 10px;
+  color: var(--green);
+}
+@media (max-width: 850px) {
+  .visionLayout {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

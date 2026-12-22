@@ -10,6 +10,7 @@ import { mkdirSync, existsSync, readFileSync } from 'node:fs'
 import { writeFile, unlink } from 'node:fs/promises'
 import { resolve, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { isDeepStrictEqual } from 'node:util'
 import { z, ZodError } from 'zod'
 import mqtt from 'mqtt'
 import { database } from '@robos/database'
@@ -19,6 +20,9 @@ import {
   action,
   type Action,
   recordingProfile,
+  visionDefaults,
+  visionUpdate,
+  visionSettings,
   type RecordingProfile,
   type RecordingTrigger,
   type Rule,
@@ -90,7 +94,22 @@ export async function createServer(
       })
       .catch((err) => app.log.error(err))
   }
-  const vision = new Vision(await store.get('vision', false), log)
+  let historyWrite = Promise.resolve()
+  const savedVision = await store.get('visionOptions', {
+    enabled: await store.get('vision', false),
+    settings: visionDefaults,
+  })
+  let visionWrite = Promise.resolve()
+  const vision = new Vision(
+    z.object({ enabled: z.boolean(), settings: visionSettings }).parse(savedVision),
+    log,
+    (items) => {
+      historyWrite = historyWrite
+        .then(() => store.saveDetections(items))
+        .catch((err) => app.log.error(err))
+    },
+    () => rules.tick(snapshot()),
+  )
   const quota = z.coerce
     .number()
     .int()
@@ -312,6 +331,11 @@ export async function createServer(
     const rows = z
       .array(automation.extend({ id: z.uuid() }))
       .max(50)
+      .refine(
+        (rows) =>
+          rows.every((r) => (r.trigger === 'object' ? !!r.label : !r.label)) &&
+          new Set(rows.map((r) => r.id)).size === rows.length,
+      )
       .parse(req.body)
     await store.set('rules', rows)
     rules.rows = rows
@@ -321,15 +345,37 @@ export async function createServer(
   app.post(v + '/ai/vision', async (req, res) => {
     if (req.account.role !== 'admin' || !vision.configured)
       return res.code(403).send({ error: 'denied' })
-    vision.enabled = z.object({ enabled: z.boolean() }).parse(req.body).enabled
-    vision.clear()
-    await store.set('vision', vision.enabled)
-    log('vision', 'info', req.account.name)
+    const update = visionUpdate.parse(req.body)
+    const write = visionWrite.then(async () => {
+      const options = {
+        enabled: update.enabled ?? vision.enabled,
+        settings: update.settings ?? vision.options.settings,
+      }
+      if (isDeepStrictEqual(options, vision.options)) return
+      await store.set('visionOptions', options)
+      vision.clear()
+      vision.options = options
+      log('visionChanged', 'info', req.account.name)
+    })
+    visionWrite = write.catch(() => {})
+    await write
+    return { ok: true }
+  })
+  app.get(v + '/ai/vision/history', () => store.detectionHistory())
+  app.delete(v + '/ai/vision/history', async (req, res) => {
+    if (req.account.role !== 'admin') return res.code(403).send({ error: 'denied' })
+    const erase = historyWrite.then(async () => {
+      await store.clearDetections()
+    })
+    historyWrite = erase.catch(() => {})
+    await erase
+    log('historyCleared', 'info', req.account.name)
     return { ok: true }
   })
   app.get(v + '/ai', () => ({
     vision: vision.configured,
     analyze: vision.enabled,
+    settings: vision.options.settings,
     configured: !!ollama && !!model,
     enabled: aiEnabled,
     model: model || null,
@@ -448,7 +494,7 @@ export async function createServer(
     }, 3600000),
     setInterval(
       () => void vision.tick(bot.camera && bot.power.vision, () => cam.frame(bot.sample(Date.now()))),
-      500,
+      125,
     ),
     setInterval(checkAI, 30000),
   ]
@@ -462,7 +508,10 @@ export async function createServer(
     timers.forEach(clearInterval)
     control.shutdown()
     broker?.end(true)
+    vision.clear()
     await recorder.stop()
+    await visionWrite
+    await historyWrite
     await latchWork
   })
   app.addHook('onClose', async () => store.close())

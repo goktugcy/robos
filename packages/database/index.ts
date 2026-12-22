@@ -1,8 +1,8 @@
 import { createClient } from '@libsql/client'
 import { drizzle } from 'drizzle-orm/libsql'
-import { sqliteTable, text, integer } from 'drizzle-orm/sqlite-core'
-import { desc, eq, lt } from 'drizzle-orm'
-import { modes, type PowerHistory, type Mode } from '@robos/protocol'
+import { sqliteTable, text, integer, real } from 'drizzle-orm/sqlite-core'
+import { desc, eq, lt, gte } from 'drizzle-orm'
+import { modes, type DetectionEvent, type PowerHistory, type Mode } from '@robos/protocol'
 import { deviceStore } from './devices'
 import { readFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
@@ -25,6 +25,13 @@ const audit = sqliteTable('audit', {
   level: text().notNull(),
   detail: text().notNull(),
 })
+const detections = sqliteTable('detections', {
+  id: text().primaryKey(),
+  time: integer().notNull(),
+  kind: text().$type<DetectionEvent['kind']>().notNull(),
+  label: text(),
+  score: real(),
+})
 const samples = sqliteTable('samples', { time: integer().primaryKey(), value: text().notNull() })
 export async function database(file: string) {
   const client = createClient({ url: pathToFileURL(file).href })
@@ -32,11 +39,13 @@ export async function database(file: string) {
     'PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; ' +
       (await readFile(new URL('./migrations/001_core.sql', import.meta.url), 'utf8')),
   )
-  const applied = await client.execute("SELECT id FROM migrations WHERE id = '002_devices'")
-  if (!applied.rows.length)
-    await client.executeMultiple(
-      await readFile(new URL('./migrations/002_devices.sql', import.meta.url), 'utf8'),
-    )
+  for (const name of ['002_devices', '003_detections']) {
+    const applied = await client.execute({ sql: 'SELECT id FROM migrations WHERE id = ?', args: [name] })
+    if (!applied.rows.length)
+      await client.executeMultiple(
+        await readFile(new URL('./migrations/' + name + '.sql', import.meta.url), 'utf8'),
+      )
+  }
   const db = drizzle(client)
   return {
     close: () => client.close(),
@@ -57,6 +66,22 @@ export async function database(file: string) {
       return (await db.insert(audit).values({ event, detail, level, time: Date.now() }).returning())[0]
     },
     recent: () => db.select().from(audit).orderBy(desc(audit.id)).limit(100).all(),
+    async saveDetections(rows: DetectionEvent[]) {
+      if (!rows.length) return
+      await db.insert(detections).values(rows)
+      await client.execute(
+        'DELETE FROM detections WHERE rowid IN (SELECT rowid FROM detections ORDER BY time DESC,rowid DESC LIMIT -1 OFFSET 500)',
+      )
+    },
+    detectionHistory: () =>
+      db
+        .select()
+        .from(detections)
+        .where(gte(detections.time, Date.now() - 86400000))
+        .orderBy(desc(detections.time))
+        .limit(500)
+        .all(),
+    clearDetections: () => db.delete(detections).run(),
     async sample(time: number, point: unknown) {
       await db
         .insert(samples)
@@ -92,6 +117,7 @@ export async function database(file: string) {
         .map((row) => JSON.parse(row.value))
     },
     async prune() {
+      await db.delete(detections).where(lt(detections.time, Date.now() - 86400000))
       await db.delete(samples).where(lt(samples.time, Date.now() - 86400000))
       await db.delete(sessions).where(lt(sessions.expires, Date.now()))
       await client.execute('DELETE FROM audit WHERE id <= (SELECT max(id)-5000 FROM audit)')

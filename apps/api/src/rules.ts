@@ -18,7 +18,9 @@ export class Rules {
         battery: s.online && !s.stale && s.battery <= rule.value,
         distance: s.distance !== null && s.distance <= rule.value,
         motion: s.vision?.motion || false,
-        person: s.vision?.objects.some((o) => o.label === 'person') || false,
+        object:
+          s.vision?.objects.some((o) => o.label.toLowerCase() === rule.label?.toLowerCase()) || false,
+        person: s.vision?.objects.some((o) => o.label.toLowerCase() === 'person') || false,
         offline: !s.online,
         time: date.getHours() * 60 + date.getMinutes() === rule.value,
         recording: s.recording !== null,

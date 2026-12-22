@@ -2,6 +2,8 @@ import { z } from 'zod'
 
 import { modes, powerProfile, type Mode, type PowerProfile, type EffectivePower } from './power'
 export * from './power'
+export * from './vision'
+import { detectionLabel, type Analysis } from './vision'
 export const robotId = 'mbot2-01'
 export const WATCHDOG = 300
 export const TTL = 230
@@ -48,7 +50,17 @@ export const defaultRecording: RecordingProfile = { seconds: 0, quality: 'standa
 export const automation = z
   .object({
     recording: recordingProfile.optional(),
-    trigger: z.enum(['battery', 'distance', 'offline', 'time', 'recording', 'motion', 'person']),
+    label: detectionLabel.optional(),
+    trigger: z.enum([
+      'battery',
+      'distance',
+      'offline',
+      'time',
+      'recording',
+      'motion',
+      'person',
+      'object',
+    ]),
     value: z.number().int().min(0).max(1439),
     actions: z.array(action).min(1).max(5),
     cooldown: z.number().int().min(5).max(86400),
@@ -155,9 +167,8 @@ export type Telemetry = Sample & {
   fps: number
   delay: number
 }
-export type Detection = { label: string; score: number; x: number; y: number; w: number; h: number }
 export type State = Telemetry & {
-  vision: { motion: boolean; ms: number; model: boolean; objects: Detection[] } | null
+  vision: Analysis | null
   owner: string | null
   lease: string | null
   benchRecording: boolean

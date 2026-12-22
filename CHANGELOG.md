@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added simulator camera analysis controls, short-lived box tracking, filterable detection history and object-class automation triggers. The local worker remains optional.
+
 - Added a persistent custom simulator power profile, battery history, mode history and estimated runtime based on simulated load. Suppressed outputs retain their settings through standby.
 
 ## 0.2.0 development preview · 2026-12-22
