@@ -1,0 +1,269 @@
+.padPilot {
+  container-type: inline-size;
+  padding: 0;
+}
+.padCardTitle,
+.padLabel,
+.padSectionTitle,
+.padDuration,
+.padLabel span,
+.padPilot h3 {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+}
+.padCardTitle,
+.padLabel,
+.padSectionTitle {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.padCardTitle {
+  padding: 18px 22px;
+  border-bottom: 1px solid var(--line);
+}
+.padCardTitle h2 svg {
+  color: var(--blue);
+}
+.padLabel {
+  gap: 15px;
+}
+.padLabel strong {
+  font-size: 14px;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.padLabel span {
+  font-size: 13px;
+}
+.padColumns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(296px, 1fr);
+}
+.padMonitor {
+  display: grid;
+  min-width: 0;
+  container-type: inline-size;
+  padding: 20px 24px;
+  background: radial-gradient(ellipse at 22% 40%, #162335, transparent 62%), #0f1620;
+}
+.padMonitor .padLive {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  grid-template-rows: 1fr auto;
+}
+.padMonitor .padDrawing {
+  max-width: 390px;
+}
+.padPilot h3 {
+  font-size: 14px;
+  font-weight: 600;
+}
+.padPilot h3 svg {
+  color: var(--muted);
+}
+.form.padSettings {
+  padding: 20px 24px;
+  gap: 15px;
+  border-left: 1px solid var(--line);
+  min-width: 0;
+}
+.padSettings select {
+  width: 100%;
+  height: 40px;
+}
+.padSettings input[type='range'] {
+  margin: 0;
+}
+.padSettings .check {
+  gap: 10px;
+}
+.padSettings .range {
+  row-gap: 3px;
+}
+.padSettings .range b {
+  font-family: var(--mono);
+  font-weight: 500;
+}
+.padEmpty {
+  align-self: center;
+  max-width: 380px;
+  margin-inline: auto;
+  text-align: center;
+  font-size: 14px;
+  line-height: 1.6;
+  padding: 14px 0;
+}
+.padEmpty svg {
+  margin: 0 auto 12px;
+  color: var(--muted);
+}
+.padFacts {
+  border-top: 1px solid var(--line);
+  padding: 18px 24px 8px;
+}
+.padDuration,
+.padFacts dt,
+.padIdentifiers p,
+.padPilot summary {
+  color: var(--muted);
+  font-size: 13px;
+}
+.padDuration b {
+  font-size: 12px;
+  font-weight: 400;
+  color: #c6d9ee;
+}
+.padSpecs {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr 1.3fr 1.9fr;
+  gap: 20px;
+  margin: 18px 0;
+}
+.padSpecs > div + div {
+  border-left: 1px solid var(--line);
+  padding-left: 20px;
+}
+.padSpecs dd {
+  margin-top: 4px;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.padPilot summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  cursor: pointer;
+  list-style: none;
+  color: #bccee0;
+}
+.padPilot summary::-webkit-details-marker {
+  display: none;
+}
+.padPilot summary::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-right: 1.5px solid;
+  border-bottom: 1.5px solid;
+  transform: rotate(-45deg);
+  margin-right: 3px;
+}
+.padPilot details[open] summary::before {
+  transform: rotate(45deg);
+}
+.padPilot summary:hover,
+.padPilot details[open] summary {
+  color: var(--blue);
+}
+.padPilot details {
+  border-top: 1px solid var(--line);
+}
+.padIdentifiers dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 30px;
+  margin: 5px 0 12px;
+}
+.padIdentifiers dd {
+  margin-top: 5px;
+  color: #dcebf9;
+  font: 12px/1.5 var(--mono);
+  overflow-wrap: anywhere;
+}
+.padIdentifiers p {
+  line-height: 1.6;
+  max-width: 90ch;
+  margin-bottom: 12px;
+}
+.padMatrix {
+  grid-column: 1/-1;
+}
+.padMatrix summary span {
+  font: 12px var(--mono);
+  background: #1b2b3d;
+  padding: 2px 6px;
+  border-radius: 5px;
+}
+.padMatrix dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 6px;
+}
+.padMatrix dl > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 9px;
+  font-size: 12px;
+  gap: 5px;
+  border-radius: 6px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  color: #b2c3d6;
+}
+.padMatrix dd {
+  font-family: var(--mono);
+}
+.padMatrix .pressed {
+  color: #82e0ff;
+  border-color: #2a91b4;
+  background: #103042;
+}
+.padMatrix .touched {
+  border-color: var(--muted);
+}
+@container (max-width: 850px) {
+  .padMonitor .padLive {
+    grid-template-rows: auto;
+  }
+  .padSpecs {
+    gap: 12px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .padSpecs > div + div {
+    border: 0;
+    padding: 0;
+  }
+  .padSpecs > div:last-child {
+    grid-column: span 2;
+  }
+}
+@container (max-width: 700px) {
+  .padColumns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .form.padSettings {
+    border-left: none;
+    border-top: 1px solid var(--line);
+  }
+  .padCardTitle,
+  .padMonitor,
+  .form.padSettings,
+  .padFacts {
+    padding: 16px;
+  }
+  .padFacts {
+    padding-bottom: 7px;
+  }
+  .padLabel {
+    gap: 5px 10px;
+  }
+  .padLabel strong {
+    font-size: 13px;
+  }
+}
+@container (max-width: 450px) {
+  .padSpecs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .padMatrix dl {
+    grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+  }
+  .padCardTitle {
+    align-items: start;
+    flex-direction: column;
+  }
+}

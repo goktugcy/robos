@@ -3,8 +3,8 @@
 ## Unreleased
 
 - Added a simulator header badge with the connected controller name, local connect and disconnect alerts and a live diagram for sticks, buttons and triggers. Open it before taking control or view it on Pilot.
+- Grouped gamepad settings, per-button input levels, touch status and device information into one Pilot card. Changing the drive button stops simulator input until the new button is released.
 - Fixed delivery of newly named JavaScript and CSS files after rebuilding the web app while the API is running.
-
 - Added repeat intervals, ambient light thresholds, editable simulator rules and a view of pending actions. Delays, next interval times and cooldowns survive restarts. Expired jobs are skipped.
 - Added simulator camera analysis controls, short-lived box tracking, filterable detection history and object-class automation triggers. The local worker remains optional.
 - Added a persistent custom simulator power profile, battery history, mode history and estimated runtime based on simulated load. Suppressed outputs retain their settings through standby.

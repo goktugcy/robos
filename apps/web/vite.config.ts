@@ -4,7 +4,11 @@ import tailwindcss from '@tailwindcss/vite'
 export default defineConfig({
   cacheDir: 'node_modules/.cache-vite-' + process.getuid?.(),
   build: {
-    rollupOptions: { output: { manualChunks: { react: ['react', 'react-dom', 'react-router-dom'] } } },
+    rollupOptions: {
+      output: {
+        manualChunks: { react: ['react', 'react-dom', 'react-router-dom', '@tanstack/react-query'] },
+      },
+    },
   },
   plugins: [react(), tailwindcss()],
   server: {

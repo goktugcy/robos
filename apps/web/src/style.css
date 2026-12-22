@@ -2456,11 +2456,6 @@ header:has(.padPopover) .estop {
   line-height: 1.55;
   margin-top: 10px;
 }
-.padPilot {
-  padding: 16px 18px;
-  margin-bottom: var(--gap);
-  container-type: inline-size;
-}
 .padLive {
   display: grid;
   align-items: center;

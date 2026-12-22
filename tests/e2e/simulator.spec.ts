@@ -35,7 +35,7 @@ test('local setup, exclusive pilot, input loss, camera, recording and translatio
   await expect(wheel).toHaveText('0.30 m/s')
   await page.mouse.up()
   await expect(wheel).toHaveText('0.00 m/s')
-  await expect(page.getByTestId('padReady')).toHaveText('Connected')
+  await expect(page.getByTestId('padReady')).toHaveText('Ready to steer')
   await page.evaluate(() => {
     const pad = navigator.getGamepads()[0]!
     Object.assign(pad.axes, { 1: -1 })

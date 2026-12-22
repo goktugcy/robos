@@ -40,25 +40,38 @@ const psLabels = [
   '→',
   'PS',
 ]
-type Inputs = { axes: number[]; buttons: number[] }
+export function buttonName(device: Controller | null, index: number) {
+  const labels = device?.dualSense ? psLabels : baseLabels
+  if (!device?.standard || !labels[index]) return 'B' + index
+  return labels[index] + ' · B' + index
+}
+type Inputs = { axes: number[]; buttons: number[]; touches: number[]; pressed: number[] }
 function same(a: number[], b: number[]) {
   return a.length === b.length && a.every((v, i) => v === b[i])
 }
 
 // Sample only while the drawing is mounted. This view has no control lease and sends no commands.
 function useInputs(device: Controller) {
-  const [inputs, set] = useState<Inputs>({ axes: [], buttons: [] })
+  const [inputs, set] = useState<Inputs>({ axes: [], buttons: [], touches: [], pressed: [] })
   useEffect(() => {
     let frame = 0
-    let last: Inputs = { axes: [], buttons: [] }
+    let last: Inputs = { axes: [], buttons: [], touches: [], pressed: [] }
     function sample() {
       frame = requestAnimationFrame(sample)
       const pad = samplePad()
       if (!pad || pad.index !== device.index || pad.id !== device.id) return
       const axes = pad.axes.map((v) => Math.round(v * 100) / 100)
       const buttons = pad.buttons.map((b) => b.value || (b.pressed ? 1 : 0))
-      if (same(last.axes, axes) && same(last.buttons, buttons)) return
-      last = { axes, buttons }
+      const touches = pad.buttons.flatMap((b, i) => (b.touched && !b.pressed ? [i] : []))
+      const pressed = pad.buttons.flatMap((b, i) => (b.pressed ? [i] : []))
+      if (
+        same(last.axes, axes) &&
+        same(last.buttons, buttons) &&
+        same(last.touches, touches) &&
+        same(last.pressed, pressed)
+      )
+        return
+      last = { axes, buttons, touches, pressed }
       set(last)
     }
     sample()
@@ -231,13 +244,18 @@ function Drawing({ axes, buttons, labels, ps }: Inputs & { labels: string[]; ps:
   )
 }
 
-export default function LivePad({ device }: { device: Controller }) {
+export default function LivePad({
+  device,
+  detailed = false,
+}: {
+  device: Controller
+  detailed?: boolean
+}) {
   const input = useInputs(device)
   const { axes, buttons } = input
   const labels = device.dualSense ? psLabels : baseLabels
-  const pressed = buttons.flatMap((value, i) =>
-    value ? [device.standard && labels[i] ? labels[i] : 'B' + i] : [],
-  )
+  const describe = (i: number) => (device.standard && labels[i] ? labels[i] : 'B' + i)
+  const pressed = input.pressed.map(describe)
   return (
     <div className="padLive">
       <Drawing {...input} ps={device.dualSense} labels={labels} />
@@ -265,8 +283,34 @@ export default function LivePad({ device }: { device: Controller }) {
           <span>{t('padPressed')}</span>
           <strong>{pressed.length ? pressed.join(' + ') : '—'}</strong>
         </div>
+        {!!input.touches.length && (
+          <div className="padPressed">
+            <span>{t('padTouched')}</span>
+            <strong>{input.touches.map(describe).join(' + ')}</strong>
+          </div>
+        )}
         {!device.standard && <p>{t('padRaw')}</p>}
       </div>
+      {detailed && !!buttons.length && (
+        <details className="padMatrix">
+          <summary>
+            {t('padButtonValues')} <span>{buttons.length}</span>
+          </summary>
+          <dl>
+            {buttons.map((v, i) => (
+              <div
+                key={i}
+                className={
+                  input.pressed.includes(i) ? 'pressed' : input.touches.includes(i) ? 'touched' : ''
+                }
+              >
+                <dt>{buttonName(device, i)}</dt>
+                <dd>{Math.round(v * 100)}%</dd>
+              </div>
+            ))}
+          </dl>
+        </details>
+      )}
     </div>
   )
 }

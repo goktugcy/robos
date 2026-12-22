@@ -26,7 +26,9 @@ Visit [the local console](http://127.0.0.1:5173). The API listens on loopback po
 
 ## Check a gamepad
 
-Connect the controller to the device running the browser via USB or Bluetooth. Focus the tab and press a controller button. Open the controller badge at the top of the simulator to see its name, a live drawing, pressed buttons, both sticks and trigger levels. The same monitor appears under the camera on **Pilot**. You can check inputs before taking control. Connection and disconnection notifications stay in the browser tab. Gamepad input requires a supported browser on localhost or HTTPS.
+Connect the controller to the device running the browser via USB or Bluetooth. Focus the tab and press a controller button. Open the controller badge at the top of the simulator to see its name, a live drawing, pressed buttons, both sticks and trigger levels. The **Gamepad** card on **Pilot** groups the live diagram, input values, drive settings and device information. You can check inputs before taking control. Connection and disconnection notifications stay in the browser tab. Gamepad input requires a supported browser on localhost or HTTPS.
+
+Expand **Live button values** to check individual input percentages and see which buttons are pressed or touched. Pick a drive button by name or number. Changing the drive button stops simulator input and requires releasing the selected button first. **Device information** shows the browser slot, button and axis counts, mapping, reported vibration capabilities and time since detection in this tab. **Technical details** shows the raw browser identifier and any vendor and product codes present. No vibration is triggered. Battery level and USB versus Bluetooth transport are unavailable through this interface.
 
 The diagram follows the [standard browser gamepad layout](https://www.w3.org/TR/gamepad/#remapping). Extra buttons use numeric labels. Nonstandard controllers may have a different layout. Only controls exposed by the browser can be displayed. A USB-connected DualSense can report the product name “DualSense Wireless Controller”.
 

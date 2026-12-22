@@ -1,19 +1,9 @@
-import { useState, useEffect, useRef, type PointerEvent } from 'react'
-import {
-  ArrowUp,
-  ArrowLeft,
-  ArrowRight,
-  ArrowDown,
-  Square,
-  Gamepad2,
-  SlidersHorizontal,
-  ScanLine,
-} from 'lucide-react'
+import { useState, useEffect, useRef, lazy, Suspense, type PointerEvent } from 'react'
+import { ArrowUp, ArrowLeft, ArrowRight, ArrowDown, Square, Gamepad2, ScanLine } from 'lucide-react'
 import { wheels } from '@robos/shared'
 import type { State } from '@robos/protocol'
-import { Button } from '@robos/ui'
 import { Feed } from './Dashboard'
-import { PadDetails } from './GamepadStatus'
+import { Range } from './Range'
 import { samplePad, usePad } from './gamepad'
 import { t } from './i18n'
 import { link, useLive } from './store'
@@ -37,32 +27,7 @@ const keys: Record<string, string> = {
 }
 const defaults = { speed: 50, precision: false, dead: 15, sensitivity: 85, invert: false, button: 4 }
 const load = (): typeof defaults => ({ ...defaults, ...JSON.parse(localStorage.pad || '{}') })
-export function Range({
-  label,
-  value,
-  update,
-  min = 0,
-  max = 100,
-  unit = '%',
-}: {
-  label: string
-  value: number
-  update: (n: number) => void
-  min?: number
-  max?: number
-  unit?: string
-}) {
-  return (
-    <label className="range">
-      {label}
-      <b>
-        {value}
-        {unit}
-      </b>
-      <input type="range" min={min} max={max} value={value} onChange={(e) => update(+e.target.value)} />
-    </label>
-  )
-}
+const GamepadCard = lazy(() => import('./GamepadCard'))
 export function Lines({ s }: { s: State }) {
   return (
     <div className="lineSensor">
@@ -78,7 +43,6 @@ export default function Pilot({ s }: { s: State }) {
     [selected, select] = useState(''),
     [pos, move] = useState<Axes>([0, 0])
   const [armed, arm] = useState(false)
-  const pad = usePad((state) => state.device)
   const config = useRef(profile),
     pointer = useRef<number | null>(null)
   const actions = useRef<{ drive: (v: Axes) => void; stop: () => void }>({
@@ -87,6 +51,7 @@ export default function Pilot({ s }: { s: State }) {
   })
   const lease = s.lease
   function update(change: Partial<typeof profile>) {
+    if (change.button !== undefined && change.button !== config.current.button) actions.current.stop()
     const next = { ...profile, ...change }
     set(next)
     config.current = next
@@ -175,7 +140,7 @@ export default function Pilot({ s }: { s: State }) {
         const x = axis(gamepad.axes[0] || 0) * (p.invert ? -1 : 1),
           y = axis(gamepad.axes[1] || 0)
         const pressed = gamepad.buttons[p.button]?.pressed
-        if (!pressed) {
+        if (pressed === false) {
           neutral = true
           arm(true)
         }
@@ -257,9 +222,6 @@ export default function Pilot({ s }: { s: State }) {
         <div>
           <Feed s={s} pilot />
           <p className="help">{t('testFeed')}</p>
-          <section className="panel padPilot">
-            <PadDetails />
-          </section>
           <div className="panel rows">
             <Lines s={s} />
             {(['left', 'right'] as const).map((k) => (
@@ -341,43 +303,9 @@ export default function Pilot({ s }: { s: State }) {
           </label>
         </section>
       </div>
-      <section className="panel form">
-        <h2>
-          <SlidersHorizontal />
-          {t('gamepad')}
-        </h2>
-        <p>{t('padInstructions')}</p>
-        {pad && lease && (
-          <div className="flex flex-wrap gap-4">
-            <span data-testid="padReady" className={armed ? 'green' : 'amber'}>
-              {t(armed ? 'ready' : 'releasePad')}
-            </span>
-          </div>
-        )}
-        <div className="grid gap-5 md:grid-cols-2">
-          <Range label={t('dead')} value={profile.dead} max={50} update={(dead) => update({ dead })} />
-          <Range
-            label={t('sensitivity')}
-            value={profile.sensitivity}
-            min={10}
-            update={(sensitivity) => update({ sensitivity })}
-          />
-          <Range
-            label={t('button')}
-            value={profile.button}
-            max={16}
-            unit=""
-            update={(button) => update({ button })}
-          />
-          <Button
-            aria-pressed={profile.invert}
-            variant={profile.invert ? 'primary' : 'secondary'}
-            onClick={() => update({ invert: !profile.invert })}
-          >
-            {t('invert')} · {t(profile.invert ? 'enabled' : 'disabled')}
-          </Button>
-        </div>
-      </section>
+      <Suspense fallback={<p>{t('loading')}</p>}>
+        <GamepadCard profile={profile} update={update} lease={!!lease} armed={armed} />
+      </Suspense>
     </>
   )
 }

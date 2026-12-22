@@ -7,6 +7,13 @@ export type Controller = {
   index: number
   dualSense: boolean
   standard: boolean
+  mapping: string
+  buttons: number
+  axes: number
+  detectedAt: number
+  vendor?: string
+  product?: string
+  haptics: string[] | null
 }
 type Issue = 'padHint' | 'padUnsupported' | 'padInsecure' | 'padBlocked'
 type Status = {
@@ -24,24 +31,58 @@ export const usePad = create<Status>(() => ({
   unread: false,
 }))
 
-function describe(p: Gamepad): Controller {
+// Some engines expose multiple actuators, others only vibrationActuator.
+// Read capabilities without requesting permission or starting a vibration.
+type Haptics = { effects?: readonly string[] }
+function effects(p: Gamepad) {
+  const pad = p as Gamepad & { hapticActuators?: readonly Haptics[] }
+  const actuators: Haptics[] = [...(pad.hapticActuators ?? [])]
+  if (pad.vibrationActuator) actuators.push(pad.vibrationActuator as Haptics)
+  if (!actuators.length) return null
+  return [...new Set(actuators.flatMap((a) => a.effects ?? []))]
+}
+function describe(p: Gamepad, detectedAt: number): Controller {
   const dualSense = /dualsense|054c.*0ce6/i.test(p.id)
   const label = p.id.replace(/\s*\((?:standard gamepad )?vendor:.*\)$/i, '').trim()
   const name =
     dualSense && !/dualsense/i.test(label)
       ? 'DualSense Wireless Controller'
       : label || 'Gamepad ' + (p.index + 1)
-  return { id: p.id, index: p.index, name, dualSense, standard: p.mapping === 'standard' }
+  const ids =
+    p.id.match(/vendor:\s*([0-9a-f]{1,4})\s+product:\s*([0-9a-f]{1,4})/i) ??
+    p.id.match(/^([0-9a-f]{1,4})-([0-9a-f]{1,4})-/i)
+  return {
+    id: p.id,
+    index: p.index,
+    name,
+    dualSense,
+    standard: p.mapping === 'standard',
+    mapping: p.mapping,
+    buttons: p.buttons.length,
+    axes: p.axes.length,
+    detectedAt,
+    haptics: effects(p),
+    vendor: ids?.[1].toUpperCase().padStart(4, '0'),
+    product: ids?.[2].toUpperCase().padStart(4, '0'),
+  }
 }
 
 let eventId = 0
 function change(p: Gamepad | null, hint: Issue = 'padHint') {
   const { device, events, unread, hint: previous } = usePad.getState()
-  if (device && p && p.index === device.index && p.id === device.id) return
+  if (device && p && p.index === device.index && p.id === device.id) {
+    if (
+      device.buttons !== p.buttons.length ||
+      device.axes !== p.axes.length ||
+      device.mapping !== p.mapping
+    )
+      usePad.setState({ device: describe(p, device.detectedAt) })
+    return
+  }
   if (!device && !p && previous === hint) return
-  const next = p ? describe(p) : null
-  const updates: Activity[] = []
   const time = Date.now()
+  const next = p ? describe(p, time) : null
+  const updates: Activity[] = []
   if (next) updates.push({ id: --eventId, event: 'padConnected', time, detail: next.name, level: 'ok' })
   if (device)
     updates.push({

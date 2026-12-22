@@ -19,6 +19,7 @@ test('controller badge, local notices and the live diagram work before taking co
       const pad = {
         id: 'Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)',
         mapping: 'standard',
+        vibrationActuator: { effects: ['dual-rumble', 'trigger-rumble'] },
         index: 1,
         connected: false,
         axes: [0, 0, 0, 0],
@@ -59,13 +60,16 @@ test('controller badge, local notices and the live diagram work before taking co
     await page.evaluate(() => {
       const pad = navigator.getGamepads()[1]!
       Object.assign(pad.axes, { 0: 0.75, 1: -0.25, 2: -0.8, 3: 0.4 })
+      Object.assign(pad.buttons[2], { touched: true })
       for (const index of [0, 3, 4, 6, 7, 11, 14, 18])
         Object.assign(pad.buttons[index], {
           pressed: true,
           value: index === 6 ? 0.35 : index === 7 ? 0.9 : 1,
         })
     })
-    await expect(popup.locator('.padPressed')).toContainText('× + △ + L1 + L2 + R2 + R3 + ← + B18')
+    await expect(popup.locator('.padPressed').first()).toContainText(
+      '× + △ + L1 + L2 + R2 + R3 + ← + B18',
+    )
     await expect(popup.locator('[data-pad-button="0"]')).toHaveAttribute('data-down', 'true')
     await expect(popup.locator('[data-pad-button="10"]')).toHaveAttribute('transform', 'translate(9 -3)')
     await expect(popup.locator('[data-pad-button="11"]')).not.toHaveAttribute(
@@ -85,15 +89,52 @@ test('controller badge, local notices and the live diagram work before taking co
     await expect(page.locator('.notices')).toContainText('Controller connected')
     await page.keyboard.press('Escape')
     await page.locator('nav a[href="/pilot"]').click()
-    const monitor = page.locator('.padPilot')
+    const monitor = page.getByRole('region', { name: /^(Gamepad|Oyun kumandası)$/ })
     await expect(monitor).toContainText('DualSense Wireless Controller')
-    await expect(monitor.locator('.padPressed')).toContainText('B18')
+    await expect(monitor.locator('.padPressed').first()).toContainText('B18')
+    await expect(monitor.locator('.padPressed').last()).toContainText('□')
+    await expect(monitor.locator('.padSpecs dd')).toHaveText([
+      '#1',
+      '19',
+      '4',
+      'Standard',
+      'Dual rumble · Trigger rumble',
+    ])
+    await expect(monitor.locator('.padDuration b')).toHaveText(/^\d{2}:\d{2}:\d{2}$/)
+    const select = monitor.getByRole('combobox', { name: 'Drive button' })
+    await expect(select).toHaveValue('4')
+    await expect(select.locator('option:checked')).toHaveText('L1 · B4')
+    await expect(select.locator('option')).toHaveCount(19)
+    await select.selectOption('5')
+    await expect(select.locator('option:checked')).toHaveText('R1 · B5')
+    await monitor.getByLabel('Invert steering').check()
+    await expect(monitor.getByRole('slider')).toHaveCount(2)
+    await monitor.getByText('Technical details').click()
+    await expect(monitor.locator('.padIdentifiers dd')).toHaveText([
+      '054C',
+      '0CE6',
+      'Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)',
+    ])
+    await monitor.getByText('Live button values').click()
+    await expect(monitor.locator('.padMatrix dd')).toHaveCount(19)
+    await expect(monitor.locator('.padMatrix dd').nth(6)).toHaveText('35%')
+    await expect(monitor.locator('.padMatrix .touched')).toContainText('B2')
+    await expect(monitor.locator('.padMatrix .pressed')).toHaveCount(8)
+    await monitor.screenshot({ path: test.info().outputPath('card-expanded.png') })
+    await monitor.getByText('Live button values').click()
+    await monitor.getByText('Technical details').click()
+    for (const width of [1440, 1024, 768, 375, 320]) {
+      await fit(width)
+      await monitor.screenshot({ path: test.info().outputPath('card-' + width + '.png') })
+    }
+    await fit(1440)
     await expect(page.getByRole('button', { name: 'Take control' })).toBeVisible()
     await expect(page.getByTestId('left')).toHaveText('0.00 m/s')
     await page.screenshot({ path: test.info().outputPath('pilot-1440.png'), fullPage: true })
     await page.evaluate(() => {
       const pad = navigator.getGamepads()[1]!
-      for (const button of pad.buttons) Object.assign(button, { pressed: false, value: 0 })
+      for (const button of pad.buttons)
+        Object.assign(button, { pressed: false, value: 0, touched: false })
       Object.assign(pad.axes, { 0: 0, 1: 0, 2: 0, 3: 0 })
     })
     await expect(monitor.locator('[data-down="true"]')).toHaveCount(0)
@@ -106,10 +147,31 @@ test('controller badge, local notices and the live diagram work before taking co
     await connect(false)
     await expect(toast).toContainText('Controller disconnected')
     await expect(monitor.getByRole('img')).toHaveCount(0)
+    await expect(monitor.locator('.padFacts')).toHaveCount(0)
+    await expect(monitor).not.toContainText('DualSense')
     await expect(chip).toHaveAccessibleName('No controller detected')
     await connect(true)
     await expect(monitor.locator('.padDrawing')).toHaveCount(1)
     await expect(page.getByTestId('padReady')).toHaveCount(0)
+    // A held button must be released before use, including after remapping.
+    await page.getByRole('button', { name: 'Take control' }).click()
+    await expect(page.getByTestId('padReady')).toHaveText('Release drive button')
+    await page.evaluate(() => {
+      const pad = navigator.getGamepads()[1]!
+      Object.assign(pad.axes, { 1: -1 })
+      Object.assign(pad.buttons[5], { pressed: false, value: 0 })
+    })
+    await expect(page.getByTestId('padReady')).toHaveText('Ready to steer')
+    await page.evaluate(() =>
+      Object.assign(navigator.getGamepads()[1]!.buttons[5], { pressed: true, value: 1 }),
+    )
+    await expect(page.getByTestId('left')).not.toHaveText('0.00 m/s')
+    await select.selectOption('4')
+    await expect(page.getByTestId('padReady')).toHaveText('Release drive button')
+    await expect(page.getByTestId('left')).toHaveText('0.00 m/s')
+    await select.selectOption('5')
+    await expect(page.getByTestId('padReady')).toHaveText('Release drive button')
+    await page.getByRole('button', { name: 'Release control' }).click()
     await page.evaluate(() => {
       localStorage.lang = 'tr'
     })
@@ -119,7 +181,36 @@ test('controller badge, local notices and the live diagram work before taking co
     await expect(toast).toContainText('Kumanda bağlandı')
     await expect(chip).toHaveAccessibleName(/DualSense Wireless Controller · Bağlı/)
     await fit(375)
-    await page.screenshot({ path: test.info().outputPath('pilot-tr-375.png'), fullPage: true })
+    await expect(monitor.getByLabel('Sürüş düğmesi')).toHaveValue('5')
+    await expect(monitor.getByLabel('Yönü ters çevir')).toBeChecked()
+    await monitor.getByText('Teknik ayrıntılar').click()
+    await monitor.getByText('Canlı tuş değerleri').click()
+    await expect(monitor.getByText('Cihaz bilgileri')).toBeVisible()
+    await fit(320)
+    await fit(375)
+    await page.setViewportSize({ width: 375, height: 2900 })
+    await page.evaluate(() => window.scrollTo(0, 0))
+    await monitor.screenshot({ path: test.info().outputPath('card-tr.png') })
+    await connect(false)
+    await page.evaluate(() => {
+      Object.assign(navigator.getGamepads()[1]!, {
+        id: 'Arcade',
+        mapping: '',
+        vibrationActuator: null,
+        axes: [0, 0],
+        buttons: [{ value: 0, pressed: false }],
+      })
+    })
+    await connect(true)
+    await expect(monitor.locator('.padSpecs dd')).toHaveText([
+      '#1',
+      '1',
+      '2',
+      'Standart dışı',
+      'Bildirilmedi',
+    ])
+    await expect(monitor).toContainText('Bu kumandada bulunan bir düğme seçin.')
+    await expect(monitor.locator('.padIdentifiers')).not.toContainText('054C')
     await page.evaluate(() => {
       Object.defineProperty(navigator, 'getGamepads', {
         value: () => {

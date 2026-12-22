@@ -181,7 +181,29 @@ padInstructions|Hold the drive button to steer with the left stick. Right trigge
 dead|Dead zone|Ölü bölge
 sensitivity|Sensitivity|Hassasiyet
 invert|Invert steering|Yönü ters çevir
-button|Drive button index|Sürüş düğmesi numarası
+padDriveButton|Drive button|Sürüş düğmesi
+padConfig|Controller settings|Kumanda ayarları
+padChooseButton|Select a button available on this controller.|Bu kumandada bulunan bir düğme seçin.
+padButtonValues|Live button values|Canlı tuş değerleri
+padArmed|Ready to steer|Sürüşe hazır
+padTouched|Touch only|Yalnızca dokunulan tuşlar
+padInfo|Device information|Cihaz bilgileri
+padSlot|Browser slot|Kumanda dizini
+padMapping|Button layout|Tuş düzeni
+padCustom|Nonstandard|Standart dışı
+padAxes|Axes|Eksen sayısı
+padButtons|Buttons|Tuş sayısı
+padHaptics|Vibration support|Titreşim desteği
+padDualRumble|Dual rumble|Çift titreşim
+padTriggerRumble|Trigger rumble|Tetik titreşimi
+padReported|Detected|Algılandı
+padNotReported|Not reported|Bildirilmedi
+padSeen|Time in this tab|Bu sekmedeki süre
+padIdDetails|Technical details|Teknik ayrıntılar
+padBrowserId|Browser device ID|Tarayıcıdaki cihaz kimliği
+padVendor|Vendor ID|Üretici kodu
+padProduct|Product ID|Ürün kodu
+padPrivacy|The timer starts when this tab detects the controller. The Gamepad API does not report battery level or distinguish USB from Bluetooth. These details stay in this tab.|Süre, bu sekme kumandayı algıladığında başlar. Gamepad API pil seviyesini ve USB veya Bluetooth bağlantı türünü bildirmez. Bu bilgiler sekmede kalır.
 latched|Release controls and start a new session to drive.|Sürüş için düğmeleri bırakıp yeni bir oturum başlatın.
 simControls|Simulator controls|Simülatör kontrolleri
 simulate|Fault injection|Hata benzetimi
