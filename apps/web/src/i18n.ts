@@ -233,6 +233,7 @@ text|Screen text|Ekran metni
 quiet|Drive, lights, display and sound are disabled in this mode.|Bu modda sürüş, ışıklar, ekran ve ses kapalı.
 offHelp|The simulator disconnects CyberPi. Physical devices cannot be remotely powered on.|Simülatör CyberPi bağlantısını keser. Fiziksel cihazlar uzaktan açılamaz.
 users|Local users|Yerel kullanıcılar
+loading|Loading…|Yükleniyor…
 add|Add|Ekle
 userCreated|Account created|Hesap oluşturuldu
 rules|Automation rules updated|Otomasyon kuralları güncellendi
@@ -243,6 +244,23 @@ when|When|Koşul
 then|Then|Eylem
 any|Any power mode|Herhangi bir güç modu
 time|Server time|Sunucu saati
+interval|Repeat every|Tekrarlama aralığı
+intervalSeconds|Interval (s)|Aralık (sn)
+intervalHelp|The first interval starts when enabled. A pending action or cooldown can skip a turn.|İlk süre kural açıldığında başlar. Bekleyen bir eylem veya yeniden çalıştırma süresi varsa o tur atlanabilir.
+ruleSkipped|Expired actions skipped at startup|Başlangıçta süresi geçmiş eylemler atlandı
+ruleNext|Next interval|Sonraki aralık
+ruleDue|Action pending|Bekleyen eylem
+ruleLast|Last attempt|Son deneme
+ruleEdit|Edit rule|Kuralı düzenle
+ruleNew|New rule|Yeni kural
+ruleEmpty|No rules yet. Add a trigger and choose up to five simulator actions.|Henüz kural yok. Bir tetikleyici ve en fazla beş simülatör eylemi seçin.
+ruleEmptyViewer|No rules configured.|Henüz kural yok.
+ruleReplace|Changing this rule cancels its pending action and resets its timers.|Kuralı değiştirmek bekleyen eylemi iptal eder ve sayaçları sıfırlar.
+ruleDelete|Delete this rule and cancel its pending action?|Bu kural silinsin ve bekleyen eylemi iptal edilsin mi?
+ruleLimit|Choose up to five actions.|En fazla beş eylem seçin.
+ruleMax|The limit is 50 rules.|En fazla 50 kural eklenebilir.
+ruleLocal|Daily schedules use server time. Activity times use your browser’s time zone.|Günlük programlarda sunucu saati, işlem zamanlarında tarayıcının saat dilimi kullanılır.
+savingRule|Saving…|Kaydediliyor…
 cooldown|Cooldown (s)|Yeniden çalıştırma süresi (sn)
 delay|Delay (s)|Gecikme (sn)
 notify|Notify|Bildirim gönder

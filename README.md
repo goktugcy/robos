@@ -40,6 +40,12 @@ Configure the [optional vision worker](docs/operations.md) and open **AI Assista
 
 Choose an analysis rate, a minimum confidence and optional comma-separated classes such as `person, cup`. Leave classes blank to allow all labels. Filters apply to overlays, history and object rules. With a detector running, use **Automations → Object detected** and enter one model label to trigger an action such as **Notify**. History shows up to 500 events from the last 24 hours. Short codes associate overlapping boxes across recent frames. Only the simulator feeds the worker.
 
+## Simulator automations
+
+Under **Automations**, choose **Repeat every**, enter 60 seconds and leave delay at zero. Deselect **Eco**, select **Notify**, then click **Add**. Check the next interval time and watch the event log for the notification. You can inspect the last attempt, edit the interval, disable the rule or delete it. For an ambient light trigger, set the percentage at which a fresh reading should trigger the actions.
+
+Rules run on the server even when the browser is closed. A rule can have one pending action group at a time. Editing, disabling or deleting it cancels that group. A restart retains future jobs and skips those already due. The simulator has independent control safeguards. See [rule timing](docs/api.md#automation-timing).
+
 ## Raspberry Pi and Compose
 
 Use a 64-bit OS on the central server. The server and recording service stay on the host. In a local checkout with Docker Engine and Compose v2 or newer run the following.

@@ -54,14 +54,16 @@ export const automation = z
     trigger: z.enum([
       'battery',
       'distance',
+      'light',
       'offline',
       'time',
+      'interval',
       'recording',
       'motion',
       'person',
       'object',
     ]),
-    value: z.number().int().min(0).max(1439),
+    value: z.number().int().min(0).max(86400),
     actions: z.array(action).min(1).max(5),
     cooldown: z.number().int().min(5).max(86400),
     delay: z.number().int().min(0).max(3600),
@@ -69,7 +71,24 @@ export const automation = z
     mode: z.enum(modes).optional(),
   })
   .strict()
-export type Rule = z.infer<typeof automation> & { id: string }
+export const ruleSet = z
+  .array(
+    automation.extend({ id: z.uuid() }).refine((r) => {
+      if ((r.trigger === 'object') !== (r.label !== undefined)) return false
+      switch (r.trigger) {
+        case 'interval':
+          return r.value >= 5
+        case 'light':
+          return r.value <= 100
+        default:
+          return r.value <= 1439
+      }
+    }),
+  )
+  .max(50)
+  .refine((rows) => new Set(rows.map((r) => r.id)).size === rows.length)
+export type Rule = z.infer<typeof ruleSet>[number]
+export type RuleStatus = Record<string, { last: number; due: number; next: number }>
 export type Action = z.infer<typeof action>
 const axis = z.number().min(-1).max(1)
 const base = z.object({

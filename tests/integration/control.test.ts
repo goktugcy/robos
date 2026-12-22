@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { once } from 'node:events'
+import { on, once } from 'node:events'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { WebSocket } from 'ws'
 import { createServer } from '@robos/api'
@@ -52,6 +52,8 @@ async function connect(token = cookie) {
   async function send(messageType: Kind, offset = 0, lease?: string) {
     const messageId = randomUUID(),
       timestamp = Date.now() + offset
+    // Telemetry and replies can arrive in one TCP read. Buffer both before sending.
+    const messages = on(ws, 'message', { signal: AbortSignal.timeout(3000), close: ['close'] })
     ws.send(
       JSON.stringify({
         messageId,
@@ -65,12 +67,17 @@ async function connect(token = cookie) {
         payload: messageType === 'drive' ? { left: 1, right: 1, lease: lease || current.lease } : {},
       }),
     )
-    for (;;) {
-      const [raw] = await once(ws, 'message')
+    let acquired = false
+    for await (const [raw] of messages) {
       const frame: ServerFrame = JSON.parse(raw.toString())
-      if (frame.messageType !== 'telemetry' && frame.payload.request === messageId)
-        return frame.payload.reason || 'ok'
+      if (frame.messageType === 'telemetry') {
+        if (acquired && frame.payload.lease) return 'ok'
+      } else if (frame.payload.request === messageId) {
+        if (messageType !== 'acquire' || frame.payload.reason) return frame.payload.reason || 'ok'
+        acquired = true
+      }
     }
+    throw new Error('WebSocket closed before reply to ' + messageType)
   }
   return { ws, send, state: () => current }
 }

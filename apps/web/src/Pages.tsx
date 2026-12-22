@@ -2,19 +2,7 @@ import { useState, type FormEvent, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, Navigate } from 'react-router-dom'
 import { get, request, type Endpoints } from '@robos/sdk'
-import {
-  action,
-  automation,
-  defaultRecording,
-  modes,
-  role,
-  type Action,
-  type Change,
-  type Mode,
-  type Rule,
-  type State,
-  type User,
-} from '@robos/protocol'
+import { role, type Action, type Change, type State, type User } from '@robos/protocol'
 import { suspended, percentile } from '@robos/shared'
 import { Button } from '@robos/ui'
 import {
@@ -30,14 +18,13 @@ import {
   Save,
   Server,
   Sparkles,
-  Trash2,
   Users,
   Volume2,
-  Workflow,
 } from 'lucide-react'
 import { Feed, Health, Telemetry, ActivityLog, Tag } from './Dashboard'
 import { Pairing, PairingLink } from './Pairing'
-import { Clips, CaptureOptions } from './Library'
+import { Clips } from './Library'
+import { Rules } from './Rules'
 import { VisionPanel } from './VisionPanel'
 import { Power } from './Power'
 import { Lines } from './Pilot'
@@ -425,156 +412,6 @@ function Report({ s }: { s: State }) {
       </div>
       <Telemetry />
     </>
-  )
-}
-function Rules({ admin }: { admin: boolean }) {
-  const vision = useLive((x) => x.state?.vision)
-  const rows = useData('/automations') || []
-  const [recording, setRecording] = useState(defaultRecording)
-  const [trigger, choose] = useState<Rule['trigger']>('battery'),
-    [actions, select] = useState<Action[]>(['eco'])
-  const save = (data: Rule[]) => update('/automations', request('/automations', data))
-  function add(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault()
-    const data = new FormData(e.currentTarget)
-    const time = String(data.get('time')).split(':').map(Number)
-    void save([
-      ...rows,
-      {
-        id: crypto.randomUUID(),
-        trigger,
-        label: trigger === 'object' ? String(data.get('label')).trim() : undefined,
-        recording: actions.includes('record') ? recording : undefined,
-        actions,
-        enabled: true,
-        value: trigger === 'time' ? time[0] * 60 + time[1] : Number(data.get('value')),
-        mode: (data.get('mode') as Mode) || undefined,
-        cooldown: Number(data.get('cooldown')),
-        delay: Number(data.get('delay')),
-      },
-    ])
-  }
-  return (
-    <div className="dashboard">
-      <section className="panel form">
-        <h2>
-          <Workflow />
-          {t('automations')} · {rows.length}
-        </h2>
-        {rows.map((r) => (
-          <div className="panel form" key={r.id}>
-            <div>
-              {t(r.trigger)} {r.label}{' '}
-              {r.trigger === 'time'
-                ? Math.floor(r.value / 60) + ':' + String(r.value % 60).padStart(2, '0')
-                : r.trigger === 'battery' || r.trigger === 'distance'
-                  ? '≤ ' + r.value
-                  : ''}{' '}
-              {r.mode && t(r.mode)} → {r.actions.map(t).join(' + ')}
-            </div>
-            <p>
-              {t('delay')} {r.delay} · {t('cooldown')} {r.cooldown}
-              {r.recording && (
-                <>
-                  {' '}
-                  · {r.recording.seconds
-                    ? r.recording.seconds + ' ' + t('seconds')
-                    : t('untilStopped')}{' '}
-                  · {t(r.recording.quality)}
-                </>
-              )}
-            </p>
-            {admin && (
-              <div className="flex gap-4">
-                <Flag
-                  label="enabled"
-                  value={r.enabled}
-                  toggle={(enabled) =>
-                    void save(rows.map((entry) => (entry === r ? { ...r, enabled } : entry)))
-                  }
-                />
-                <Button
-                  aria-label={t('delete')}
-                  onClick={() => void save(rows.filter((entry) => entry !== r))}
-                >
-                  <Trash2 size={15} />
-                </Button>
-              </div>
-            )}
-          </div>
-        ))}
-      </section>
-      {admin && (
-        <form className="panel form" onSubmit={add}>
-          <label>
-            {t('when')}
-            <select value={trigger} onChange={(e) => choose(e.target.value as Rule['trigger'])}>
-              {automation.shape.trigger.options
-                .filter(
-                  (k) =>
-                    k === trigger ||
-                    (k === 'object' || k === 'person' ? !!vision?.model : k !== 'motion' || !!vision),
-                )
-                .map((k) => (
-                  <option value={k} key={k}>
-                    {t(k)}
-                  </option>
-                ))}
-            </select>
-          </label>
-          {trigger === 'object' && (
-            <label>
-              {t('objectLabel')}
-              <input type="text" name="label" required maxLength={60} pattern="[^,]+" />
-            </label>
-          )}
-          {['battery', 'distance'].includes(trigger) && (
-            <label>
-              ≤ {trigger === 'battery' ? '%' : 'cm'}
-              <input
-                required
-                name="value"
-                type="number"
-                defaultValue="20"
-                min="1"
-                max={trigger === 'battery' ? 100 : 500}
-              />
-            </label>
-          )}
-          {trigger === 'time' && <input name="time" type="time" aria-label={t('time')} required />}
-          <select name="mode" aria-label={t('profile')}>
-            <option value="">{t('any')}</option>
-            {modes.map((m) => (
-              <option key={m} value={m}>
-                {t(m)}
-              </option>
-            ))}
-          </select>
-          <label>
-            {t('delay')}
-            <input name="delay" type="number" defaultValue="0" min="0" max="3600" required />
-          </label>
-          <label>
-            {t('cooldown')}
-            <input name="cooldown" type="number" defaultValue="60" min="5" max="86400" required />
-          </label>
-          <b>{t('then')}</b>
-          {action.options.map((a) => (
-            <Flag
-              key={a}
-              label={a}
-              value={actions.includes(a)}
-              toggle={(value) => select(value ? [...actions, a] : actions.filter((n) => n !== a))}
-            />
-          ))}
-          {actions.includes('record') && <CaptureOptions value={recording} change={setRecording} />}
-          <Button variant="primary" disabled={!actions.length || actions.length > 5}>
-            <Plus size={16} />
-            {t('add')}
-          </Button>
-        </form>
-      )}
-    </div>
   )
 }
 function Assistant({ admin, s }: { admin: boolean; s: State }) {

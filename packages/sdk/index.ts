@@ -11,6 +11,7 @@ import {
   type Clip,
   type Sample,
   type Rule,
+  type RuleStatus,
   type Inventory,
   type PowerHistory,
   type VisionSettings,
@@ -29,6 +30,7 @@ export type Endpoints = {
   '/sensors': Sample[]
   '/power/history': PowerHistory
   '/automations': Rule[]
+  '/automations/status': RuleStatus
   '/ai/vision/history': DetectionEvent[]
   '/ai': {
     settings: VisionSettings

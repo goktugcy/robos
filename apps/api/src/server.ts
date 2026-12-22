@@ -16,7 +16,7 @@ import mqtt from 'mqtt'
 import { database } from '@robos/database'
 import {
   deviceChange,
-  automation,
+  ruleSet,
   action,
   type Action,
   recordingProfile,
@@ -25,7 +25,6 @@ import {
   visionSettings,
   type RecordingProfile,
   type RecordingTrigger,
-  type Rule,
   type Change,
   type Event,
   type Level,
@@ -39,7 +38,7 @@ import { mediaRoutes } from './media'
 import { Control } from './control'
 import { deviceGateway } from './devices'
 import { Vision } from './vision'
-import { Rules } from './rules'
+import { Rules, savedRules } from './rules'
 import { suspended } from '@robos/shared'
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 const web = join(root, 'apps/web/dist')
@@ -108,7 +107,7 @@ export async function createServer(
         .then(() => store.saveDetections(items))
         .catch((err) => app.log.error(err))
     },
-    () => rules.tick(snapshot()),
+    () => runRules(snapshot()),
   )
   const quota = z.coerce
     .number()
@@ -322,23 +321,27 @@ export async function createServer(
     control.publish()
     return { ok: true }
   })
-  const rules = new Rules(await store.get<Rule[]>('rules', []), perform, (ok) =>
-    log(ok ? 'ruleRun' : 'ruleFailed', ok ? 'ok' : 'warning'),
+  const saved = savedRules.parse(await store.get('rules', []))
+  const rules = new Rules(
+    saved.rows,
+    perform,
+    (ok, id) => log(ok ? 'ruleRun' : 'ruleFailed', ok ? 'ok' : 'warning', id.slice(0, 8)),
+    (schedule) => store.set('rules', schedule),
   )
+  const skipped = await rules.restore(saved.clocks)
+  if (skipped) log('ruleSkipped', 'warning', String(skipped))
+  function runRules(state: State) {
+    void rules.tick(state).catch((err) => {
+      app.log.error(err)
+      log('ruleFailed', 'warning')
+    })
+  }
   app.get(v + '/automations', () => rules.rows)
-  app.post(v + '/automations', async (req, res) => {
+  app.get(v + '/automations/status', () => rules.status())
+  app.post(v + '/automations', { bodyLimit: 65536 }, async (req, res) => {
     if (req.account.role !== 'admin') return res.code(403).send({ error: 'denied' })
-    const rows = z
-      .array(automation.extend({ id: z.uuid() }))
-      .max(50)
-      .refine(
-        (rows) =>
-          rows.every((r) => (r.trigger === 'object' ? !!r.label : !r.label)) &&
-          new Set(rows.map((r) => r.id)).size === rows.length,
-      )
-      .parse(req.body)
-    await store.set('rules', rows)
-    rules.rows = rows
+    const rows = ruleSet.parse(req.body)
+    await rules.replace(rows)
     log('rules', 'info', req.account.name)
     return rows
   })
@@ -467,7 +470,7 @@ export async function createServer(
       const near = s.distance !== null && s.distance <= s.threshold
       if (!obstacle && near) log('blocked', 'warning')
       obstacle = near
-      rules.tick(s)
+      runRules(s)
       const delta = process.cpuUsage(usage)
       cpu = (delta.user + delta.system) / Math.max(1, Date.now() - at) / 10000
       usage = process.cpuUsage()
@@ -509,6 +512,7 @@ export async function createServer(
     control.shutdown()
     broker?.end(true)
     vision.clear()
+    await rules.flush()
     await recorder.stop()
     await visionWrite
     await historyWrite

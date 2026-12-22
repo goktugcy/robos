@@ -44,6 +44,10 @@ Set the [analysis options](api.md#simulator-vision) separately from capture FPS.
 
 For native testing, create a private random secret file outside the repository. Export its absolute path in VISION_SECRET_FILE for both processes. Export ROBOS_VISION_URL=http://127.0.0.1:8100 for the API. Run the worker with `uv run --directory services/ai --python 3.12 --frozen uvicorn main:app --host 127.0.0.1 --port 8100`. Set VISION_MODEL to an absolute ONNX path if needed. A single worker holds the previous motion frame for a single input source.
 
+## Scheduled actions
+
+Daily schedules use the API process time zone. The editor displays activity timestamps in the browser's time zone. Check the server clock and schedules before leaving the API running unattended. To suspend a rule and cancel any pending action, disable it in **Automations**. Restarting the API preserves future delays and cooldowns. Expired delays produce a warning on restart. Past intervals are skipped. A restored backup may contain previously enabled rules. Review the restored schedule before reconnecting clients.
+
 ## Backup, restore and upgrade
 
 1. End driving and recording, wait for the clip to appear and stop the server. For Compose use `docker compose stop`. Preserve volumes. Never copy just a live SQLite main file.

@@ -16,11 +16,36 @@ Use the same origin as the browser. All paths below are relative to `/api/v1`. S
 | GET or POST /recordings | Library or admin recording toggle with a boolean start field |
 | GET or DELETE /recordings/{id} | Authorized byte-range MP4 or admin deletion |
 | GET or POST /automations | Read rules or replace up to 50 as admin. Each has a unique UUID, trigger, integer value, optional mode, actions, cooldown and delay in seconds, and enabled flag. Time value is minutes from midnight. Only the object trigger requires and accepts a label |
+| GET /automations/status | Read last attempt, pending action time and next interval for enabled rules by UUID |
 | GET or POST /ai | Status, toggle via enabled, or send question and language to configured Ollama |
 | POST /ai/confirm | Confirm a JSON action string as admin |
 | POST /ai/vision | Update camera analysis settings or enable status as admin with a configured worker |
 | GET or DELETE /ai/vision/history | Read simulator detection events or clear all as admin |
 | GET /diagnostics | Node CPU, RSS, uptime, storage, quota and free space |
+
+## Automation timing
+
+POST /automations replaces the complete list. GET /automations returns that list without the internal timers. Here is a one-rule example.
+
+```json
+[
+  {
+    "id": "a60cd786-dd7b-4e43-8a04-4705521a5446",
+    "enabled": true,
+    "trigger": "interval",
+    "value": 300,
+    "delay": 10,
+    "cooldown": 60,
+    "actions": ["notify"]
+  }
+]
+```
+
+- `interval` uses 5–86400 seconds from creation or re-enablement. The first tick comes after one full interval. The interval keeps its original schedule even when an action is delayed. A missed interval, an occupied pending slot, a cooldown or a mode mismatch can skip a turn.
+- `time` uses the API server's local minute of day from 0 to 1439. `light` and `battery` use percentages. `distance` uses centimeters. Sensor rules require a fresh online measurement at or below the threshold. Other triggers use zero for value.
+- Except for intervals, a false-to-true transition starts a delay of 0–3600 seconds. The optional power mode must match at the trigger and again when dispatching. A pending group retains the original event even if the sensor later changes. Cooldown is 5–86400 seconds from the last dispatch attempt. Rule evaluation runs once per second and after fresh vision results.
+- GET /automations/status returns a map from enabled rule UUID to `{last, due, next}`. Times are Unix milliseconds. Zero means absent. The editor shows these timestamps in browser-local time. Audit events identify the rule using the first eight characters of its UUID.
+- The server persists each rule and its timers together. Editing, disabling or removing a rule cancels its pending group. Unchanged rules keep their timers. Future pending actions survive restart. Already expired delays and past intervals are skipped. The server records the attempt before dispatch, so an abrupt shutdown can lose a dispatch. Action groups have no transactional rollback.
 
 ## Simulator vision
 
