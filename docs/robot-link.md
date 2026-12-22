@@ -1,0 +1,150 @@
+# Remote driving the mBot2
+
+[Türkçe](#mbot2yi-uzaktan-sürmek)
+
+The real mBot2 is driven through the **robot link**. The CyberPi joins your Wi-Fi and dials the computer that serves the RobOS panel. That computer can be any always-on machine on the same network: the Mac you develop on, a Raspberry Pi or a small server. The robot never accepts incoming connections.
+
+```mermaid
+flowchart LR
+  Browser -->|Pilot WebSocket, lease| API[RobOS server]
+  API -->|TCP 4110, authenticated connection| Robot[CyberPi robot.py]
+  Robot -->|5 Hz signed telemetry| API
+```
+
+## 1. Prepare the server
+
+**Native run (`pnpm dev` or `pnpm start`).** The link listens on port 4110 on every interface. Set `ROBOS_ROBOT_PORT` to change the port or to `0` to turn the link off, and `ROBOS_ROBOT_HOST` to bind one address. On macOS, allow incoming connections for `node` if the firewall asks.
+
+**Compose.** The link port is published to loopback only by default. In `.env` set the server's LAN address so the robot can reach it, and the address the panel should suggest:
+
+```sh
+ROBOS_ROBOT_BIND=192.168.1.20
+ROBOS_ROBOT_ADDRESS=192.168.1.20
+```
+
+Use a fixed address or a DHCP reservation for the server. Never forward port 4110 from the internet.
+
+## 2. Pair the robot
+
+1. Sign in as administrator and open **Hardware → mBot2 remote driving**.
+2. Enter the Wi-Fi name and password. Pick the server address. The panel lists the server's LAN addresses.
+3. Select **Create robot program** and download `robot.py`. The program is filled in by your browser. The Wi-Fi password is never sent to the server, but it is in the file: keep the file private and delete it afterwards.
+4. In mBlock choose the CyberPi, **Python** and **Upload** mode. Replace the code with `robot.py` and upload it within five minutes. This replaces the program on the CyberPi, such as `sensors.py`.
+5. The robot screen shows `Wi-Fi`, `Connecting` and then `RobOS online`. The panel shows **Online** with the firmware and round trip time.
+
+The invitation is single-use. The robot stores its link key in `/flash/robos_link.txt` and reconnects on every boot. For a new program version choose **Update robot program**: it keeps the robot's identity, so the stored key stays valid and no pairing is needed. To pair again from scratch, unpair it in the panel and upload a new program.
+
+During a session the screen does not change, because redrawing the CyberPi console takes seconds and holds up the other CyberPi calls. The LEDs show the state: blue while connecting, green when online, red after button A, amber after a disconnect.
+
+## 3. First drive: wheels lifted
+
+1. Put the robot on a stand so that the wheels turn freely. Keep a hand near the power switch.
+2. Open **Pilot**. Under **Drive target** select **mBot2**. Only administrators can switch. Every server start returns to the simulator.
+3. Select **Take control** and press **W** briefly. Both wheels must turn forward.
+4. If a wheel turns backwards, change `LEFT_SIGN` or `RIGHT_SIGN` at the top of `robot.py` and upload again. The default follows the Makeblock documentation, where a positive power turns each shaft counterclockwise. It has not been confirmed on this robot yet.
+5. Check that releasing the key stops the wheels, and that button **A** on the CyberPi stops the robot and **B** releases it.
+
+Only then drive on the floor, starting at a low speed.
+
+## Safety
+
+| Where  | Stop condition                                                                                                                                                                         |
+| ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Robot  | No drive command for 300 ms, no frame from the server for 3 s, link closed, obstacle within 12 cm ahead, button A (B releases). No motion at boot. Power capped at 60 %.               |
+| Server | Pilot lease and heartbeat, command expiry, emergency stop, suspended power modes, the obstacle threshold, battery at or below 5 %, stale telemetry (1 s), switching target, unpairing. |
+
+Any requested motion starts at 15 % motor power, below which the mBot2's wheels do not move the robot, and rises to the power profile's speed limit, used as a percentage and capped at 60 %. A full stick at half speed in precision mode thus still moves the robot slowly. The limit is not a calibrated speed in cm/s.
+
+## How the link is protected
+
+MicroPython 1.11 on the CyberPi cannot verify TLS certificates, so the link does not rely on TLS. Instead both sides prove a shared 256-bit key with HMAC-SHA256 and fresh random nonces when the connection opens. Later frames carry a sequence number but no signature, and a repeated or reordered frame closes the connection. Up to link 1 every frame was signed, but on the CyberPi one HMAC-SHA256 took a large part of each loop turn, so the robot could not keep up with driving. Since link 2 the session relies on the authenticated TCP connection: a device on the same network that can tamper with that connection could send commands or fake readings. The robot's own stops still apply. The server also closes a session that sends no report within 5 s of the handshake or then stays silent for 3 s; the robot stops its motors after 3 s without a frame from the server. The invitation token never crosses the network: the robot proves knowledge of its hash. Traffic is readable on the network, so keep the link on a trusted private LAN.
+
+Wire format: [apps/api/src/link.ts](../apps/api/src/link.ts) and [firmware/cyberpi/robot.py](../firmware/cyberpi/robot.py).
+
+## Troubleshooting
+
+| Robot screen, LEDs or USB console                     | Meaning                                                                                                                                                                                                                                          |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Amber LEDs, USB console `RobOS offline wifi`          | Wrong Wi-Fi name or password, or a 5 GHz-only network. The CyberPi needs 2.4 GHz.                                                                                                                                                                |
+| Amber LEDs, `RobOS offline` with a timeout or `Errno` | The server address or port is wrong, the server is not running or a firewall blocks 4110.                                                                                                                                                        |
+| `Not paired` and `denied`                             | The invitation expired or was used, or the robot was unpaired. Create a new program.                                                                                                                                                             |
+| Red LEDs                                              | Button A was pressed. Press B.                                                                                                                                                                                                                   |
+| **Obstacle detected** on every forward command        | The distance on the Pilot video is below the **Stop distance** setting (20 cm by default) or the robot's own 12 cm. Point the sensor at open space. The sensor's blue eyes light up when the program starts; if they stay dark, check its cable. |
+
+The robot card on **Hardware** shows **Robot loop**, the robot's own note for about the last five seconds: `up` (seconds since the program started; a small value after a disconnect means the robot restarted), `last` (why the robot ended its previous session), `n` (loop turns), `gap` (longest loop turn), `win` (length of the window), then the total time spent reading the link (`rx`), sending (`tx`), in CyberPi calls (`io`, with the slowest in `max`) and in motor calls (`mo`). Times are in milliseconds. Whatever remains of `win` went to the program's own work or to other threads. The program prints the same note on the USB console. At start it also prints one `RobOS check` line: the clock, free memory, the milliseconds a busy loop lost in half a second, and the microseconds of one SHA-256, one HMAC and one hand-off of the interpreter lock. **Last disconnect** gives the server's reason: `silent` (no report in time), `rejected …` (a frame failed its check), `closed` (the robot closed the link) or `unpaired`. When the robot runs an older program than the panel hands out, the card says so; choose **Update robot program**.
+
+While a program runs in Upload mode, each CyberPi call can take tens to hundreds of milliseconds. The robot therefore makes at most one call per loop turn and reads the link between any two of them, without waiting for it. The call goes to the task furthest behind its period: the buttons (150 ms), the range ahead (100 ms while driving forward, 300 ms otherwise) or the next single value of the sensor sweep, the battery first. On a slow loop each still gets its share. The panel repeats a held drive command about every 60 ms; the robot applies the newest waiting command as soon as it is read and calls the motors only when the power changes. A full sweep of the sensors takes a few seconds.
+
+Version 8 on the robot made only about three loop turns a second, The buttons, due every 150 ms, took every turn, so the range and the battery were never read: the panel showed no distance and treated the unknown battery as empty. Version 9 showed why: 5 turns in 3.6 s, of which only 0.4 s went to reading, sending and CyberPi or motor calls. The program runs in its own thread while the firmware's `>>>` prompt waits for USB input in another. MicroPython 1.11 hands the interpreter lock between threads every few dozen bytecodes, and the waiting prompt keeps it for whole 10 ms ticks. Version 10 therefore ran its loop through MicroPython's scheduler, which never switches threads. The loop stayed as slow, so most of the time goes elsewhere, and the scheduled loop may have kept mBlock from uploading the next program. Version 12 starts directly again and measures at start where the time goes. After an upload, if the USB console or the Hardware card still shows the old version, switch the robot off, unplug USB, wait a few seconds and switch it on again: the firmware puts an uploaded program in place when it restarts.
+
+---
+
+# mBot2'yi uzaktan sürmek
+
+[English](#remote-driving-the-mbot2)
+
+Gerçek mBot2 **robot bağlantısı** üzerinden sürülür. CyberPi Wi-Fi ağınıza katılır ve RobOS panelini sunan bilgisayara kendisi bağlanır. Bu bilgisayar aynı ağdaki sürekli açık herhangi bir makine olabilir: geliştirme yaptığınız Mac, bir Raspberry Pi veya küçük bir sunucu. Robot dışarıdan bağlantı kabul etmez.
+
+## 1. Sunucuyu hazırlayın
+
+**Doğrudan çalıştırma (`pnpm dev` veya `pnpm start`).** Bağlantı tüm arayüzlerde 4110 portunu dinler. Portu değiştirmek için `ROBOS_ROBOT_PORT`, kapatmak için `ROBOS_ROBOT_PORT=0`, tek bir adrese bağlamak için `ROBOS_ROBOT_HOST` kullanın. macOS güvenlik duvarı sorarsa `node` için gelen bağlantılara izin verin.
+
+**Compose.** Bağlantı portu varsayılan olarak yalnızca loopback'e açılır. Robotun erişebilmesi için `.env` dosyasında sunucunun yerel ağ adresini ve panelin önereceği adresi girin:
+
+```sh
+ROBOS_ROBOT_BIND=192.168.1.20
+ROBOS_ROBOT_ADDRESS=192.168.1.20
+```
+
+Sunucuya sabit adres veya DHCP rezervasyonu verin. 4110 portunu internete asla yönlendirmeyin.
+
+## 2. Robotu eşleştirin
+
+1. Yönetici olarak girin ve **Donanım → mBot2 uzaktan sürüş** kartını açın.
+2. Wi-Fi adını ve şifresini girin, sunucu adresini seçin. Panel sunucunun yerel ağ adreslerini listeler.
+3. **Robot programını oluştur**'a basın ve `robot.py` dosyasını indirin. Program tarayıcınızda doldurulur. Wi-Fi şifresi sunucuya gönderilmez ama dosyanın içindedir: dosyayı kimseyle paylaşmayın ve işiniz bitince silin.
+4. mBlock'ta CyberPi, **Python** ve **Yükle (Upload)** modunu seçin. Kodu `robot.py` ile değiştirip beş dakika içinde yükleyin. Bu, CyberPi'deki `sensors.py` gibi mevcut programın yerini alır.
+5. Robot ekranında sırasıyla `Wi-Fi`, `Connecting` ve `RobOS online` görünür. Panelde yazılım sürümü ve gidiş dönüş süresiyle **Çevrimiçi** görünür.
+
+Davet tek kullanımlıktır. Robot bağlantı anahtarını `/flash/robos_link.txt` dosyasında saklar ve her açılışta yeniden bağlanır. Programın yeni sürümü için **Robot programını güncelle**'yi kullanın: robotun kimliği korunur, kayıtlı anahtar geçerli kalır ve yeniden eşleştirme gerekmez. Sıfırdan eşleştirmek için paneldeki eşleşmeyi kaldırıp yeni program yükleyin.
+
+Oturum sırasında ekran değişmez; CyberPi konsolunu yeniden çizmek saniyeler sürer ve diğer CyberPi çağrılarını bekletir. Durumu LED'ler gösterir: bağlanırken mavi, çevrimiçiyken yeşil, A tuşundan sonra kırmızı, kopmadan sonra turuncu.
+
+## 3. İlk sürüş: tekerlekler havada
+
+1. Robotu tekerlekleri serbestçe dönecek şekilde bir desteğe koyun. Eliniz güç anahtarının yakınında olsun.
+2. **Sürüş** sayfasında **Sürüş hedefi** olarak **mBot2**'yi seçin. Yalnızca yöneticiler değiştirebilir. Sunucu her başladığında simülatöre döner.
+3. **Kontrolü al**'a basın ve **W** tuşuna kısa basın. İki teker de ileri dönmelidir.
+4. Bir teker geri dönüyorsa `robot.py` dosyasının başındaki `LEFT_SIGN` veya `RIGHT_SIGN` değerini değiştirip yeniden yükleyin. Varsayılan değer, pozitif gücün mili saat yönünün tersine çevirdiğini söyleyen Makeblock belgesine dayanır ve bu robotta henüz doğrulanmadı.
+5. Tuşu bırakınca tekerlerin durduğunu, CyberPi'deki **A** tuşunun robotu durdurduğunu ve **B**'nin kilidi açtığını kontrol edin.
+
+Ancak bundan sonra robotu yere koyup düşük hızla başlayın.
+
+## Güvenlik
+
+| Nerede | Durdurma koşulu                                                                                                                                                                        |
+| ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Robot  | 300 ms sürüş komutu gelmemesi, 2 sn sunucudan mesaj gelmemesi, bağlantının kopması, önde 12 cm içinde engel, A tuşu (B açar). Açılışta hareket yok. Güç en fazla %60.                  |
+| Sunucu | Sürüş kirası ve canlılık sinyali, komut süresi, acil durdurma, askıya alan güç modları, engel eşiği, %5 ve altı pil, 1 sn'den eski telemetri, hedef değişimi, eşleşmenin kaldırılması. |
+
+İstenen her hareket %15 motor gücünden başlar; bunun altında mBot2'nin tekerleri robotu yürütmez. Güç, güç profilindeki hız sınırına kadar çıkar; bu sınır yüzde olarak kullanılır ve en fazla %60'tır. Böylece hassas modda, yarım hızda tam itilen çubuk robotu yine yavaşça yürütür. Sınır, kalibre edilmiş bir cm/sn hızı değildir.
+
+## Bağlantı nasıl korunur
+
+CyberPi'deki MicroPython 1.11 TLS sertifikalarını doğrulayamadığı için bağlantı TLS'e güvenmez. Bunun yerine iki taraf da 256 bitlik ortak anahtarı taze rastgele değerlerle kanıtlar. Bu kanıt bağlantı açılırken HMAC-SHA256 ile bir kez yapılır. Sonraki mesajlar bir sıra numarası taşır ama imzalanmaz; tekrar gönderilen veya sırası bozulan mesaj bağlantıyı kapatır. Bağlantı 1'e kadar her mesaj imzalanıyordu, ancak CyberPi'de tek bir HMAC-SHA256 her döngü adımının büyük kısmını aldığı için robot sürüşe yetişemiyordu. Bağlantı 2'den beri oturum kimliği doğrulanmış TCP bağlantısına dayanır: aynı ağda bu bağlantıya müdahale edebilen bir cihaz komut veya sahte ölçüm gönderebilir. Robotun kendi durdurmaları geçerliliğini korur. Davet kodu ağdan hiç geçmez; robot yalnızca özetini bildiğini kanıtlar. Trafik ağda okunabilir olduğundan bağlantıyı güvenilir bir özel ağda tutun.
+
+## Sorun giderme
+
+| Robot ekranı, LED'ler veya USB konsolu                    | Anlamı                                                                                                                                                                                                                             |
+| --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Turuncu LED, USB konsolunda `RobOS offline wifi`          | Wi-Fi adı veya şifresi yanlış ya da ağ yalnızca 5 GHz. CyberPi 2.4 GHz ister.                                                                                                                                                      |
+| Turuncu LED, zaman aşımı veya `Errno` ile `RobOS offline` | Sunucu adresi veya portu yanlış, sunucu çalışmıyor ya da güvenlik duvarı 4110'u engelliyor.                                                                                                                                        |
+| `Not paired` ve `denied`                                  | Davetin süresi doldu veya kullanıldı ya da eşleşme kaldırıldı. Yeni program oluşturun.                                                                                                                                             |
+| Kırmızı LED'ler                                           | A tuşuna basıldı. B'ye basın.                                                                                                                                                                                                      |
+| Her ileri komutta **Engel algılandı**                     | Sürüş videosundaki mesafe **Durma mesafesi** ayarının (varsayılan 20 cm) ya da robotun kendi 12 cm sınırının altında. Sensörü boş alana çevirin. Program başlarken sensörün mavi gözleri yanar; yanmıyorsa kablosunu kontrol edin. |
+
+**Donanım** sayfasındaki robot kartında **Robot döngüsü** satırı robotun yaklaşık son beş saniyeye ait notunu gösterir: `up` (programın başlamasından bu yana geçen saniye; kopmadan sonra küçük bir değer robotun yeniden başladığını gösterir), `last` (robotun önceki oturumu neden kapattığı), `n` (döngü adımı sayısı), `gap` (en uzun döngü adımı), `win` (pencerenin uzunluğu), ardından bağlantıyı okumaya (`rx`), göndermeye (`tx`), CyberPi çağrılarına (`io`, en yavaşı `max`) ve motor çağrılarına (`mo`) harcanan toplam süre. Süreler milisaniyedir. `win`'in geri kalanı programın kendi işine ya da başka iş parçacıklarına gitmiştir. Program aynı notu USB konsoluna da yazar. Başlangıçta ayrıca tek bir `RobOS check` satırı yazar: saat hızı, boş bellek, boş bir döngünün yarım saniyede kaybettiği milisaniye ve bir SHA-256'nın, bir HMAC'in ve yorumlayıcı kilidinin bir kez el değiştirmesinin mikrosaniye cinsinden süresi. **Son kopma** sunucunun nedenini verir: `silent` (rapor zamanında gelmedi), `rejected …` (bir mesaj doğrulanamadı), `closed` (robot bağlantıyı kapattı) veya `unpaired`. Robot, panelin verdiğinden eski bir program çalıştırıyorsa kart bunu belirtir; **Robot programını güncelle**'yi seçin.
+
+Program Upload modunda çalışırken her CyberPi çağrısı onlarca ila yüzlerce milisaniye sürebilir. Bu yüzden robot bir döngü adımında en fazla bir çağrı yapar ve bağlantıyı, beklemeden, her iki çağrı arasında okur. Çağrı, süresinin en çok gerisinde kalan işe gider: butonlar (150 ms), öndeki mesafe (ileri giderken 100 ms, diğer durumlarda 300 ms) ya da sensör taramasındaki sıradaki tek değer (ilk önce pil). Döngü yavaşlasa da her iş payını alır. Panel basılı tutulan sürüş komutunu yaklaşık 60 ms'de bir yineler; robot bekleyen en yeni komutu okur okumaz uygular ve motorları yalnızca güç değişince çağırır. Sensörlerin tamamı birkaç saniyede bir yenilenir.
+
+Robottaki 8. sürüm saniyede yalnızca üç döngü adımı kadar yapabildi. 150 ms'de bir sırası gelen butonlar her adımı aldığı için mesafe ve pil hiç okunmadı: panel mesafe göstermedi ve bilinmeyen pili boş saydı. 9. sürüm nedenini gösterdi: 3,6 sn'de 5 adım; bunun yalnızca 0,4 sn'si okumaya, göndermeye, CyberPi ve motor çağrılarına gitti. Program kendi iş parçacığında çalışırken firmware'in `>>>` istemi başka bir iş parçacığında USB girişini bekler. MicroPython 1.11 yorumlayıcı kilidini birkaç düzine komutta bir iş parçacıkları arasında devreder ve bekleyen istem kilidi 10 ms'lik tikler boyunca tutar. Bu yüzden 10. sürüm döngüsünü MicroPython'un, iş parçacığı değiştirmeyen zamanlayıcısıyla çalıştırdı. Döngü yine yavaş kaldı; yani zamanın çoğu başka yere gidiyor. Zamanlanmış döngü mBlock'un yeni programı yüklemesini de engellemiş olabilir. 12. sürüm yine doğrudan başlar ve başlangıçta zamanın nereye gittiğini ölçer. Yüklemeden sonra USB konsolu veya Donanım kartı hâlâ eski sürümü gösteriyorsa robotu kapatın, USB'yi çıkarın, birkaç saniye bekleyip yeniden açın: firmware yüklenen programı yeniden başlarken devreye alır.

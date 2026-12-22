@@ -287,9 +287,13 @@ function Top({ s, user, toggle }: { s: State; user: User; toggle: () => void }) 
       <div className="connection">
         <Tag on={usable(s)}>{t(usable(s) ? 'online' : 'disconnected')}</Tag>
       </div>
-      <Link to="/hardware" className="sim">
-        <Box />
-        {t('simulation')}
+      <Link
+        to="/hardware"
+        className={'sim' + (s.target === 'mbot2' ? ' realTarget' : '')}
+        title={t('driveTarget')}
+      >
+        {s.target === 'mbot2' ? <Bot /> : <Box />}
+        {s.target === 'mbot2' ? 'mBot2' : t('simulation')}
       </Link>
       <PadBadge open={popup === 'pad'} toggle={() => set(popup === 'pad' ? '' : 'pad')} />
       {popup === 'pad' && (
@@ -323,7 +327,15 @@ function Top({ s, user, toggle }: { s: State; user: User; toggle: () => void }) 
           {s.latency ?? '—'} ms
         </span>
         <span
-          title={t('battery') + ' · ' + (battery.source === 'cyberpi' ? 'CyberPi' : t('simulation'))}
+          title={
+            t('battery') +
+            ' · ' +
+            (battery.source === 'simulation'
+              ? t('simulation')
+              : battery.source === 'mbot2'
+                ? 'mBot2'
+                : 'CyberPi')
+          }
         >
           <BatteryFull
             className={battery.battery !== null && battery.battery <= s.low ? 'amber' : 'green'}
@@ -384,6 +396,9 @@ function Shell({ user }: { user: User }) {
     if (s?.lease && page !== 'pilot') link.send('release')
   }, [s?.lease, page])
   if (!s) return <Loading />
+  // A battery the robot has not read yet is unknown, not empty.
+  const charge = sensorView(s).battery
+  const low = charge !== null && charge <= s.low
   return (
     <div className={'shell ' + (collapsed ? 'compact ' : '') + (drawer ? 'drawer' : '')}>
       {drawer && <div className="shade" onClick={() => show(false)} />}
@@ -402,7 +417,7 @@ function Shell({ user }: { user: User }) {
               )}
             </div>
           ) : (
-            (!usable(s) || s.battery <= s.low || !s.camera || suspended(s.mode) || s.obstacle) && (
+            (!usable(s) || low || !s.camera || suspended(s.mode) || s.obstacle) && (
               <div className="banner">
                 <AlertTriangle size={18} />
                 {t(
@@ -410,9 +425,9 @@ function Shell({ user }: { user: User }) {
                     ? 'offline'
                     : s.stale
                       ? 'stale'
-                      : s.battery <= 5
+                      : charge !== null && charge <= 5
                         ? 'critical'
-                        : s.battery <= s.low
+                        : low
                           ? 'low'
                           : !s.camera
                             ? 'camOffline'

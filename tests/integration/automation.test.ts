@@ -274,6 +274,7 @@ test('sensor rules follow a paired CyberPi and its loss instead of the simulator
     ...sample(sec),
     distance: 5,
     hardware: {
+      source: 'cyberpi',
       online,
       lastSeen: initialTime,
       capabilities: ['distance'],

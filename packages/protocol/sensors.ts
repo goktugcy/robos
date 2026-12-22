@@ -1,7 +1,7 @@
 import type { Sample, State } from './index'
 
 export type SensorView = {
-  source: 'cyberpi' | 'simulation'
+  source: 'cyberpi' | 'mbot2' | 'simulation'
   live: boolean
   battery: number | null
   distance: number | null
@@ -10,9 +10,9 @@ export type SensorView = {
 }
 
 // The sensor values shown on the main screens and used by rules and history.
-// A paired CyberPi replaces the simulated readings. When it stops reporting, its
-// values are empty instead of falling back to the simulator. Drive, obstacle stop
-// and power estimates stay on the simulator.
+// A paired mBot2 on the robot link, or otherwise a paired bench CyberPi, replaces the
+// simulated readings. When it stops reporting, its values are empty instead of falling
+// back to the simulator.
 export function sensorView(s: State): SensorView {
   const hw = s.hardware
   if (!hw) {
@@ -28,7 +28,7 @@ export function sensorView(s: State): SensorView {
   }
   const r = hw.online ? hw.readings : {}
   return {
-    source: 'cyberpi',
+    source: hw.source,
     live: hw.online,
     battery: r.battery ?? null,
     distance: typeof r.distance === 'number' ? r.distance : null,
@@ -37,20 +37,26 @@ export function sensorView(s: State): SensorView {
   }
 }
 
-// One history row from a single source. CyberPi rows carry no simulated link values.
+// The history marker of the current source. Simulator rows carry none.
+export function sampleSource(s: State | null | undefined): Sample['source'] {
+  return s?.hardware?.source
+}
+
+// One history row from a single source. Real rows carry no simulated link values.
 export function samplePoint(s: State): Sample {
   const view = sensorView(s)
   const { time, speed, signal, latency } = s
-  if (view.source === 'cyberpi')
+  const source = sampleSource(s)
+  if (source)
     return {
       time,
-      source: 'cyberpi',
+      source,
       battery: view.battery,
       distance: view.distance,
       light: view.light,
       speed: null,
       signal: null,
-      latency: null,
+      latency: source === 'mbot2' && view.live ? s.robot.rtt : null,
     }
   return {
     time,

@@ -6,7 +6,9 @@ import websocket from '@fastify/websocket'
 import staticFiles from '@fastify/static'
 import swagger from '@fastify/swagger'
 import swaggerUI from '@fastify/swagger-ui'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { mkdirSync, existsSync, readFileSync } from 'node:fs'
+import { networkInterfaces } from 'node:os'
 import { writeFile, unlink } from 'node:fs/promises'
 import { resolve, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -16,6 +18,10 @@ import mqtt from 'mqtt'
 import { database } from '@robos/database'
 import {
   deviceChange,
+  driveTargets,
+  expiryMs,
+  robotId,
+  robotModel,
   ruleSet,
   action,
   type Action,
@@ -29,7 +35,9 @@ import {
   type RecordingTrigger,
   type Change,
   type Event,
+  type Hardware,
   type Level,
+  type RobotStatus,
   type State,
 } from '@robos/protocol'
 import { SimulatedCameraAdapter, SimulatedRobotAdapter } from '@robos/simulator'
@@ -40,11 +48,21 @@ import { Control } from './control'
 import { deviceGateway } from './devices'
 import { Vision } from './vision'
 import { Rules, savedRules } from './rules'
+import { robotLink, type RobotLink } from './link'
+import { DriveSwitch, PhysicalRobotAdapter } from './physical'
 import { suspended } from '@robos/shared'
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 const web = join(root, 'apps/web/dist')
 export async function createServer(
-  options: { data?: string; origin?: string; key?: string; quiet?: boolean; media?: string } = {},
+  options: {
+    data?: string
+    origin?: string
+    key?: string
+    quiet?: boolean
+    media?: string
+    // The robot link listener. Without it the real robot cannot connect.
+    robot?: { host: string; port: number }
+  } = {},
 ) {
   const data = resolve(options.data || join(root, 'data-' + (process.getuid?.() ?? 'local')))
   mkdirSync(data, { recursive: true, mode: 0o700 })
@@ -81,6 +99,10 @@ export async function createServer(
   })
   const bot = new SimulatedRobotAdapter(),
     cam = new SimulatedCameraAdapter()
+  // The simulator also keeps the shared settings: mode, power, thresholds and the latch.
+  let link: RobotLink | null = null
+  const physical = new PhysicalRobotAdapter(() => link?.session ?? null, bot)
+  const drive = new DriveSwitch(bot, physical)
   const latch = join(data, 'emergency')
   bot.emergency = existsSync(latch)
   let settings = deviceChange.parse(await store.get<Change>('profile', {}))
@@ -151,10 +173,52 @@ export async function createServer(
       ai = false
     }
   }
-  function snapshot(): State {
+  type RobotRow = Awaited<ReturnType<typeof store.devices.list>>[number]
+  let robotRow: RobotRow | null = null,
+    robotSeen: number | null = null,
+    robotInfo: string | null = null,
+    robotDrop: RobotStatus['drop'] = null
+  async function refreshRobot() {
+    const rows = await store.devices.list(robotId)
+    robotRow = rows.find((row) => row.model === robotModel) ?? null
+  }
+  await refreshRobot()
+  function robotStatus(now: number): RobotStatus {
+    const session = link?.session ?? null,
+      latest = physical.latest(now)
+    if (session?.latest) robotSeen = session.latest.time
     return {
-      ...bot.sample(Date.now()),
-      hardware: bench.hardware(),
+      paired: !!robotRow?.pairedAt,
+      pending: !!robotRow && !robotRow.pairedAt && (robotRow.expires ?? 0) > now,
+      online: !!latest,
+      firmware: session?.firmware ?? robotRow?.firmware ?? null,
+      state: latest?.state ?? null,
+      rtt: latest ? (session?.rtt ?? null) : null,
+      lastSeen: robotSeen,
+      info: session?.info ?? robotInfo,
+      drop: robotDrop,
+    }
+  }
+  // A paired mBot2 is the real sensor source, also while the simulator is the drive target.
+  function robotHardware(now: number): Hardware | null {
+    if (!robotRow?.pairedAt) return null
+    const latest = physical.latest(now)
+    return {
+      source: 'mbot2',
+      online: !!latest,
+      lastSeen: robotSeen,
+      readings: latest?.readings ?? {},
+      capabilities: robotRow.capabilities,
+    }
+  }
+  function snapshot(): State {
+    const now = Date.now()
+    return {
+      ...drive.sample(now),
+      ready: drive.ready,
+      target: drive.target,
+      robot: robotStatus(now),
+      hardware: robotHardware(now) ?? bench.hardware(),
       ai: ai && aiEnabled && !suspended(bot.mode),
       vision: vision.read(),
       recorder: recorder.available,
@@ -170,12 +234,12 @@ export async function createServer(
   function emergency() {
     if (bot.emergency) return
     bot.emergency = true
-    bot.disarm()
+    drive.disarm()
     control.release()
     log('emergency', 'critical')
     latchWork = latchWork.then(() => writeFile(latch, '1')).catch((err) => app.log.error(err))
   }
-  const control = new Control(bot, snapshot, log, emergency)
+  const control = new Control(drive, snapshot, log, emergency)
   await auth(app, store, (id) => control.revoke(id), options.origin, options.key)
   await app.register(swaggerUI, { routePrefix: v + '/docs' })
   app.get('/health', () => ({ ok: true }))
@@ -231,7 +295,7 @@ export async function createServer(
     )
       control.release()
     const previous = bot.mode
-    bot.apply(change)
+    drive.apply(change)
     if (!bot.camera || !bot.power.vision) vision.clear()
     if (change.camera === false) void recorder.stop(true)
     if (change.mode) {
@@ -281,6 +345,84 @@ export async function createServer(
     log,
   })
   mediaRoutes(app, v + '/recordings', recorder, /^\d{13}\.mp4$/, (user) => log('deleted', 'info', user))
+  // The robot dials this host. Suggest its LAN addresses, or the ones the operator set.
+  function addresses() {
+    const fixed = (process.env.ROBOS_ROBOT_ADDRESS || '')
+      .split(',')
+      .map((a) => a.trim())
+      .filter(Boolean)
+    if (fixed.length) return fixed
+    return Object.values(networkInterfaces())
+      .flat()
+      .filter((i) => i && i.family === 'IPv4' && !i.internal)
+      .map((i) => i!.address)
+  }
+  const robotAdmin = { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }
+  app.get(v + '/robot/link', async (req, res) => {
+    if (req.account.role !== 'admin') return res.code(403).send({ error: 'denied' })
+    await refreshRobot()
+    return {
+      enabled: !!link,
+      port: link?.port ?? null,
+      addresses: link ? addresses() : [],
+      robotId: robotRow?.pairedAt ? robotRow.id : null,
+    }
+  })
+  app.post(v + '/robot/invitations', robotAdmin, async (req, res) => {
+    if (req.account.role !== 'admin') return res.code(403).send({ error: 'denied' })
+    if (!link) return res.code(503).send({ error: 'linkDisabled' })
+    await store.devices.expire()
+    await refreshRobot()
+    if (robotRow?.pairedAt) return res.code(409).send({ error: 'slotBusy' })
+    if (robotRow) await store.devices.remove(robotRow.id, robotId)
+    // Only the digest is stored. The robot proves the token without sending it.
+    const token = randomBytes(32).toString('hex'),
+      id = randomUUID(),
+      expires = Date.now() + expiryMs
+    const row = await store.devices.invite({
+      id,
+      robot: robotId,
+      slot: 'controller',
+      model: robotModel,
+      expires,
+      invitation: createHash('sha256').update(token).digest('hex'),
+    })
+    await refreshRobot()
+    if (!row) return res.code(409).send({ error: 'slotBusy' })
+    log('robotInvited', 'info', req.account.name)
+    control.publish()
+    return res.code(201).send({ id, token, expires, port: link.port, addresses: addresses() })
+  })
+  app.delete(v + '/robot', robotAdmin, async (req, res) => {
+    if (req.account.role !== 'admin') return res.code(403).send({ error: 'denied' })
+    await refreshRobot()
+    const row = robotRow
+    if (!row) return res.code(404).send({ error: 'missingDevice' })
+    if (drive.target === robotModel) control.release('targetChanged')
+    drive.target = 'simulator'
+    physical.disarm()
+    await store.devices.remove(row.id, robotId)
+    link?.drop(row.id)
+    await refreshRobot()
+    log(row.pairedAt ? 'robotRevoked' : 'inviteCancelled', 'info', req.account.name + ' · ' + robotModel)
+    control.publish()
+    return { ok: true }
+  })
+  app.post(v + '/robot/target', robotAdmin, async (req, res) => {
+    if (req.account.role !== 'admin') return res.code(403).send({ error: 'denied' })
+    const { target } = z
+      .object({ target: z.enum(driveTargets) })
+      .strict()
+      .parse(req.body)
+    if (target === drive.target) return { target }
+    if (target === robotModel && !physical.latest()) return res.code(409).send({ error: 'robotOffline' })
+    control.release('targetChanged')
+    drive.halt()
+    drive.target = target
+    log('target', target === robotModel ? 'warning' : 'info', target + ' · ' + req.account.name)
+    control.publish()
+    return { target }
+  })
   function perform(code: Action, trigger: RecordingTrigger = 'manual', profile?: RecordingProfile) {
     switch (code) {
       case 'record': {
@@ -297,7 +439,7 @@ export async function createServer(
         void recorder.stop()
         break
       case 'stop':
-        bot.halt()
+        drive.halt()
         control.release()
         break
       case 'lightsOff':
@@ -498,6 +640,22 @@ export async function createServer(
   ]
   await store.prune()
   recorder.cleanup(retention)
+  if (options.robot)
+    link = await robotLink({
+      ...options.robot,
+      group: robotId,
+      store: store.devices,
+      log,
+      change: (ended) => {
+        if (ended) {
+          robotDrop = { time: Date.now(), reason: ended.summary() }
+          robotInfo = ended.info ?? robotInfo
+        }
+        void refreshRobot()
+          .then(() => control.publish())
+          .catch((err) => app.log.error(err))
+      },
+    })
   void checkAI()
   log('started')
   log('camConnected', 'ok')
@@ -505,6 +663,7 @@ export async function createServer(
   app.addHook('preClose', async () => {
     timers.forEach(clearInterval)
     control.shutdown()
+    await link?.close()
     broker?.end(true)
     vision.clear()
     await rules.flush()

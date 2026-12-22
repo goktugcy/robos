@@ -24,6 +24,8 @@ export default defineConfig({
       ROBOS_MEDIA: '',
       MQTT_URL: '',
       OLLAMA_URL: '',
+      // A developer server may already hold the robot link port.
+      ROBOS_ROBOT_PORT: '0',
     },
     timeout: 15000,
   },

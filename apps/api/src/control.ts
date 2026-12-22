@@ -50,15 +50,21 @@ export class Control {
     if (this.owner === ws) this.release('connectionLost')
     this.peers.delete(ws)
   }
+  // Control ends when the driver's link goes quiet, the robot becomes unavailable, or on
+  // release or emergency. Stopping, by the watchdog or near an obstacle, keeps control, so
+  // the driver can carry on, for example by backing away.
   tick(now: number) {
     if (this.owner && (!this.bot.ready || now - this.last > 1200 || this.owner.readyState !== 1))
       this.release('connectionLost')
     const before = this.bot.moving
     this.bot.tick(now)
-    if (before && !this.bot.moving && this.owner)
-      this.release(
-        (this.bot.sample(now).distance ?? Infinity) <= this.bot.threshold + 4 ? 'blocked' : 'watchdog',
-      )
+    if (
+      before &&
+      !this.bot.moving &&
+      this.owner &&
+      (this.bot.sample(now).distance ?? Infinity) <= this.bot.threshold + 4
+    )
+      this.log('blocked', 'warning', this.name || '')
   }
   publish() {
     if (!this.peers.size) return
@@ -124,8 +130,12 @@ export class Control {
         this.publish()
         return
       }
+      // A late or repeated message never moves the robot. A late command stops the wheels
+      // and a late heartbeat is ignored, but neither ends control on its own: a link that
+      // stays quiet does, after 1.2 s.
       if (msg.sequence <= seq || !validTime(msg, now)) {
-        if (this.owner === ws) this.release('expired')
+        if (msg.messageType === 'heartbeat') return
+        if (this.owner === ws) this.bot.halt()
         reply('expired')
         return
       }
@@ -154,8 +164,22 @@ export class Control {
       else if (msg.messageType === 'stop') this.bot.halt()
       else if (msg.messageType === 'drive') {
         if (!this.bot.drive(msg, now)) {
-          this.release('blocked')
-          reply('blocked')
+          // A lease from an earlier session ends control. Any other refusal only stops the
+          // wheels, and the reply names the cause so the driver is not misled.
+          const { left, right, lease } = msg.payload
+          if (lease !== this.bot.lease) {
+            this.release('lease')
+            reply('lease')
+            return
+          }
+          const distance = this.bot.sample(now).distance ?? Infinity
+          reply(
+            !this.bot.ready
+              ? 'notReady'
+              : left + right > 0 && distance <= this.bot.threshold
+                ? 'blocked'
+                : 'refused',
+          )
           return
         }
         respond()

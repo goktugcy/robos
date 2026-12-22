@@ -9,5 +9,6 @@ for (const key of [
   'ROBOS_QUOTA_MB',
   'ROBOS_BENCH_QUOTA_MB',
   'ROBOS_RETENTION_DAYS',
+  'ROBOS_ROBOT_ADDRESS',
 ])
   delete process.env[key]

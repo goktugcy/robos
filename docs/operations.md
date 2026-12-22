@@ -2,7 +2,7 @@
 
 ## Host and private access
 
-Use the Raspberry Pi 5 as a central host. Prepare an ARM64 OS, Docker Engine with Compose, correct system time and an NVMe directory dedicated to RobOS. Test available storage on that host. Build and start from the repository as shown in [the README](../README.md). No physical hardware is required or discovered automatically.
+Use any always-on machine on the robot's network as the central host, for example a Raspberry Pi 5 or the Mac you develop on. The mBot2 connects to it over Wi-Fi, see [remote driving](robot-link.md). Prepare a 64-bit OS, Docker Engine with Compose, correct system time and an NVMe directory dedicated to RobOS. Test available storage on that host. Build and start from the repository as shown in [the README](../README.md). No physical hardware is required or discovered automatically.
 
 Compose keeps the web server and API in one container, the SQLite volume at `/storage/server`, clips at `/media/robos` and Mosquitto on the internal network. The init job creates credentials and writes only the relevant key to each service volume. No MQTT, model or vision port is published. Keep the loopback port mapping. Use a private reverse proxy with WebSocket forwarding and TLS, for example Tailscale Serve on the Pi, pointing to the loopback HTTP port. Set ROBOS_ORIGIN to the exact HTTPS origin users see, without a trailing slash. Restrict access in the tailnet. Do not use public sharing or port forwarding. Restart Compose after changing environment variables.
 
@@ -27,6 +27,9 @@ Compose reads `.env`. Native runs read the process environment. Use absolute pat
 | OLLAMA_URL, OLLAMA_MODEL | Base URL of a trusted existing local server and exact installed model name including tag |
 | ROBOS_VISION_URL, VISION_SECRET_FILE | Native private worker address and shared secret file. Compose sets these automatically |
 | ROBOS_MODELS | Optional host model directory mounted read-only in the AI profile |
+| ROBOS_ROBOT_PORT, ROBOS_ROBOT_HOST | Robot link listener, port 4110 on all interfaces by default in native runs. `0` turns it off. See [remote driving](robot-link.md) |
+| ROBOS_ROBOT_BIND | Compose host address for the robot link port. Loopback by default, so set the server's LAN address |
+| ROBOS_ROBOT_ADDRESS | Comma-separated addresses the panel suggests for the robot program. Defaults to the host's LAN addresses, which are wrong inside a container |
 
 ## Recordings and pairing
 
@@ -58,7 +61,7 @@ Daily schedules use the API process time zone. The editor displays activity time
 
 ## Troubleshooting
 
-- **Unable to drive**. Look for an existing pilot tab, latch, missing telemetry, suspended mode or battery at or below 5%. Clear the condition explicitly. Reconnect with a fresh lease.
+- **Unable to drive**. Look for an existing pilot tab, latch, missing telemetry, suspended mode or battery at or below 5%. Clear the condition explicitly. Reconnect with a fresh lease. For the mBot2, check the drive target, the robot status on Hardware and its screen, see [troubleshooting](robot-link.md#troubleshooting).
 - **No gamepad**. Use localhost or HTTPS. Focus the pilot tab, press a button, release it, check axes and verify the button index.
 - **No camera or recording**. Check Hardware fault toggles, free space and the recorder state in Diagnostics. Verify FFmpeg supports libx264. After a crash, preserve any `.part.interrupted` files before retention runs. Inspect a copy with ffprobe. Incomplete files are never treated as finished clips.
 - **Stale services**. Check `docker compose ps`, `docker compose logs --tail 100 robos mqtt` and private host reachability. Core simulation operates without MQTT, Ollama and vision. Do not post logs containing credentials or private images.

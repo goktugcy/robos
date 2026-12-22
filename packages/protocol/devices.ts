@@ -62,8 +62,30 @@ export type PairedDevice = {
   monitor?: { hz: number | null; history: SensorPoint[] }
   frame: { width: number; height: number; time: number; fps: number } | null
 }
-// A paired CyberPi feeds the main sensor views. It never becomes a drive target.
-export type Hardware = Pick<PairedDevice, 'online' | 'lastSeen' | 'readings' | 'capabilities'>
+// The physical drive robot is enrolled in the main robot group, never in the bench.
+export const robotModel = 'mbot2'
+export const driveTargets = ['simulator', 'mbot2'] as const
+export type DriveTarget = (typeof driveTargets)[number]
+// What the robot reports about its own safety loop.
+export const linkStates = ['ok', 'watchdog', 'obstacle', 'latch'] as const
+export type LinkState = (typeof linkStates)[number]
+export type RobotStatus = {
+  paired: boolean
+  pending: boolean
+  online: boolean
+  firmware: string | null
+  state: LinkState | null
+  rtt: number | null
+  lastSeen: number | null
+  // The robot's latest timing note and why the last session ended.
+  info: string | null
+  drop: { time: number; reason: string } | null
+}
+// The real sensor source of the main views: the paired mBot2 on the robot link, otherwise
+// a paired bench CyberPi. The bench CyberPi never becomes a drive target.
+export type Hardware = Pick<PairedDevice, 'online' | 'lastSeen' | 'readings' | 'capabilities'> & {
+  source: 'cyberpi' | typeof robotModel
+}
 export type Inventory = {
   robotId: typeof benchId
   devices: PairedDevice[]
@@ -72,5 +94,14 @@ export type Inventory = {
   serverTime: number
 }
 export type Invitation = { id: string; token: string; expires: number }
+// The robot program is generated in the browser. Wi-Fi details never reach the server.
+export type RobotInvitation = Invitation & { port: number; addresses: string[] }
+export type RobotLinkInfo = {
+  enabled: boolean
+  port: number | null
+  addresses: string[]
+  // Set while a robot is paired, so its program can be updated without pairing again.
+  robotId: string | null
+}
 export const expiryMs = 300_000
 export const staleMs = 8000

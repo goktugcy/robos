@@ -13,12 +13,14 @@ import {
   type Rule,
   type RuleStatus,
   type Inventory,
+  type RobotLinkInfo,
   type PowerHistory,
   type VisionSettings,
   type DetectionEvent,
 } from '@robos/protocol'
 export type Endpoints = {
   '/devices/registry': Inventory
+  '/robot/link': RobotLinkInfo
   '/devices/recordings': Clip[]
   '/devices/storage': Pick<Diagnostics, 'used' | 'free' | 'limit'>
   '/robots': State
@@ -63,6 +65,7 @@ export class Link {
   private ws?: WebSocket
   private seq = 0
   private offset = 0
+  private offsets: number[] = []
   private last = 0
   private closed = false
   private waiting = new Map<string, { time: number; kind: Kind }>()
@@ -78,6 +81,7 @@ export class Link {
       (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/v1/control',
     ))
     this.seq = 0
+    this.offsets = []
     this.waiting.clear()
     this.last = performance.now()
     this.beat = window.setInterval(() => {
@@ -93,7 +97,10 @@ export class Link {
       const frame = JSON.parse(data) as ServerFrame
       if (frame.messageType === 'telemetry') {
         this.last = performance.now()
-        this.offset = frame.timestamp - Date.now()
+        // Commands carry the server's time. A frame that waited in a busy tab would make
+        // every command look late, so the least delayed recent frame sets the offset.
+        this.offsets = [...this.offsets.slice(-29), frame.timestamp - Date.now()]
+        this.offset = Math.max(...this.offsets)
         this.receive(frame.payload)
       } else {
         const entry = this.waiting.get(frame.payload.request)

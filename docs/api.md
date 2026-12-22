@@ -22,6 +22,10 @@ Use the same origin as the browser. All paths below are relative to `/api/v1`. S
 | POST /ai/vision | Update camera analysis settings or enable status as admin with a configured worker |
 | GET or DELETE /ai/vision/history | Read simulator detection events or clear all as admin |
 | GET /diagnostics | Node CPU, RSS, uptime, storage, quota and free space |
+| GET /robot/link | Admin. Whether the robot link listens, its port, the suggested LAN addresses and `robotId` once paired, so the panel can build an updated program without pairing again |
+| POST /robot/invitations | Admin. Replaces an unused invitation and returns `id`, single-use `token`, `expires`, `port` and `addresses` for the robot program. 409 slotBusy while a robot is paired |
+| DELETE /robot | Admin. Unpairs or cancels, closes the link and returns the target to the simulator |
+| POST /robot/target | Admin. `{"target":"simulator"}` or `{"target":"mbot2"}`. Releases the current lease. 409 robotOffline without fresh robot telemetry |
 
 ## Automation timing
 
@@ -60,7 +64,7 @@ GET /ai returns `vision` for worker configuration, `analyze` for the saved switc
 
 The [schema](../packages/protocol/vision.ts) allows 0.5, 1, 2 or 4 FPS and confidence from 0.1 to 1. Use up to 32 case-insensitive labels, each 1–60 characters without commas or control characters. Defaults are 2 FPS, 0.45 and an empty list for all classes. Select `trigger: "object"`, `label: "cup"` and `value: 0` in an automation to respond when the filtered class first appears. Motion detection is independent of the class filter.
 
-GET /robots and WebSocket updates contain a nullable `hardware` object while a real CyberPi is attached to the bench controller slot: `online`, `lastSeen`, `capabilities` and the current `readings`, which are empty once stale. The top-level simulated sensor fields are unchanged. Clients choose values through `sensorView` in the [protocol package](../packages/protocol/sensors.ts). GET /sensors rows from a CyberPi carry `source: "cyberpi"` and null link values. GET /power/history battery points carry the same marker.
+GET /robots and WebSocket updates contain a nullable `hardware` object for the real sensor source: the paired mBot2 (`source: "mbot2"`), otherwise a real CyberPi attached to the bench controller slot (`source: "cyberpi"`). It holds `online`, `lastSeen`, `capabilities` and the current `readings`, which are empty once stale. Clients choose values through `sensorView` in the [protocol package](../packages/protocol/sensors.ts). GET /sensors rows from a real source carry its `source` marker, null speed and signal, and for the mBot2 the link round trip as latency. GET /power/history battery points carry the same marker.
 
 GET /robots and WebSocket updates contain a nullable `vision` result with capture time, worker processing milliseconds, motion flag, model availability and objects. Each box has a label, score, temporary trackId and normalized x, y, w and h measured from the top left. Results expire after four seconds. GET /ai/vision/history returns up to 500 events from the past 24 hours, newest first. Each has id, time in Unix milliseconds, kind (`object` or `motion`), label and score. Motion starts have null label and score. New object events use the trackId as id. Deletion leaves active tracks and the separate audit log intact.
 
@@ -74,7 +78,9 @@ See [device pairing and ingress](device-pairing.md) for the separate administrat
 
 ## WebSocket
 
-Version 1 envelopes use protocolVersion, messageId (UUID), robotId (`mbot2-01`), deviceId (`cyberpi`), timestamp (Unix ms), sequence (positive, strictly increasing per connection), messageType and payload. Drive also requires commandExpiration in Unix ms. The server sends telemetry and ack/error frames. Responses reference the originating messageId in payload.request. Reasons are stable codes.
+Version 1 envelopes use protocolVersion, messageId (UUID), robotId (`mbot2-01`), deviceId (`cyberpi`), timestamp (Unix ms), sequence (positive, strictly increasing per connection), messageType and payload. Drive also requires commandExpiration in Unix ms. The server sends telemetry and ack/error frames. Responses reference the originating messageId in payload.request. Reasons are stable codes. A refused drive answers `lease` (the lease is from an earlier session and control ends), `notReady`, `blocked` (forward toward an obstacle closer than the stop distance) or `refused`; only `lease` ends control. A late or repeated command answers `expired` and stops the wheels.
+
+Telemetry carries `target`, `ready` (the target accepts a lease) and `robot` (paired, pending, online, firmware, safety state, round trip, last report, `info`, the robot's latest loop timing note, and `drop`, the time and reason of the last disconnect). When the target is `mbot2`, the drive fields come from the robot: `left` and `right` are motor power fractions, `speed` and `signal` are null and `latency` is the link round trip. The robot link wire format is described in [remote driving](robot-link.md).
 
 Acquire, stop, release, emergency and heartbeat have empty object payloads. Send lowercase names. Only a telemetry frame on the owning connection contains payload.lease. Drive uses normalized left and right numbers in [-1,1] and this lease UUID. Mint a new message and deadline for each update. Reconnecting creates a new connection without a lease. Never resubmit a buffered action. See [control timing](architecture.md).
 

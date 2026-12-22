@@ -1,0 +1,132 @@
+import '../setup'
+import { test, expect } from '@playwright/test'
+import { createServer } from '@robos/api'
+import { closeTestServer } from './closeTestServer'
+import { spawn, type ChildProcess } from 'node:child_process'
+import { createInterface } from 'node:readline'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { randomUUID } from 'node:crypto'
+
+test('administrator creates the robot program, the robot pairs and drives from Pilot', async ({
+  page,
+}) => {
+  const root = mkdtempSync(join(tmpdir(), 'robos-robot-'))
+  const app = await createServer({ quiet: true, data: root, robot: { host: '127.0.0.1', port: 0 } })
+  const origin = await app.listen({ host: '127.0.0.1', port: 0 })
+  const secret = 'wifi-' + randomUUID()
+  const sent: string[] = []
+  page.on('request', (r) => sent.push(r.url() + ' ' + (r.postData() || '')))
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  let robot: ChildProcess | undefined
+  try {
+    await page.goto(origin)
+    await page.getByLabel('Username').fill('Lab')
+    await page.getByLabel('Password').fill(randomUUID())
+    await page.getByRole('button', { name: 'Create administrator' }).click()
+    await page.locator('nav a[href="/hardware"]').click()
+    const card = page.locator('.robotLink')
+    await expect(card.getByRole('heading', { name: 'mBot2 remote driving' })).toBeVisible()
+    await expect(card.getByText('Not paired')).toBeVisible()
+    await card.getByLabel('Wi-Fi name').fill('Lab ağı')
+    await card.getByLabel('Wi-Fi password').fill(secret)
+    await card.getByLabel('Server address').fill('127.0.0.1')
+    await card.getByRole('button', { name: 'Create robot program' }).click()
+    await expect(card.getByText('Waiting for the robot')).toBeVisible()
+    const file = page.waitForEvent('download')
+    await card.getByRole('button', { name: 'robot.py' }).click()
+    const download = await file
+    expect(download.suggestedFilename()).toBe('robot.py')
+    const program = readFileSync(await download.path(), 'utf8')
+    expect(program).toContain('WIFI_SSID = "Lab ağı"')
+    expect(program).toContain('WIFI_PASSWORD = "' + secret + '"')
+    expect(program).toContain('SERVER_HOST = "127.0.0.1"')
+    expect(program).toMatch(/^INVITE_ID = "[0-9a-f-]{36}"$/m)
+    // The Wi-Fi password exists only in the browser and in the file.
+    expect(sent.filter((line) => line.includes(secret))).toEqual([])
+
+    // The generated file itself, on CPython with fake hardware.
+    let events: unknown[][] = []
+    const start = (file: string) => {
+      robot = spawn('python3', ['test_robot.py', 'interop', file, join(root, 'robot-key')], {
+        cwd: resolve('firmware/cyberpi'),
+        stdio: ['ignore', 'pipe', 'inherit'],
+      })
+      const own: unknown[][] = (events = [])
+      createInterface({ input: robot.stdout! }).on('line', (l) => own.push(JSON.parse(l)))
+    }
+    start(await download.path())
+    await expect(card.getByText('Online', { exact: true })).toBeVisible()
+    await expect(card.getByText('robot1-test')).toBeVisible()
+    await expect(card.getByRole('button', { name: 'Copy program' })).toHaveCount(0)
+
+    await page.goto(origin + '/sensors')
+    const live = page.locator('.liveSensors')
+    await expect(live.getByRole('heading', { name: 'Sensors · mBot2' })).toBeVisible()
+    await expect(live.getByText('mBot2 · Online')).toBeVisible()
+    await expect(live.getByText('76%')).toBeVisible()
+
+    await page.locator('nav a[href="/pilot"]').click()
+    const target = page.locator('.targetSwitch')
+    await expect(target.getByRole('button', { name: 'Simulation' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    await target.getByRole('button', { name: 'mBot2' }).click()
+    await expect(target.getByText(/Real motors/)).toBeVisible()
+    await expect(page.locator('.sim.realTarget')).toHaveText('mBot2')
+    await page.getByRole('button', { name: 'Take control' }).click()
+    await expect(page.getByText('You', { exact: true })).toBeVisible()
+    await page.keyboard.down('w')
+    // Pilot's default half speed: halfway from the 15 % floor to the 60 % cap.
+    await expect
+      .poll(() => events.some((e) => e[0] === 'power' && e[1] === 38 && e[2] === -38))
+      .toBe(true)
+    const moving = events.length
+    await page.keyboard.up('w')
+    await expect.poll(() => events.slice(moving).some((e) => e[0] === 'stop')).toBe(true)
+    await page.screenshot({ path: test.info().outputPath('robot-pilot.png'), fullPage: true })
+    await target.getByRole('button', { name: 'Simulation' }).click()
+    await expect(page.locator('.sim.realTarget')).toHaveCount(0)
+
+    await page.locator('nav a[href="/hardware"]').click()
+    // A new program version keeps the pairing: the same identity and no invitation.
+    await card.getByRole('button', { name: 'Update robot program' }).click()
+    await card.getByLabel('Wi-Fi name').fill('Lab ağı')
+    await card.getByLabel('Wi-Fi password').fill(secret)
+    await card.getByLabel('Server address').fill('127.0.0.1')
+    await card.getByRole('button', { name: 'Update robot program' }).click()
+    const next = page.waitForEvent('download')
+    await card.getByRole('button', { name: 'robot.py' }).click()
+    const updated = await (await next).path()
+    const text = readFileSync(updated, 'utf8')
+    expect(text).toContain('INVITE = ""')
+    expect(text).toContain(program.match(/^INVITE_ID = .*$/m)![0])
+    expect(sent.filter((line) => line.includes(secret))).toEqual([])
+    robot!.kill()
+    await expect(card.getByText('Offline', { exact: true })).toBeVisible()
+    await expect(card.getByText(/ reports · /)).toBeVisible()
+    start(updated)
+    await expect(card.getByText('Online', { exact: true })).toBeVisible()
+    page.once('dialog', (d) => void d.accept())
+    await card.getByRole('button', { name: 'Unpair robot' }).click()
+    await expect(card.getByText('Not paired')).toBeVisible()
+    await expect.poll(() => events.some((e) => e[0] === 'refused')).toBe(true)
+    for (const width of [1024, 375]) {
+      await page.setViewportSize({ width, height: 900 })
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+    }
+    await page.evaluate(() => {
+      localStorage.lang = 'tr'
+    })
+    await page.reload()
+    await expect(card.getByRole('heading', { name: 'mBot2 uzaktan sürüş' })).toBeVisible()
+    expect(errors).toEqual([])
+  } finally {
+    robot?.kill()
+    await closeTestServer(page, app)
+    rmSync(root, { recursive: true, force: true })
+  }
+})

@@ -43,7 +43,7 @@ const historyPath = '/power/history'
 function Battery({ s, admin }: { s: State; admin: boolean }) {
   const [warning, set] = useState(s.low)
   const view = sensorView(s)
-  const real = view.source === 'cyberpi'
+  const real = view.source !== 'simulation'
   const battery = view.battery
   const live = battery !== null
   // The estimate models the simulated load, so a real battery has none.

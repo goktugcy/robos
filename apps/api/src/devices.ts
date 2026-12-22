@@ -12,6 +12,8 @@ import {
   measurements,
   registration,
   recordingProfile,
+  robotModel,
+  type DeviceModel,
   type Hardware,
   type Inventory,
   type Level,
@@ -75,7 +77,10 @@ export function deviceGateway(app: FastifyInstance, { store, root, retention, or
   async function list(): Promise<Inventory> {
     const now = Date.now()
     const devices = (await db.list(benchId))
-      .filter((r) => !r.expires || r.expires > now)
+      .filter(
+        (r): r is typeof r & { model: DeviceModel } =>
+          r.model !== robotModel && (!r.expires || r.expires > now),
+      )
       .map((r) => {
         const device = group[r.slot]
         const status =
@@ -98,7 +103,7 @@ export function deviceGateway(app: FastifyInstance, { store, root, retention, or
     const device = group.controller
     if (!device || device.model !== 'cyberpi') return null
     const { online, lastSeen, readings } = device.status(now)
-    return { online, lastSeen, readings, capabilities: device.capabilities }
+    return { source: 'cyberpi', online, lastSeen, readings, capabilities: device.capabilities }
   }
   function detach(id: string) {
     for (const [nonce, connection] of sessions) if (connection.device.id === id) sessions.delete(nonce)
@@ -151,7 +156,7 @@ export function deviceGateway(app: FastifyInstance, { store, root, retention, or
     admin.delete(api + '/registry/:id', async (req, res) => {
       const { id } = byId.parse(req.params)
       return exclusive(async () => {
-        const removed = await db.remove(id)
+        const removed = await db.remove(id, benchId)
         if (!removed) return res.code(404).send({ error: 'missingDevice' })
         detach(id)
         log(
@@ -232,8 +237,8 @@ export function deviceGateway(app: FastifyInstance, { store, root, retention, or
         .parse(req.body)
       return exclusive(async () => {
         const hash = digest(credential(req)!)
-        const row = await db.identify(hash)
-        if (!row) return res.code(401).send({ error: 'denied' })
+        const row = await db.identify(hash, benchId)
+        if (!row || row.model === robotModel) return res.code(401).send({ error: 'denied' })
         detach(row.id)
         const Adapter = row.slot === 'camera' ? CamS3Adapter : CyberPiAdapter
         const device = new Adapter(row.id, row.model, row.capabilities)

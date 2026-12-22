@@ -2747,3 +2747,46 @@ header:has(.padPopover) .estop {
     padding-inline: 3px;
   }
 }
+/* Real robot link and drive target */
+.robotLink {
+  margin-bottom: 16px;
+}
+.robotLink .rows {
+  padding: 0;
+}
+.robotForm {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 14px;
+  align-items: end;
+}
+.robotForm .help {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.robotActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.robotProgram > div {
+  flex-wrap: wrap;
+}
+.targetSwitch {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+}
+.targetSwitch button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.targetSwitch p {
+  margin: 0;
+}
+.sim.realTarget {
+  color: #fbbf24;
+  background: #2a2010;
+  border-color: #5c451b;
+}

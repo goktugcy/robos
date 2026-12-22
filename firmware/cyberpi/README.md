@@ -1,4 +1,13 @@
-# CyberPi and mBot2 sensor monitor
+# CyberPi and mBot2
+
+There are two independent CyberPi programs. Upload one at a time.
+
+- [robot.py](robot.py) drives the mBot2 from the RobOS panel over Wi-Fi. The panel fills in its settings. Setup, safety and troubleshooting: [remote driving](../../docs/robot-link.md). Offline tests: `python3 firmware/cyberpi/test_robot.py`.
+- [sensors.py](sensors.py) and [bridge.py](bridge.py) monitor the sensors over USB without any motion. They are described below.
+
+**robot.py status** — Written for the MicroPython 1.11 runtime of CyberOS 44.01.011 with the modules a read-only probe ([probe.py](probe.py)) found on the board: socket, select, hashlib, binascii, cyberpi.wifi and mbot2. Tests run it on CPython against fake hardware and the real link server. It has not yet run on the board. The wheel signs and the Wi-Fi socket path need the bench test in the guide.
+
+## Sensor monitor
 
 [sensors.py](sensors.py) is a candidate **mBlock Python Upload** program for the stock CyberPi environment. [bridge.py](bridge.py) is its USB reader for a Mac or Linux host running Python 3.10+ with pySerial 3.5. The two files run on different machines. Only the host knows the RobOS pairing code. Neither program contains a motion command, a serial command receiver on the robot, or a Wi-Fi configuration.
 

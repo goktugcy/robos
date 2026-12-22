@@ -1,0 +1,378 @@
+import { createServer, type AddressInfo, type Server, type Socket } from 'node:net'
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
+import {
+  linkStates,
+  measurements,
+  type LinkState,
+  type Level,
+  type Measurements,
+  type Registration,
+} from '@robos/protocol'
+
+// Line protocol between the server and the CyberPi drive program, see docs/robot-link.md.
+// The robot always dials out. Both sides prove the shared key with fresh nonces when the
+// connection opens. Later frames carry a sequence number but no MAC: on the CyberPi one
+// HMAC-SHA256 took a large part of each loop turn, so the robot could not keep up with
+// signing and checking every frame. The session is bound to the authenticated TCP
+// connection, which must stay on a trusted LAN.
+export const linkVersion = '2'
+const hmac = (key: Buffer, text: string) => createHmac('sha256', key).update(text).digest()
+export const proof = (key: Buffer, label: string, sn: string, dn: string) =>
+  hmac(key, label + '|' + sn + '|' + dn).toString('hex')
+export const deriveKey = (invitation: Buffer, sn: string, dn: string) =>
+  hmac(invitation, 'key|' + sn + '|' + dn)
+function same(a: string, b: string) {
+  const x = Buffer.from(a)
+  const y = Buffer.from(b)
+  return x.length === y.length && timingSafeEqual(x, y)
+}
+
+const nonce = /^[0-9a-f]{32}$/
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+const firmware = /^[A-Za-z0-9_.+-]{1,48}$/
+const sequence = /^[1-9][0-9]{0,12}$/
+const decimal = /^-?\d{1,12}(\.\d{1,8})?(e[+-]?\d{1,2})?$/
+// Wire order shared with sensors.py and robot.py. A dash marks a missing reading.
+const fields: [keyof Measurements, number | [number, number][]][] = [
+  ['light', [[0, 100]]],
+  ['loudness', [[0, 100]]],
+  ['battery', [[1, 100]]],
+  ['distance', [[5, 300]]],
+  ['line', 4],
+  [
+    'orientation',
+    [
+      [-90, 90],
+      [-180, 180],
+      [-180, 180],
+    ],
+  ],
+  ['acceleration', Array(3).fill([-200, 200])],
+  ['gyro', Array(3).fill([-500, 500])],
+  ['inputs', 7],
+  ['encoderAngles', Array(2).fill([-2147483647, 2147483647])],
+  ['encoderSpeeds', Array(2).fill([-500, 500])],
+]
+export const sensorKeys = fields.map(([name]) => name)
+
+export function readings(values: string[]): Measurements {
+  const out: Record<string, unknown> = {}
+  fields.forEach(([name, bounds], i) => {
+    const value = values[i] ?? '-'
+    if (typeof bounds === 'number') {
+      if (value.length === bounds && /^[01]+$/.test(value)) out[name] = [...value].map((c) => c === '1')
+      return
+    }
+    const parts = value.split(',')
+    if (parts.length !== bounds.length || !parts.every((p) => decimal.test(p))) return
+    const nums = parts.map(Number)
+    if (!nums.every((n, j) => n >= bounds[j][0] && n <= bounds[j][1])) return
+    out[name] =
+      name === 'distance' && nums[0] === 300 ? 'outOfRange' : nums.length === 1 ? nums[0] : nums
+  })
+  return measurements.parse(out)
+}
+
+export type LinkSample = {
+  time: number
+  readings: Measurements
+  motors: [number, number]
+  state: LinkState
+}
+
+export class RobotSession {
+  private outbound = 0
+  private inbound = 0
+  private pings = new Map<number, number>()
+  readonly opened = Date.now()
+  lastSeen = this.opened
+  lastSent = 0
+  lastPing = 0
+  latest: LinkSample | null = null
+  rtt: number | null = null
+  reports = 0
+  // The robot's own timing note, for example its longest loop turn.
+  info: string | null = null
+  // Why the session ended. The robot closing the connection is the default.
+  reason = 'closed'
+  closed = false
+  constructor(
+    readonly id: string,
+    readonly firmware: string,
+    readonly capabilities: Registration['capabilities'],
+    private socket: Socket,
+  ) {}
+  private frame(body: string) {
+    if (this.closed || this.socket.destroyed) return false
+    this.lastSent = Date.now()
+    this.socket.write(body + '\n')
+    return true
+  }
+  // Whether the last motion frame was a stop. Each frame costs the robot a read, so a
+  // stop is sent once until the next drive.
+  private stopped = false
+  // Left and right are signed motor power percentages, forward positive.
+  drive(left: number, right: number, ttl: number) {
+    this.stopped = false
+    return this.frame(['D', ++this.outbound, left, right, ttl].join('|'))
+  }
+  stop() {
+    if (this.stopped) return !this.closed && !this.socket.destroyed
+    this.stopped = true
+    return this.frame('S|' + ++this.outbound)
+  }
+  // The robot answers a ping with an immediate report, which gives the round trip.
+  ping() {
+    const seq = ++this.outbound
+    this.lastPing = Date.now()
+    this.pings.set(seq, this.lastPing)
+    if (this.pings.size > 8) this.pings.delete(this.pings.keys().next().value!)
+    return this.frame('P|' + seq)
+  }
+  private reject(why: string) {
+    this.reason = 'rejected ' + why
+    return false
+  }
+  receive(line: string) {
+    const parts = line.split('|')
+    if (!sequence.test(parts[1] ?? '') || Number(parts[1]) <= this.inbound)
+      return this.reject('sequence')
+    const seq = Number(parts[1])
+    if (parts[0] === 'I' && parts.length === 3 && /^[A-Za-z0-9 =:,._%-]{1,96}$/.test(parts[2])) {
+      this.inbound = seq
+      this.lastSeen = Date.now()
+      this.info = parts[2]
+      return true
+    }
+    if (parts[0] !== 'T' || parts.length !== 2 + fields.length + 3) return this.reject('frame')
+    const motors = parts[2 + fields.length].split(',').map(Number)
+    const state = parts[3 + fields.length] as LinkState
+    const ack = parts[4 + fields.length]
+    if (
+      motors.length !== 2 ||
+      !motors.every((m) => Number.isInteger(m) && Math.abs(m) <= 100) ||
+      !linkStates.includes(state) ||
+      !/^\d{1,13}$/.test(ack)
+    )
+      return this.reject('report')
+    let values: Measurements
+    try {
+      values = readings(parts.slice(2, 2 + fields.length))
+    } catch {
+      return this.reject('readings')
+    }
+    this.inbound = seq
+    this.reports++
+    const now = Date.now()
+    const sentAt = this.pings.get(Number(ack))
+    if (sentAt) {
+      this.rtt = now - sentAt
+      this.pings.delete(Number(ack))
+    }
+    this.lastSeen = now
+    const allowed = Object.fromEntries(
+      Object.entries(values).filter(([k]) => this.capabilities.includes(k as keyof Measurements)),
+    )
+    this.latest = { time: now, readings: allowed, motors: motors as [number, number], state }
+    return true
+  }
+  close(reason?: string) {
+    if (reason && !this.closed) this.reason = reason
+    this.closed = true
+    this.socket.destroy()
+  }
+  // One line for the event log and the panel.
+  summary() {
+    const seconds = ((Date.now() - this.opened) / 1000).toFixed(1)
+    return this.reason + ' · ' + this.reports + ' reports · ' + seconds + ' s'
+  }
+}
+
+export type RobotStore = {
+  robotInvitation(id: string, group: string): Promise<{ invitation: string | null } | undefined>
+  enrollRobot(
+    id: string,
+    group: string,
+    invitation: string,
+    link: string,
+    info: Pick<Registration, 'firmware' | 'capabilities'>,
+  ): Promise<{ id: string } | undefined>
+  robotKey(id: string, group: string): Promise<{ link: string | null } | undefined>
+  connected(id: string, firmware: string, capabilities: Registration['capabilities']): Promise<void>
+}
+type Options = {
+  host: string
+  port: number
+  group: string
+  store: RobotStore
+  log: (event: string, level?: Level, detail?: string) => void
+  // Called when a session starts or ends. An ended session carries its reason.
+  change: (ended?: RobotSession) => void
+}
+
+const handshakeMs = 5000
+// The robot reports every 200 ms. The first report may take longer while it settles.
+const silenceMs = 3000
+const firstReportMs = 5000
+const maxLine = 512
+const maxPending = 4
+
+export async function robotLink({ host, port, group, store, log, change }: Options) {
+  let current: RobotSession | null = null
+  let pending = 0
+  function replace(session: RobotSession | null, ended?: RobotSession) {
+    if (current && current !== session) current.close('replaced')
+    current = session
+    change(ended)
+  }
+  function accept(socket: Socket) {
+    if (pending >= maxPending) {
+      socket.destroy()
+      return
+    }
+    pending++
+    let session: RobotSession | null = null
+    let step: 'hello' | 'proof' | 'busy' = 'hello'
+    let finish: ((mac: string) => Promise<void>) | null = null
+    let buffer = ''
+    const timer = setTimeout(() => socket.destroy(), handshakeMs)
+    socket.setNoDelay(true)
+    socket.setEncoding('latin1')
+    const refuse = (reason: string) => {
+      if (!socket.destroyed) socket.end('NO|' + reason + '\n')
+      setTimeout(() => socket.destroy(), 200)
+    }
+    socket.on('close', () => {
+      clearTimeout(timer)
+      if (!session) pending--
+      else if (current === session) {
+        session.closed = true
+        replace(null, session)
+        log('robotDisconnected', 'warning', session.summary())
+      }
+    })
+    socket.on('error', (err: NodeJS.ErrnoException) => {
+      if (session && !session.closed) session.reason = 'error ' + (err.code || 'socket')
+      socket.destroy()
+    })
+    async function handshake(line: string) {
+      const parts = line.split('|')
+      if (step === 'proof' && parts[0] === 'PROOF' && parts.length === 2 && finish) {
+        step = 'busy'
+        await finish(parts[1])
+        return
+      }
+      if (step !== 'hello' || parts.length !== 6) return refuse('invalid')
+      // A robot program from before this link version is told so, rather than paired.
+      if (parts[1] !== linkVersion) return refuse('version')
+      const [kind, , id, dn, fw, caps] = parts
+      const capabilities = caps.split(',') as Registration['capabilities']
+      if (
+        !['ENROLL', 'HELLO'].includes(kind) ||
+        !uuid.test(id) ||
+        !nonce.test(dn) ||
+        !firmware.test(fw) ||
+        !capabilities.length ||
+        new Set(capabilities).size !== capabilities.length ||
+        !capabilities.every((c) => sensorKeys.includes(c as keyof Measurements))
+      )
+        return refuse('invalid')
+      step = 'busy'
+      const sn = randomBytes(16).toString('hex')
+      let key: Buffer
+      if (kind === 'ENROLL') {
+        const row = await store.robotInvitation(id, group)
+        if (!row?.invitation) return refuse('denied')
+        const invitation = Buffer.from(row.invitation, 'hex')
+        finish = async (mac) => {
+          if (!same(mac, proof(invitation, 'enroll', sn, dn))) return refuse('denied')
+          key = deriveKey(invitation, sn, dn)
+          const enrolled = await store.enrollRobot(id, group, row.invitation!, key.toString('hex'), {
+            firmware: fw,
+            capabilities,
+          })
+          if (!enrolled) return refuse('denied')
+          log('robotPaired', 'ok', fw)
+          open(id, fw, capabilities, key, sn, dn)
+        }
+      } else {
+        const row = await store.robotKey(id, group)
+        if (!row?.link) return refuse('denied')
+        key = Buffer.from(row.link, 'hex')
+        finish = async (mac) => {
+          if (!same(mac, proof(key, 'auth', sn, dn))) return refuse('denied')
+          await store.connected(id, fw, capabilities)
+          open(id, fw, capabilities, key, sn, dn)
+        }
+      }
+      step = 'proof'
+      socket.write('CHAL|' + sn + '\n')
+    }
+    function open(
+      id: string,
+      fw: string,
+      capabilities: Registration['capabilities'],
+      key: Buffer,
+      sn: string,
+      dn: string,
+    ) {
+      if (socket.destroyed) return
+      clearTimeout(timer)
+      pending--
+      socket.write('OK|' + id + '|' + proof(key, 'ready', sn, dn) + '\n')
+      session = new RobotSession(id, fw, capabilities, socket)
+      replace(session)
+      log('robotOnline', 'ok', fw)
+    }
+    socket.on('data', (chunk: string) => {
+      buffer += chunk
+      if (buffer.length > maxLine * 4) return socket.destroy()
+      let index
+      while ((index = buffer.indexOf('\n')) >= 0) {
+        const line = buffer.slice(0, index).replace(/\r$/, '')
+        buffer = buffer.slice(index + 1)
+        if (line.length > maxLine || !/^[\x20-\x7e]*$/.test(line)) return socket.destroy()
+        if (session) {
+          if (!session.receive(line)) {
+            log('robotRejected', 'warning', session.reason)
+            return session.close()
+          }
+        } else if (step !== 'busy')
+          handshake(line).catch(() => {
+            socket.destroy()
+          })
+        else return socket.destroy()
+      }
+    })
+  }
+  const server: Server = createServer(accept)
+  server.maxConnections = maxPending + 2
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject)
+    server.listen(port, host, () => resolve())
+  })
+  const sweep = setInterval(() => {
+    const now = Date.now()
+    const quiet = current && now - current.lastSeen
+    if (current && quiet! > (current.reports ? silenceMs : firstReportMs))
+      current.close('silent ' + quiet + ' ms')
+    else if (current && (now - current.lastSent >= 500 || now - current.lastPing >= 1000)) current.ping()
+  }, 250)
+  return {
+    get port() {
+      return (server.address() as AddressInfo).port
+    },
+    get session() {
+      return current
+    },
+    drop(id?: string) {
+      if (current && (!id || current.id === id)) current.close('unpaired')
+    },
+    async close() {
+      clearInterval(sweep)
+      current?.close('shutdown')
+      await new Promise<void>((resolve) => server.close(() => resolve()))
+    },
+  }
+}
+export type RobotLink = Awaited<ReturnType<typeof robotLink>>

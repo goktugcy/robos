@@ -4,6 +4,7 @@ import { Link, Navigate } from 'react-router-dom'
 import { get, request, type Endpoints } from '@robos/sdk'
 import {
   role,
+  sensorView,
   type Action,
   type Change,
   type Measurements,
@@ -31,6 +32,7 @@ import {
 import { Feed, Health, Telemetry, ActivityLog, Tag, SourceTag } from './Dashboard'
 import { Reading } from './CyberPi'
 import { Pairing, PairingLink } from './Pairing'
+import { RobotLink } from './RobotLink'
 import { Clips } from './Library'
 import { Rules } from './Rules'
 import { VisionPanel } from './VisionPanel'
@@ -518,7 +520,7 @@ function Assistant({ admin, s }: { admin: boolean; s: State }) {
               <Pair label="motion">{t(s.vision.motion ? 'yes' : 'no')}</Pair>
             </>
           )}
-          <Pair label="battery">{usable(s) ? s.battery : '—'}%</Pair>
+          <Pair label="battery">{sensorView(s).battery ?? '—'}%</Pair>
           <Pair label="distance">{s.distance ?? '—'} cm</Pair>
           <Pair label="profile">{t(s.mode)}</Pair>
           {ai?.analyze && ai.vision && s.power.vision && !ai.configured && (
@@ -545,6 +547,7 @@ export default function Pages(props: Props) {
     case 'hardware':
       return (
         <>
+          <RobotLink s={s} />
           {admin && <PairingLink />}
           <Hardware {...props} />
         </>
@@ -586,7 +589,7 @@ export default function Pages(props: Props) {
               <div>
                 <h2>
                   <Radio />
-                  {t('sensors')} · CyberPi
+                  {t('sensors')} · {s.hardware.source === 'mbot2' ? 'mBot2' : 'CyberPi'}
                 </h2>
                 <SourceTag s={s} />
               </div>
@@ -595,7 +598,17 @@ export default function Pages(props: Props) {
                 .map((k) => (
                   <Reading key={k} name={k} readings={s.hardware!.readings} />
                 ))}
-              <p className="help">{t(s.hardware.online ? 'realSensorsHelp' : 'realSensorsOffline')}</p>
+              <p className="help">
+                {t(
+                  s.hardware.source === 'mbot2'
+                    ? s.hardware.online
+                      ? 'robotSensorsHelp'
+                      : 'robotSensorsOffline'
+                    : s.hardware.online
+                      ? 'realSensorsHelp'
+                      : 'realSensorsOffline',
+                )}
+              </p>
             </section>
           ) : (
             <section className="panel rows">

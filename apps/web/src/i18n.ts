@@ -97,6 +97,9 @@ released|Pilot session ended|Sürüş oturumu bitti
 connectionLost|Control connection lost|Kontrol bağlantısı kesildi
 expired|Command expired|Komut zaman aşımına uğradı
 blocked|Obstacle detected|Engel algılandı
+lease|Pilot session ended. Take control again.|Sürüş oturumu bitti. Kontrolü yeniden alın.
+notReady|The robot is not ready to drive|Robot sürüşe hazır değil
+refused|Command refused|Komut reddedildi
 watchdog|Watchdog stopped movement|Güvenlik zamanlayıcısı hareketi durdurdu
 mode|Power mode changed|Güç modu değişti
 low|Low battery|Düşük pil
@@ -177,7 +180,7 @@ padBlocked|This browser has blocked gamepad access. Check site permissions.|Tara
 padDrawing|Live gamepad inputs|Canlı kumanda görünümü
 padPressed|Pressed buttons|Basılan tuşlar
 padRaw|Nonstandard layout. Use button and axis numbers to check the mapping.|Standart dışı düzen. Eşlemeyi tuş ve eksen numaralarından kontrol edin.
-padInstructions|Hold the drive button to steer with the left stick. Right trigger controls speed.|Sol kolla yön vermek için sürüş düğmesini basılı tutun. Sağ tetik hızı ayarlar.
+padInstructions|Hold the drive button (L1 on a PS5 controller) and steer with the left stick. The right trigger raises half speed to full.|Sürüş düğmesini (PS5 kolunda L1) basılı tutup sol kolla sürün. Sağ tetik yarım hızı tam hıza çıkarır.
 dead|Dead zone|Ölü bölge
 sensitivity|Sensitivity|Hassasiyet
 invert|Invert steering|Yönü ters çevir
@@ -216,7 +219,7 @@ history|History|Geçmiş
 current|Current|Anlık
 devices|Devices|Cihazlar
 local|Local server|Yerel sunucu
-unverified|These controls change the simulator only. Physical drive is disabled.|Bu kontroller yalnızca simülatörü etkiler. Fiziksel sürüş devre dışı.
+unverified|These controls change the simulator only.|Bu kontroller yalnızca simülatörü etkiler.
 devicesHelp|Pair devices and monitor CyberPi sensors or a camera separately from the simulator.|CyberPi sensörlerini veya kamerayı simülatörden ayrı izlemek için cihazları eşleştirin.
 manageDevices|Manage devices|Cihazları yönet
 controller|Controller|Kontrolcü
@@ -364,6 +367,45 @@ drive|Drive|Sürüş
 hours|h|sa
 minutes|min|dk
 seconds|s|sn
+robotLink|mBot2 remote driving|mBot2 uzaktan sürüş
+robotLinkHelp|The robot connects to this server over Wi-Fi. Create a program here, upload it to the CyberPi on the mBot2, and the robot pairs itself.|Robot bu sunucuya Wi-Fi üzerinden bağlanır. Burada bir program oluşturup mBot2 üzerindeki CyberPi'ye yükleyin, robot kendini eşleştirir.
+connection|Connection|Bağlantı
+safety|Robot safety|Robot güvenliği
+link_ok|Ready|Hazır
+link_watchdog|Stopped by the watchdog|Güvenlik zamanlayıcısı durdurdu
+link_obstacle|Obstacle stop|Engel nedeniyle durdu
+link_latch|Stopped with button A. Press B on the robot.|A tuşuyla durduruldu. Robotta B'ye basın.
+robotPending|Waiting for the robot|Robot bekleniyor
+wifiName|Wi-Fi name|Wi-Fi adı
+wifiPassword|Wi-Fi password|Wi-Fi şifresi
+serverAddress|Server address|Sunucu adresi
+serverAddressHelp|The LAN address of the computer serving this panel. The robot must reach it on this port.|Bu paneli sunan bilgisayarın yerel ağ adresi. Robot bu porta erişebilmelidir.
+port|Port|Port
+createProgram|Create robot program|Robot programını oluştur
+programSteps|In mBlock choose CyberPi, Python and Upload mode. Replace the code with this program and upload it. The invitation inside works once and expires in 5 minutes.|mBlock'ta CyberPi, Python ve Yükle (Upload) modunu seçin. Kodu bu programla değiştirip yükleyin. İçindeki davet tek kullanımlıktır ve 5 dakikada geçersiz olur.
+programPrivate|The program contains your Wi-Fi password. It is created in this browser and never sent to the server.|Program Wi-Fi şifrenizi içerir. Bu tarayıcıda oluşturulur, sunucuya gönderilmez.
+linkDisabled|The robot link is off on this server (ROBOS_ROBOT_PORT=0).|Bu sunucuda robot bağlantısı kapalı (ROBOS_ROBOT_PORT=0).
+unpairRobot|Unpair robot|Robot eşleşmesini kaldır
+confirmUnpairRobot|Unpair the mBot2? It disconnects at once and needs a new program to pair again.|mBot2 eşleşmesi kaldırılsın mı? Bağlantı hemen kesilir, yeniden eşleşmek için yeni program gerekir.
+driveTarget|Drive target|Sürüş hedefi
+realDriveWarning|Real motors. Test with the wheels lifted first. Button A on the robot stops it at any time.|Gerçek motorlar. Önce tekerlekler havadayken deneyin. Robottaki A tuşu her an durdurur.
+robotOffline|The robot is not online.|Robot çevrimiçi değil.
+robotSensorsHelp|Live readings from the paired mBot2. Overview, battery, rules and history use them.|Eşleşen mBot2'den canlı ölçümler. Genel bakış, pil, kurallar ve geçmiş bunları kullanır.
+robotSensorsOffline|The paired mBot2 is not connected. Values stay empty until it reconnects or is unpaired.|Eşleşen mBot2 bağlı değil. Yeniden bağlanana veya eşleşme kaldırılana kadar değerler boş kalır.
+robotInvited|Robot program created|Robot programı oluşturuldu
+robotPaired|Robot paired|Robot eşleşti
+robotOnline|Robot connected|Robot bağlandı
+robotDisconnected|Robot disconnected|Robot bağlantısı kesildi
+robotRejected|Robot frame rejected|Robot mesajı reddedildi
+robotRevoked|Robot unpaired|Robot eşleşmesi kaldırıldı
+target|Drive target changed|Sürüş hedefi değişti
+targetChanged|Drive target changed|Sürüş hedefi değişti
+robotTiming|Robot loop|Robot döngüsü
+lastDrop|Last disconnect|Son kopma
+updateProgram|Update robot program|Robot programını güncelle
+robotProgram|Robot program|Robot programı
+programOutdated|A newer version is ready: choose Update robot program|Yeni sürüm hazır: Robot programını güncelle'yi seçin
+updateSteps|This program keeps the robot's pairing. Upload it with mBlock in Upload mode, as before.|Bu program robotun eşleşmesini korur. Önceki gibi mBlock'ta Yükle (Upload) moduyla yükleyin.
 `
   .trim()
   .split('\n')

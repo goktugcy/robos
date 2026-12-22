@@ -4,6 +4,7 @@ import { wheels } from '@robos/shared'
 import type { State } from '@robos/protocol'
 import { Feed } from './Dashboard'
 import { Range } from './Range'
+import { TargetSwitch } from './RobotLink'
 import { samplePad, usePad } from './gamepad'
 import { t } from './i18n'
 import { link, useLive } from './store'
@@ -145,7 +146,7 @@ export default function Pilot({ s }: { s: State }) {
           arm(true)
         }
         if (neutral && pressed && (x || y)) {
-          const gain = 0.25 + 0.75 * (gamepad.buttons[7]?.value || 0)
+          const gain = 0.5 + 0.5 * (gamepad.buttons[7]?.value || 0)
           if (!source || source === 'pad') {
             vector = [-y * gain, x * gain]
             source = 'pad'
@@ -166,7 +167,9 @@ export default function Pilot({ s }: { s: State }) {
     })
     window.addEventListener('keydown', key)
     window.addEventListener('keyup', key)
-    window.addEventListener('blur', release)
+    // Keys released in another window never reach this one, so losing focus stops the
+    // wheels. Control stays until the tab is hidden or left.
+    window.addEventListener('blur', stop)
     window.addEventListener('pagehide', release)
     document.addEventListener('visibilitychange', hide)
     return () => {
@@ -181,7 +184,7 @@ export default function Pilot({ s }: { s: State }) {
       window.removeEventListener('keydown', key)
       window.removeEventListener('keyup', key)
       unwatch()
-      window.removeEventListener('blur', release)
+      window.removeEventListener('blur', stop)
       window.removeEventListener('pagehide', release)
       document.removeEventListener('visibilitychange', hide)
     }
@@ -228,7 +231,11 @@ export default function Pilot({ s }: { s: State }) {
               <div key={k}>
                 {t(k)}
                 <b className="mono" data-testid={k}>
-                  {s[k]?.toFixed(2) ?? '—'} m/s
+                  {s[k] === null
+                    ? '—'
+                    : s.simulated
+                      ? s[k].toFixed(2) + ' m/s'
+                      : Math.round(s[k] * 100) + '%'}
                 </b>
               </div>
             ))}
@@ -243,6 +250,7 @@ export default function Pilot({ s }: { s: State }) {
             <span>{t('owner')}</span>
             <b className="green">{lease ? t('you') : s.owner || t('free')}</b>
           </div>
+          <TargetSwitch s={s} />
           <div className="tabs">
             {[false, true].map((v) => (
               <button

@@ -129,9 +129,12 @@ describe('control and recording lifecycle', () => {
     const old = a.state().lease!
     expect(old).toBeTruthy()
     expect(await a.send('drive', -1000)).toBe('expired')
-    expect((await state()).speed).toBe(0)
+    // A late command moves nothing, but the driver keeps control.
+    expect(await state()).toMatchObject({ speed: 0, owner: 'admin' })
+    expect(await b.send('acquire')).toBe('busy')
+    await a.send('release')
     expect(await b.send('acquire')).toBe('ok')
-    expect(await b.send('drive', 0, old)).toBe('blocked')
+    expect(await b.send('drive', 0, old)).toBe('lease')
     await b.send('acquire')
     expect(await b.send('drive')).toBe('ok')
     await sleep(60)
@@ -141,11 +144,26 @@ describe('control and recording lifecycle', () => {
     expect(await state()).toMatchObject({ owner: null, speed: 0 })
     a.ws.close()
   })
-  it('expires silent control streams and invalidates the lease', async () => {
+  it('names why a move was refused and keeps control near an obstacle', async () => {
+    // Injecting the fault ends control, so take it with the obstacle already there.
+    await post('/settings', { obstacle: true })
+    const c = await connect()
+    expect(await c.send('acquire')).toBe('ok')
+    expect(await c.send('drive')).toBe('blocked')
+    expect((await state()).owner).toBe('admin')
+    await post('/settings', { obstacle: false })
+    expect(await c.send('drive')).toBe('ok')
+    await c.send('release')
+    c.ws.close()
+  })
+  it('stops when commands stop and ends control when the driver goes quiet', async () => {
     const c = await connect()
     await c.send('acquire')
     await c.send('drive')
     await sleep(350)
+    expect(await state()).toMatchObject({ speed: 0, owner: 'admin' })
+    expect(await c.send('drive')).toBe('ok')
+    await sleep(1400)
     expect(await state()).toMatchObject({ speed: 0, owner: null })
     c.ws.close()
   })

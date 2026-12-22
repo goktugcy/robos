@@ -19,7 +19,7 @@ Visit [the local console](http://127.0.0.1:5173). The API listens on loopback po
 
 1. Create the first local administrator. Use a username of 2–32 letters, digits, hyphens or underscores and a unique password of at least 12 characters. There is no default password. Switch language before sign-in or under Settings.
 2. Select **Start pilot**. Hold W, A, S, D, an arrow, or a touch control. A/D pivot. Use two keys for an arc, or choose Joystick. Release to stop. The control session belongs to this tab only.
-3. To try a gamepad, connect it to the browser host and press a button. Release the configured drive button first, then hold it to steer with the left stick. Button 4 is the initial enable switch. Right trigger scales speed. Check the live axes and remap the button under Pilot.
+3. To try a gamepad, connect it to the browser host and press a button. Release the configured drive button first, then hold it to steer with the left stick. Button 4 (L1 on a PS5 controller) is the initial enable switch. The right trigger raises half speed to full. Check the live axes and remap the button under Pilot.
 4. Use **Hardware** to simulate packet delay on acknowledgements, controller or camera loss, stale samples, obstacles and battery changes. Restore the state and acquire a new session after a fault. Emergency stop latches through restarts. Only an administrator can reset it. Reset leaves motion stopped.
 5. Start recording from the camera toolbar. You can close the browser, return and stop recording. View, filter, download or delete clips in **Recordings**. Camera uses a fixed workshop test image with a live UTC clock and simulated heading. The scene does not represent the obstacle arena. No microphone is used.
 6. Try a rule under **Automations**, for example battery ≤ 20% → Eco. Set the simulated battery to 19% under Hardware. Verify the event and mode, then restore the battery and power profile.
@@ -56,9 +56,13 @@ Under **Automations**, choose **Repeat every**, enter 60 seconds and leave delay
 
 Rules run on the server even when the browser is closed. A rule can have one pending action group at a time. Editing, disabling or deleting it cancels that group. A restart retains future jobs and skips those already due. The simulator has independent control safeguards. See [rule timing](docs/api.md#automation-timing).
 
-## Raspberry Pi and Compose
+## Remote driving the mBot2
 
-Use a 64-bit OS on the central server. The server and recording service stay on the host. In a local checkout with Docker Engine and Compose v2 or newer run the following.
+The real robot drives through the robot link. Create its program under **Hardware → mBot2 remote driving**, upload it with mBlock and select **mBot2** as the drive target in **Pilot**. Test with the wheels lifted first. See [remote driving](docs/robot-link.md) for setup, safety and troubleshooting.
+
+## Server and Compose
+
+The server can be any always-on machine on the robot's network, such as a Raspberry Pi 5 or a Mac. Use a 64-bit OS on the central server. The server and recording service stay on the host. In a local checkout with Docker Engine and Compose v2 or newer run the following.
 
 ```sh
 cp .env.example .env
@@ -88,5 +92,5 @@ Browser tests use installed Chrome on macOS when present. Other environments use
 ## Project guide
 
 - [Architecture and boundaries](docs/architecture.md) · [API and protocols](docs/api.md) · [Test results and roadmap](docs/development-status.md)
-- [CyberPi](firmware/cyberpi/README.md) · [Unit CamS3 5MP](firmware/cams3/README.md) · [Hardware test gates](tests/hardware/README.md)
+- [Remote driving](docs/robot-link.md) · [CyberPi](firmware/cyberpi/README.md) · [Unit CamS3 5MP](firmware/cams3/README.md) · [Hardware test gates](tests/hardware/README.md)
 - [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Changes](CHANGELOG.md) · [Licenses](NOTICE.md)

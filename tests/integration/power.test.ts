@@ -107,3 +107,14 @@ it('selects the last reading per minute, keeps offline gaps and bounds power his
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+it('starts real motion at the power where the mBot2 wheels move and keeps the cap', async () => {
+  const { motorPower } = await import('../../apps/api/src/physical')
+  expect(motorPower(0, 60)).toBe(0)
+  expect(motorPower(0.01, 60)).toBe(0)
+  // A full stick at 52 % speed in precision mode with the trigger released.
+  expect(motorPower(0.065, 60)).toBe(18)
+  expect(motorPower(-0.5, 60)).toBe(-38)
+  expect(motorPower(1, 60)).toBe(60)
+  expect(motorPower(1, 10)).toBe(10)
+})

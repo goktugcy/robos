@@ -1,0 +1,493 @@
+"""Exercise the drive program on CPython with fake CyberPi and mBot2 modules."""
+
+import hashlib
+import hmac as std
+import importlib.machinery
+import importlib.util
+import json
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace as Module
+from unittest.mock import patch
+
+
+class Hardware:
+    def __init__(self, distance=80):
+        self.distance = distance
+        self.keys = set()
+        self.calls = []
+        self.screen = []
+        self.leds = []
+
+    def modules(self):
+        hw = self
+        board = Module(
+            ROBOS_TEST=True,
+            console=Module(clear=hw.screen.clear, println=hw.screen.append),
+            led=Module(on=lambda r, g, b: hw.leds.append((r, g, b))),
+            wifi=Module(is_connect=lambda: True, connect=lambda ssid, password: None),
+            get_firmware_version=lambda: "44.01.011",
+            get_bri=lambda: 31,
+            get_loudness=lambda mode: 42,
+            get_battery=lambda: 76,
+            get_pitch=lambda: 7,
+            get_roll=lambda: -12,
+            get_yaw=lambda: 91.5,
+            get_acc=lambda axis: -9.81 if axis == "z" else 0,
+            get_gyro=lambda axis: 0,
+            controller=Module(is_press=lambda key: key in hw.keys),
+        )
+        sensors = Module(
+            ultrasonic2=Module(get=lambda index: hw.distance),
+            quad_rgb_sensor=Module(is_line=lambda channel, index: channel in ("L1", "R1")),
+        )
+        motors = Module(
+            drive_power=lambda left, right: hw.calls.append(("power", left, right)),
+            EM_stop=lambda port: hw.calls.append(("stop",)),
+            EM_get_angle=lambda port: 1234567 * port,
+            EM_get_speed=lambda port: 0,
+        )
+        return {"cyberpi": board, "mbuild": sensors, "mbot2": motors}
+
+
+def load(hardware, path=Path(__file__).with_name("robot.py")):
+    with patch.dict(sys.modules, hardware.modules()):
+        # Downloaded files have no .py suffix, so name the loader explicitly.
+        loader = importlib.machinery.SourceFileLoader("robot", str(path))
+        spec = importlib.util.spec_from_loader("robot", loader)
+        robot = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(robot)
+    return robot
+
+
+class Wire:
+    rx = tx = 0
+
+    def __init__(self):
+        self.sent = []
+
+    def send(self, text):
+        self.sent.append(text)
+
+
+KEY = bytes(range(32))
+
+
+# Frames carry no MAC since link 2; the handshake alone is authenticated.
+def frame(robot, body):
+    return body
+
+
+class TestRobot(unittest.TestCase):
+    def setUp(self):
+        self.hw = Hardware()
+        self.robot = load(self.hw)
+        self.robot.print = lambda *parts: None
+        self.wire = Wire()
+        self.driver = self.robot.Driver(self.wire, self.robot.Wheels(), self.robot.Sensors(), 1000)
+
+    def test_hmac_matches_the_standard_library(self):
+        for key in (b"", b"k" * 32, b"x" * 100):
+            expected = std.new(key, b"message", hashlib.sha256).digest()
+            self.assertEqual(self.robot.hmac(key, "message"), expected)
+
+    def powers(self):
+        return [call for call in self.hw.calls if call[0] == "power"]
+
+    def test_drive_applies_signs_and_cap_then_watchdog_stops(self):
+        self.driver.handle(frame(self.robot, "D|1|40|90|250"), 1000)
+        self.driver.step(1000)
+        self.assertEqual(self.hw.calls, [("power", 40, -60)])
+        self.driver.step(1100)
+        self.assertEqual(self.hw.calls, [("power", 40, -60)])
+        self.driver.step(1250)
+        self.assertEqual(self.hw.calls[-1], ("stop",))
+        self.assertEqual(self.driver.state, "watchdog")
+
+    def test_ttl_cannot_extend_the_watchdog(self):
+        self.driver.handle(frame(self.robot, "D|1|20|20|5000"), 1000)
+        self.driver.step(1000)
+        self.assertEqual(self.driver.deadline, 1300)
+
+    def test_only_the_newest_command_of_a_burst_moves_the_wheels(self):
+        for seq, power in enumerate((10, 20, 30), 1):
+            self.driver.handle(frame(self.robot, "D|%d|%d|%d|250" % (seq, power, power)), 1000)
+        self.driver.step(1000)
+        self.assertEqual(self.powers(), [("power", 30, -30)])
+        # The same power again only extends the deadline: no second motor call.
+        self.driver.handle(frame(self.robot, "D|4|30|30|250"), 1200)
+        self.driver.step(1200)
+        self.assertEqual(self.powers(), [("power", 30, -30)])
+        self.assertEqual(self.driver.deadline, 1450)
+        self.driver.handle(frame(self.robot, "D|5|30|30|250"), 1300)
+        self.driver.handle(frame(self.robot, "S|6"), 1300)
+        self.driver.step(1300)
+        self.assertEqual(self.hw.calls[-1], ("stop",))
+        # A stop for wheels that already stand makes no motor call.
+        self.driver.handle(frame(self.robot, "S|7"), 1400)
+        self.driver.step(1400)
+        self.assertEqual(self.hw.calls.count(("stop",)), 1)
+
+    def test_a_command_that_arrived_too_late_does_not_move(self):
+        self.driver.handle(frame(self.robot, "D|1|30|30|100"), 1000)
+        self.driver.step(1150)
+        self.assertEqual(self.powers(), [])
+        self.assertEqual(self.driver.state, "watchdog")
+
+    def test_a_motor_fault_stops_and_ends_the_session(self):
+        def broken(left, right):
+            raise RuntimeError("bus")
+
+        self.robot.mbot2.drive_power = broken
+        self.driver.handle(frame(self.robot, "D|1|30|30|250"), 1000)
+        with self.assertRaises(self.robot.Closed) as caught:
+            self.driver.step(1000)
+        self.assertEqual(str(caught.exception), "motor RuntimeError:bus")
+        self.assertEqual(self.hw.calls[-1], ("stop",))
+
+    def test_a_flood_of_commands_cannot_hold_up_reports(self):
+        robot = self.robot
+        clock = [1000]
+
+        def ticks():
+            clock[0] += 5
+            return clock[0]
+
+        class Flood(Wire):
+            seq = 0
+
+            def line(self, wait=0):
+                if sum(1 for text in self.sent if text.startswith("T|")) >= 3:
+                    raise robot.Closed("done")
+                self.seq += 1
+                return frame(robot, "D|%d|30|30|250" % self.seq)
+
+        link = Flood()
+        rests = []
+        with (
+            patch.object(robot, "ticks_ms", ticks),
+            patch.object(robot, "sleep_ms", rests.append),
+            self.assertRaises(robot.Closed),
+        ):
+            robot.session(link, robot.Wheels(), robot.Sensors())
+        self.assertEqual(self.powers(), [("power", 30, -30)])
+        self.assertLess(link.seq, 3 * 200)
+        # The loop never sleeps: a wait would hand the interpreter to the firmware.
+        self.assertEqual(rests, [])
+
+    def test_rejects_malformed_replayed_and_unknown_frames(self):
+        with self.assertRaises(self.robot.Closed):
+            self.driver.handle("D|x|40|40|250", 1000)
+        with self.assertRaises(self.robot.Closed):
+            self.driver.handle("D", 1000)
+        # A frame in the old format, with a MAC, is refused as unknown.
+        with self.assertRaises(self.robot.Closed):
+            self.driver.handle("D|1|40|40|250|" + "0" * 32, 1000)
+        self.driver.handle(frame(self.robot, "D|2|10|10|250"), 1000)
+        with self.assertRaises(self.robot.Closed):
+            self.driver.handle(frame(self.robot, "D|2|10|10|250"), 1000)
+        with self.assertRaises(self.robot.Closed):
+            self.driver.handle(frame(self.robot, "X|3"), 1000)
+
+    def test_obstacle_blocks_forward_only(self):
+        self.hw.distance = 8
+        self.driver.sensors.range()
+        self.driver.handle(frame(self.robot, "D|1|30|30|250"), 1000)
+        self.driver.step(1000)
+        self.assertEqual(self.powers(), [])
+        self.assertEqual(self.driver.state, "obstacle")
+        self.driver.handle(frame(self.robot, "D|2|-30|-30|250"), 1000)
+        self.driver.step(1000)
+        self.assertEqual(self.hw.calls[-1], ("power", -30, 30))
+
+    def test_obstacle_stops_motion_in_progress(self):
+        self.driver.handle(frame(self.robot, "D|1|30|30|250"), 1000)
+        self.driver.step(1000)
+        self.hw.distance = 10
+        # The buttons, then the range again once its forward period has passed.
+        self.driver.step(1050)
+        self.assertEqual(self.hw.calls[-1], ("power", 30, -30))
+        self.driver.step(1100)
+        self.assertEqual(self.hw.calls[-1], ("stop",))
+        self.assertEqual(self.driver.state, "obstacle")
+
+    def test_button_a_latches_until_b(self):
+        self.driver.handle(frame(self.robot, "D|1|30|30|250"), 1000)
+        self.driver.step(1000)
+        self.hw.keys = {"a"}
+        self.driver.step(1150)
+        self.assertEqual(self.hw.calls[-1], ("stop",))
+        self.assertEqual(self.hw.leds[-1], (40, 0, 0))
+        self.hw.keys = set()
+        self.driver.handle(frame(self.robot, "D|2|30|30|250"), 1160)
+        self.driver.step(1160)
+        self.assertEqual(self.powers(), [("power", 30, -30)])
+        self.driver.step(1200)
+        self.assertEqual(self.wire.sent[-1].split("|")[-2], "latch")
+        self.hw.keys = {"b"}
+        self.driver.step(1300)
+        self.driver.step(1301)
+        self.hw.keys = set()
+        self.driver.handle(frame(self.robot, "D|3|30|30|250"), 1310)
+        self.driver.step(1310)
+        self.assertEqual(self.hw.calls[-1], ("power", 30, -30))
+
+    def test_silence_closes_the_session(self):
+        self.driver.step(3000)
+        with self.assertRaises(self.robot.Closed):
+            self.driver.step(4100)
+
+    def test_report_format(self):
+        for _ in self.driver.sensors.jobs:
+            self.driver.sensors.tick()
+        self.driver.handle(frame(self.robot, "P|7"), 1000)
+        self.driver.step(1000)
+        parts = self.wire.sent[-1].split("|")
+        self.assertEqual(len(parts), 16)
+        self.assertEqual(parts[:2], ["T", "1"])
+        self.assertEqual(parts[2:7], ["31", "42", "76", "80", "0110"])
+        self.assertEqual(parts[7:11], ["7,-12,91.5", "0,0,-9.81", "0,0,0", "0000000"])
+        self.assertEqual(parts[11], "1234567,2469134")
+        self.assertEqual(parts[13:], ["0,0", "ok", "7"])
+        # The console is never redrawn during a session.
+        self.assertEqual(self.hw.screen, [])
+
+    def test_one_cyberpi_call_per_turn_and_a_timing_note(self):
+        sensors = self.driver.sensors
+        # Leave the range out here; it has its own test.
+        self.driver.ranged = 10**9
+        self.driver.step(1000)
+        self.assertEqual(self.wire.sent[-1].split("|")[2:13], ["-"] * 11)
+        self.assertEqual(sensors.turn, 0)
+        # The buttons were read on the first turn; then one sensor value per turn, the
+        # battery first.
+        self.driver.step(1001)
+        self.assertEqual(sensors.battery(), "76")
+        self.driver.step(1002)
+        self.assertEqual(sensors.turn, 2)
+        self.assertEqual(sensors.values()[:3], ["31", "-", "76"])
+        self.driver.step(1003)
+        self.assertEqual(sensors.values()[:3], ["31", "42", "76"])
+        # A group is sent only once all of its values were read.
+        for t in range(1004, 1011):
+            self.driver.step(t)
+        self.assertEqual(sensors.parts[5], ["7", "-12", "-"])
+        self.assertEqual(sensors.values()[5], "-")
+        self.driver.step(1011)
+        self.assertEqual(sensors.values()[5], "7,-12,91.5")
+        self.driver.step(1200)
+        self.assertEqual(self.wire.sent[-1].split("|")[4], "76")
+        self.driver.report = 10000
+        self.driver.heard = 6000
+        self.robot.STARTED = 0
+        self.robot.last = "silent-3012ms"
+        self.driver.step(6001)
+        body = self.wire.sent[-1]
+        self.assertRegex(
+            body,
+            r"^I\|3\|v14 up=6 last=silent-3012ms n=13 gap=\d+ win=5001 rx=0 tx=0 io=\d+ max=\d+ mo=0$",
+        )
+        self.assertLessEqual(len(body.split("|")[2]), 96)
+
+    def test_the_range_is_read_often_even_at_rest(self):
+        self.driver.step(1000)
+        self.hw.distance = 8
+        self.driver.step(1001)
+        self.assertEqual(self.driver.sensors.values()[3], "8")
+        # At rest a close reading is reported but stops nothing.
+        self.assertEqual(self.driver.state, "ok")
+        for t in range(1002, 1010):
+            self.driver.step(t)
+        self.hw.distance = 50
+        # The buttons and the sweep are further behind, so they come first.
+        for t in range(1301, 1304):
+            self.driver.step(t)
+        self.assertEqual(self.driver.sensors.values()[3], "50")
+
+    def test_a_slow_loop_still_reads_buttons_range_and_sensors(self):
+        # Turns 357 ms apart, as measured with program 8 on the CyberPi.
+        names = []
+        chore = self.driver.chore
+
+        def spy(now):
+            names.append(self.driver.next_chore(now))
+            chore(now)
+
+        self.driver.chore = spy
+        for turn in range(12):
+            self.driver.step(1000 + 357 * turn)
+            self.driver.heard = 1000 + 357 * turn
+        self.assertEqual(set(names), {"button", "range", "sweep"})
+        self.assertGreaterEqual(names.count("sweep"), 6)
+        self.assertEqual(self.driver.sensors.battery(), "76")
+        self.assertEqual(self.driver.sensors.values()[3], "80")
+
+    def test_forward_driving_checks_the_range_between_readings(self):
+        self.driver.handle(frame(self.robot, "D|1|30|30|250"), 1000)
+        self.driver.step(1000)
+        turn = self.driver.sensors.turn
+        self.hw.distance = 10
+        # The buttons, then the range: no sensor value in between.
+        self.driver.step(1100)
+        self.driver.step(1101)
+        self.assertEqual(self.driver.sensors.turn, turn)
+        self.assertEqual(self.hw.calls[-1], ("stop",))
+        self.assertEqual(self.driver.state, "obstacle")
+
+    def test_collects_garbage_only_when_memory_runs_out_or_at_rest(self):
+        robot = self.robot
+        calls = []
+
+        class Collector:
+            def threshold(self, *amount):
+                calls.append(("threshold",) + amount)
+                return 4096 if not amount else None
+
+            def collect(self):
+                calls.append(("collect",))
+
+            def mem_free(self):
+                return 900 * 1024
+
+        with patch.object(robot, "gc", Collector()):
+            robot.memory()
+            self.assertEqual(calls, [("threshold", -1), ("collect",)])
+            calls.clear()
+            # Not while a drive command is in force.
+            self.driver.handle(frame(self.robot, "D|1|30|30|250"), 1000)
+            self.driver.step(1000)
+            self.driver.collected = -100000
+            self.driver.step(1100)
+            self.assertEqual(calls, [])
+            self.driver.step(1300)
+            self.driver.step(1301)
+            self.assertEqual(calls, [("collect",)])
+
+    def test_spin_counts_the_time_taken_from_a_busy_loop(self):
+        robot = self.robot
+        clock = iter([0, 10, 20, 5020, 5030, 9000, 9010, 20000])
+        with patch.object(robot, "ticks_us", lambda: next(clock)):
+            # Pauses of 5.0, 3.97 and 10.99 ms; the steps of 10 us do not count.
+            self.assertEqual(robot.spin(10), (19, 10, 7))
+
+    def test_the_start_check_prints_one_line_of_costs(self):
+        robot = self.robot
+        lines = []
+        robot.print = lambda *parts: lines.append(" ".join(str(p) for p in parts))
+        with patch.object(robot, "spin", lambda ms: (3, 2, 100)):
+            robot.check()
+        self.assertEqual(len(lines), 1)
+        self.assertRegex(
+            lines[0], r"^RobOS check v14 mhz=\S+ free=\S+ lost=3 sha=\d+us hmac=\d+us lock=\d+us$"
+        )
+
+    def test_notes_carry_only_characters_the_server_accepts(self):
+        self.assertEqual(self.robot.why(OSError(104, "ECONNRESET")), "OSError:-Errno-104--ECONNRESET")
+        self.assertEqual(self.robot.clean("a|b\n", 8), "a-b-")
+
+    def test_session_reports_before_any_reading(self):
+        class Gone(Wire):
+            def line(self, wait=0):
+                raise self.robot.Closed("closed")
+
+        link = Gone()
+        link.robot = self.robot
+        with self.assertRaises(self.robot.Closed):
+            self.robot.session(link, self.robot.Wheels(), self.robot.Sensors())
+        self.assertEqual(link.sent[0], "T|1|-|-|-|-|-|-|-|-|-|-|-|0,0|ok|0")
+        self.assertEqual(self.hw.leds, [(0, 40, 0)])
+
+    def test_send_fails_instead_of_spinning(self):
+        class Stuck:
+            def send(self, data):
+                return 0
+
+        link = self.robot.Link.__new__(self.robot.Link)
+        link.sock = Stuck()
+        with self.assertRaises(self.robot.Closed):
+            link.send("T|1")
+
+    def test_handshake_stores_the_key_only_after_the_server_proves_it(self):
+        robot = self.robot
+        with tempfile.TemporaryDirectory() as folder:
+            robot.KEY_FILE = os.path.join(folder, "key")
+            robot.INVITE_ID = "00000000-0000-4000-8000-000000000001"
+            robot.INVITE = "ab" * 32
+            secret = hashlib.sha256(robot.INVITE.encode()).digest()
+            sn = "1" * 32
+
+            class Server(Wire):
+                def __init__(self, ready):
+                    super().__init__()
+                    self.ready = ready
+
+                def expect(self, tag, count):
+                    if tag == "CHAL":
+                        self.dn = self.sent[-1].split("|")[3]
+                        return [sn]
+                    key = std.new(secret, ("key|" + sn + "|" + self.dn).encode(), hashlib.sha256).digest()
+                    ready = std.new(key, ("ready|" + sn + "|" + self.dn).encode(), hashlib.sha256)
+                    return [robot.INVITE_ID, ready.hexdigest() if self.ready else "0" * 64]
+
+            with self.assertRaises(robot.Closed):
+                robot.handshake(Server(False), "robot1-test")
+            self.assertEqual(robot.stored(), (None, None))
+            server = Server(True)
+            robot.handshake(server, "robot1-test")
+            self.assertEqual(server.sent[0].split("|")[:3], ["ENROLL", "2", robot.INVITE_ID])
+            self.assertEqual(robot.stored()[0], robot.INVITE_ID)
+            server = Server(True)
+            with self.assertRaises(robot.Closed):
+                robot.handshake(server, "robot1-test")
+            self.assertEqual(server.sent[0].split("|")[0], "HELLO")
+
+
+def interop():
+    # Called only by the Node tests, against a loopback server they started themselves.
+    # Arguments: a program file, a key file, then optionally a port, robot id and token
+    # that replace the program's own settings.
+    path, key_file = sys.argv[2:4]
+    hw = Hardware()
+    robot = load(hw, path)
+    # Standard output carries the JSON events for the Node test; console lines go aside.
+    robot.print = lambda *parts: print(*parts, file=sys.stderr)
+    robot.KEY_FILE = key_file
+    if len(sys.argv) > 4:
+        robot.SERVER_HOST, robot.SERVER_PORT = "127.0.0.1", int(sys.argv[4])
+        robot.INVITE_ID, robot.INVITE = sys.argv[5], sys.argv[6]
+    if robot.SERVER_HOST != "127.0.0.1":
+        raise SystemExit("loopback only")
+    port = robot.SERVER_PORT
+    calls = hw.calls
+
+    class Report(list):
+        def append(self, item):
+            super().append(item)
+            print(json.dumps(item), flush=True)
+
+    hw.calls = Report(calls)
+    for _ in range(2):
+        sock = robot.socket.socket()
+        sock.settimeout(5)
+        sock.connect(("127.0.0.1", port))
+        link = robot.Link(sock)
+        try:
+            robot.handshake(link, "robot1-test")
+            print(json.dumps(["online"]), flush=True)
+            robot.session(link, robot.Wheels(), robot.Sensors())
+        except robot.Refused as reason:
+            print(json.dumps(["refused", str(reason)]), flush=True)
+        except (robot.Closed, OSError) as reason:
+            print(json.dumps(["closed", str(reason)]), flush=True)
+        finally:
+            sock.close()
+
+
+if __name__ == "__main__":
+    if sys.argv[1:2] == ["interop"]:
+        interop()
+    else:
+        unittest.main()

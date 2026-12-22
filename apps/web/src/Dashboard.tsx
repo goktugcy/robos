@@ -29,8 +29,7 @@ import {
 } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Button } from '@robos/ui'
-import { modes, sensorView, type Mode, type State, type Event } from '@robos/protocol'
-import { suspended } from '@robos/shared'
+import { modes, sampleSource, sensorView, type Mode, type State, type Event } from '@robos/protocol'
 import { t } from './i18n'
 import { useLive, link, configure, record, usable, download, timeOf } from './store'
 const Plot = lazy(() => import('./Plot'))
@@ -48,8 +47,10 @@ export function Tag({ children, on }: { children: ReactNode; on: boolean }) {
 // Names the origin of the sensor values next to them.
 export function SourceTag({ s }: { s: State }) {
   const { source, live } = sensorView(s)
-  return source === 'cyberpi' ? (
-    <span className="sim real">CyberPi · {t(live ? 'online' : 'disconnected')}</span>
+  return source !== 'simulation' ? (
+    <span className="sim real">
+      {source === 'mbot2' ? 'mBot2' : 'CyberPi'} · {t(live ? 'online' : 'disconnected')}
+    </span>
   ) : (
     <span className="sim">{t('simulation')}</span>
   )
@@ -82,14 +83,7 @@ export function ModeSelect({ s }: { s: State }) {
 export function PilotButton({ s, pilot = false }: { s: State; pilot?: boolean }) {
   const navigate = useNavigate()
   const user = useLive((x) => x.user)
-  const blocked =
-    user.role === 'viewer' ||
-    !usable(s) ||
-    !s.capabilities.includes('drive') ||
-    s.emergency ||
-    s.battery <= 5 ||
-    suspended(s.mode) ||
-    !!s.owner
+  const blocked = user.role === 'viewer' || !s.ready || !s.capabilities.includes('drive') || !!s.owner
   if (pilot && s.lease)
     return (
       <Button onClick={() => link.send('release')}>
@@ -276,7 +270,7 @@ export function Feed({ s, pilot = false }: { s: State; pilot?: boolean }) {
   )
 }
 export function Health({ s }: { s: State }) {
-  const motors = usable(s) && !suspended(s.mode) && !s.emergency && s.battery > 5
+  const motors = s.ready
   return (
     <section className="panel status">
       <div className="panelHead">
@@ -294,7 +288,7 @@ export function Health({ s }: { s: State }) {
       <div className="health">
         <div>
           <span>
-            <CircuitBoard /> CyberPi
+            <CircuitBoard /> {s.target === 'mbot2' ? 'mBot2' : 'CyberPi'}
           </span>
           <Tag on={usable(s)}>{t(!s.online ? 'disconnected' : s.stale ? 'stale' : 'ready')}</Tag>
         </div>
@@ -357,7 +351,8 @@ function Spark({ values, min, max }: { values: number[]; min: number; max: numbe
 export function Metrics({ s }: { s: State }) {
   const history = useLive((x) => x.history)
   const view = sensorView(s)
-  const real = view.source === 'cyberpi'
+  const real = view.source !== 'simulation'
+  const source = sampleSource(s)
   // The runtime estimate models the simulated load, so it is hidden for a real battery.
   const minutes = s.runtime
   return (
@@ -437,7 +432,7 @@ export function Metrics({ s }: { s: State }) {
           {!view.outOfRange && <small>cm</small>}
         </strong>
         <Spark
-          values={history.flatMap((p) => ((p.source === 'cyberpi') === real && p.distance) || [])}
+          values={history.flatMap((p) => (p.source === source && p.distance) || [])}
           min={(view.distance ?? 0) - 4}
           max={(view.distance ?? 0) + 4}
         />
@@ -500,10 +495,10 @@ export function ActivityLog({ events }: { events: Event[] }) {
 // Plots only rows from the current sensor source so the two never share a line.
 export function Telemetry() {
   const history = useLive((x) => x.history)
-  const real = useLive((x) => !!x.state?.hardware)
+  const source = useLive((x) => sampleSource(x.state))
   return (
     <Suspense fallback={<div className="panel" />}>
-      <Plot samples={history.filter((row) => (row.source === 'cyberpi') === real)} />
+      <Plot samples={history.filter((row) => row.source === source)} />
     </Suspense>
   )
 }

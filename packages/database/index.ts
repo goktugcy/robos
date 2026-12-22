@@ -107,7 +107,9 @@ export async function database(file: string) {
           return {
             time: Number(row.time),
             battery: value.battery ?? null,
-            ...(value.source === 'cyberpi' && { source: 'cyberpi' as const }),
+            ...((value.source === 'cyberpi' || value.source === 'mbot2') && {
+              source: value.source as 'cyberpi' | 'mbot2',
+            }),
           }
         }),
         changes: changes.filter((row): row is { time: number; mode: Mode } =>
