@@ -632,7 +632,9 @@ class TestRobot(unittest.TestCase):
         self.assertEqual(len(self.hw.calls), count)
 
     def test_notes_carry_only_characters_the_server_accepts(self):
-        self.assertEqual(self.robot.why(OSError(104, "ECONNRESET")), "OSError:-Errno-104--ECONNRESET")
+        # CPython turns an OSError with the host's ECONNRESET (104 on Linux) into
+        # ConnectionResetError, so the test uses EHOSTUNREACH, which it keeps as OSError.
+        self.assertEqual(self.robot.why(OSError(113, "EHOSTUNREACH")), "OSError:-Errno-113--EHOSTUNREACH")
         self.assertEqual(self.robot.clean("a|b\n", 8), "a-b-")
 
     def test_session_reports_before_any_reading(self):

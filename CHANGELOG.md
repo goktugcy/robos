@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fixed **Start pilot** giving control back at once on a slow device: the lease could arrive before the Pilot page had rendered, and the rule that releases control outside Pilot still saw the previous page. This also failed the checks on GitHub on every run.
 - **Lighting → mBot2 lights** sets the fill light under the mBot2 again, off, red, green or blue, from robot program version 24. It had stayed dark because the sensor's cable had come loose. The robot pauses line readings while the light is on.
 - Robot program version 24 counts the starts of a version installed over Wi-Fi. After three starts without one session that stayed online for two minutes, the program uploaded with mBlock runs again and the robot card names the reason. An installed version 23 restarted the CyberPi over and over after coming online, because versions 22 and 23 trusted a version for good once it reached the server.
 - **Audio** has an **mBot2 speaker** card. It plays Makeblock's preset sounds, such as `hello` or `level-up`, or a short beep on the CyberPi at the saved speaker volume, from robot program version 23, which a robot on version 22 installs over Wi-Fi. Until now the test tone played only in the browser.

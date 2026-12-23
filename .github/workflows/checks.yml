@@ -22,6 +22,13 @@ jobs:
       - run: pnpm build
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm e2e
+      # Playwright keeps a trace of each failed browser test.
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-results
+          path: test-results/
+          retention-days: 7
       - uses: astral-sh/setup-uv@v6
       - run: uv run --directory services/ai --python 3.12 --frozen pytest -q
       - run: docker compose --profile ai config -q

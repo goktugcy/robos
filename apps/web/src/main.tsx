@@ -392,8 +392,11 @@ function Shell({ user }: { user: User }) {
     window.scrollTo(0, 0)
     show(false)
   }, [page])
+  // Control is held only on Pilot. React Router renders a new page in a transition, after
+  // the address has already changed: a lease that arrives in between, as after
+  // **Start pilot** on a slow device, belongs to Pilot and is kept.
   useEffect(() => {
-    if (s?.lease && page !== 'pilot') link.send('release')
+    if (s?.lease && page !== 'pilot' && window.location.pathname !== '/pilot') link.send('release')
   }, [s?.lease, page])
   if (!s) return <Loading />
   // A battery the robot has not read yet is unknown, not empty.
