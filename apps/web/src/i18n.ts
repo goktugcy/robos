@@ -283,6 +283,7 @@ pairedFeed|Paired camera|Eşleşmiş kamera
 waitingFrames|Waiting for a fresh frame|Yeni görüntü bekleniyor
 lightsOff|Lights off|Işıkları kapat
 lights|CyberPi LEDs|CyberPi LED'leri
+lightsHelp|The CyberPi's five LEDs take this colour while the mBot2 is connected. After a stop with button A they stay red until button B.|mBot2 bağlıyken CyberPi'nin beş LED'i bu renge döner. A düğmesiyle durdurulunca B'ye basılana kadar kırmızı kalır.
 color|Color|Renk
 robotLights|mBot2 lights|mBot2 ışıkları
 robotLightsHelp|Sent to the mBot2 whenever it is connected. Power modes without lighting turn them off.|mBot2 her bağlandığında ona gönderilir. Aydınlatmanın kapalı olduğu güç modları bunları söndürür.

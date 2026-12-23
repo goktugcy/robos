@@ -128,12 +128,16 @@ test('pairs the CyberPi program over the link, drives it under a lease and stops
     state: 'ok',
   })
   expect(sensorView(live)).toMatchObject({ source: 'mbot2', live: true, battery: 76, distance: 80 })
-  // The saved lights reach the robot when it connects: both eyes and the fill light.
+  // The saved lights reach the robot when it connects: both eyes, the fill light and the
+  // CyberPi's LEDs.
   await until(() => events.some((e) => e[0] === 'eyes' && e[1] === 100 && e[2] === 'all'))
   await until(() => events.some((e) => e[0] === 'line' && e[1] === 'white'))
-  expect((await call('PATCH', '/settings', { eyeLight: 40, lineLight: 'red' })).status).toBe(200)
+  await until(() => events.some((e) => e.join() === 'led,0,186,255'))
+  const change = { eyeLight: 40, lineLight: 'red', lights: '#FF8800' }
+  expect((await call('PATCH', '/settings', change)).status).toBe(200)
   await until(() => events.some((e) => e[0] === 'eyes' && e[1] === 40))
   await until(() => events.some((e) => e[0] === 'line' && e[1] === 'red'))
+  await until(() => events.some((e) => e.join() === 'led,255,136,0'))
   expect(await state()).toMatchObject({ eyeLight: 40, lineLight: 'red' })
   // Battery and encoders are slow reads, refreshed one per report.
   await until(async () => (await state()).hardware?.readings.encoderAngles?.[1] === 2469134)
@@ -273,14 +277,19 @@ test('sends lights only to programs that know them, and only when they change', 
   const socket = { destroyed: false, write: (text: string) => written.push(text) }
   const open = (firmware: string) =>
     new RobotSession(randomUUID(), firmware, ['distance'], socket as never)
-  // Version 14 would close the link on an unknown frame.
-  expect(open('robot14-44.01.011').lights(40, 'red')).toBe(false)
+  // Version 14 would close the link on an unknown frame, version 15 on a colour.
+  expect(open('robot14-44.01.011').lights(40, 'red', '#ff8800')).toBe(false)
   expect(written).toEqual([])
-  const session = open('robot15-44.01.011')
-  expect(session.lights(40, 'red')).toBe(true)
-  expect(session.lights(40, 'red')).toBe(false)
-  expect(session.lights(140, 'off')).toBe(true)
+  const older = open('robot15-44.01.011')
+  expect(older.lights(40, 'red', '#ff8800')).toBe(true)
+  expect(older.lights(40, 'red', '#0000ff')).toBe(false)
+  expect(older.lights(140, 'off', '#000000')).toBe(true)
   expect(written).toEqual(['L|1|40|red\n', 'L|2|100|off\n'])
+  const session = open('robot16-44.01.011')
+  expect(session.lights(40, 'red', '#FF8800')).toBe(true)
+  expect(session.lights(40, 'red', '#ff8800')).toBe(false)
+  expect(session.lights(40, 'red', 'nope')).toBe(true)
+  expect(written.slice(2)).toEqual(['L|1|40|red|ff8800\n', 'L|2|40|red|000000\n'])
 })
 
 test('decodes the shared sensor wire format', () => {

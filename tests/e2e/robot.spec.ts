@@ -73,6 +73,13 @@ test('administrator creates the robot program, the robot pairs and drives from P
       .poll(() => events.some((e) => e[0] === 'eyes' && e[1] === 40 && e[2] === 'all'))
       .toBe(true)
     await expect.poll(() => events.some((e) => e[0] === 'line' && e[1] === 'red')).toBe(true)
+    // The CyberPi's own LEDs take the colour chosen above them.
+    const leds = page
+      .locator('fieldset')
+      .filter({ has: page.getByRole('heading', { name: 'CyberPi LEDs' }) })
+    await leds.getByLabel(/^Color/).fill('#ff8800')
+    await leds.getByRole('button', { name: 'Save' }).click()
+    await expect.poll(() => events.some((e) => e.join() === 'led,255,136,0')).toBe(true)
     await page.screenshot({ path: test.info().outputPath('robot-lights.png'), fullPage: true })
 
     await page.goto(origin + '/sensors')

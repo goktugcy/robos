@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Gamepads drive with R2 forward and L2 backward, scaled by trigger pressure, and steer with the left stick, which turns on the spot without throttle. The drive button is gone. The controller vibrates for obstacle stops and knocks, harder for faster and harder impacts, and can be switched off or tested on the Gamepad card.
+- Robot program version 16 sets the CyberPi's LEDs to the colour chosen under **Lighting → CyberPi LEDs**, which until now changed only the simulator, and keeps them red after a stop with button A. It tries both documented names of the fill light calls and prints the one it used on the USB console.
 - Robot program version 15 lights both eyes of the ultrasonic sensor, sets their brightness and the fill light under the mBot2 from **Lighting → mBot2 lights**, and reports obstacle stops and knocks over the robot link.
 
 - Added a simulator header badge with the connected controller name, local connect and disconnect alerts and a live diagram for sticks, buttons and triggers. Open it before taking control or view it on Pilot.

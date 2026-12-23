@@ -283,10 +283,11 @@ export async function createServer(
     control.publish()
     return { ok: true }
   })
-  // The mBot2's eyes and fill light follow the saved settings and the power mode.
+  // The mBot2's eyes, its fill light and the CyberPi's LEDs follow the saved settings and the
+  // power mode.
   function robotLights() {
     const on = bot.power.lighting
-    link?.session?.lights(on ? bot.eyeLight : 0, on ? bot.lineLight : 'off')
+    link?.session?.lights(on ? bot.eyeLight : 0, on ? bot.lineLight : 'off', on ? bot.lights : '#000000')
   }
   function configure(change: Change) {
     if (

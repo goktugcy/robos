@@ -52,7 +52,7 @@ except ImportError:
 
 LINK = "2"
 KEY_FILE = "/flash/robos_link.txt"
-VERSION = "15"
+VERSION = "16"
 # The robot stops on its own when commands stop, the link goes quiet or button A is pressed.
 WATCHDOG_MS = 300
 SILENCE_MS = 3000
@@ -84,6 +84,7 @@ BUMP_SHAKE = 30
 BUMP_GAP_MS = 400
 # Fill light colours of the quad RGB sensor under the robot, as the server names them.
 LINE_LIGHTS = ("off", "white", "red", "green", "blue", "yellow", "cyan", "purple")
+HEX = "0123456789abcdef"
 # Makeblock documents that a positive power turns each output shaft counterclockwise,
 # so the right wheel needs the opposite sign to roll forward. Confirm with lifted wheels.
 LEFT_SIGN = 1
@@ -208,11 +209,42 @@ def eyes(level):
     mbuild.ultrasonic2.set_bri(level, "all", 1)
 
 
+# Makeblock's current documentation names the fill light calls set_led and off_led, older
+# release notes set_led_color and close_led. The first one the firmware has is used, and
+# the console says which, so a light that stays dark can be told from a call that failed.
 def line_light(color):
+    sensor = mbuild.quad_rgb_sensor
     if color == "off":
-        mbuild.quad_rgb_sensor.off_led(1)
+        names, args = ("off_led", "close_led"), (1,)
     else:
-        mbuild.quad_rgb_sensor.set_led(color, 1)
+        names, args = ("set_led", "set_led_color"), (color, 1)
+    for name in names:
+        call = getattr(sensor, name, None)
+        if call:
+            call(*args)
+            print("RobOS line", color, name)
+            return
+    raise AttributeError(names[0])
+
+
+# The fill light calls this firmware has, for the console at start.
+def line_calls():
+    names = [n for n in dir(mbuild.quad_rgb_sensor) if "led" in n or "light" in n]
+    return ",".join(names) or "none"
+
+
+# The CyberPi's five LEDs, all in one colour.
+def paint(rgb):
+    global light
+    cyberpi.led.on(rgb[0], rgb[1], rgb[2])
+    light = rgb
+
+
+# A colour as six lowercase hex digits, as the server sends it.
+def colour(text):
+    if len(text) != 6 or [c for c in text if c not in HEX]:
+        raise Closed("frame")
+    return (int(text[0:2], 16), int(text[2:4], 16), int(text[4:6], 16))
 
 
 def whole_number(text, low, high):
@@ -226,7 +258,8 @@ def whole_number(text, low, high):
 
 
 # Redrawing the console takes seconds on the CyberPi and holds up the other CyberPi calls,
-# so the screen changes only outside a session. The LEDs show the session state instead.
+# so the screen changes only outside a session. The LEDs show the link state instead: blue
+# while connecting, amber offline, then the colour chosen in RobOS, and red after button A.
 screen = []
 
 
@@ -491,8 +524,10 @@ class Driver:
         self.ranged = now - IDLE_RANGE_MS
         self.swept = now
         self.shaken = now
-        # Light calls still to make, one per turn.
+        # Light calls still to make, one per turn, and the LED colour chosen in RobOS. The
+        # LEDs stay green until the server sends it.
         self.todo = []
+        self.colour = (0, 40, 0)
         # When the wheels last turned and with what power, for the hits.
         self.moved = now - SHAKE_AFTER_MS
         self.power = 0
@@ -533,9 +568,10 @@ class Driver:
         elif kind == "P" and len(parts) == 2:
             # Answer at once so the server can measure the round trip.
             self.report = now
-        elif kind == "L" and len(parts) == 4 and parts[3] in LINE_LIGHTS:
+        elif kind == "L" and len(parts) == 5 and parts[3] in LINE_LIGHTS:
             level, color = whole_number(parts[2], 0, 100), parts[3]
-            self.todo = [lambda: eyes(level), lambda: line_light(color)]
+            self.colour = colour(parts[4])
+            self.todo = [lambda: eyes(level), lambda: line_light(color), self.glow]
         else:
             raise Closed("frame")
 
@@ -669,6 +705,12 @@ class Driver:
             self.bumped = now
             self.hit("bump", self.power, value)
 
+    # The LEDs take the colour from RobOS, unless button A has stopped the robot: they stay
+    # red until B.
+    def glow(self):
+        if not self.latched:
+            paint(self.colour)
+
     def buttons(self):
         if not self.latched and pressed("a"):
             self.latched = True
@@ -676,7 +718,7 @@ class Driver:
             led(40, 0, 0)
         elif self.latched and pressed("b"):
             self.latched = False
-            led(0, 40, 0)
+            led(*self.colour)
 
     # A note for the panel, about the window since the previous one: seconds since the
     # program started, why the previous session ended, loop turns, the strongest shake, the
@@ -821,11 +863,12 @@ def run():
     # Both of the ultrasonic sensor's eyes light up when the CyberPi reaches the sensor. The
     # server then sends the brightness and fill light saved in RobOS.
     read(eyes, 100)
+    print("RobOS line calls", read(line_calls))
     sensors = Sensors()
     firmware = version()
     delay = 1000
     check()
-    show("RobOS link " + VERSION, SERVER_HOST, "LED green = online", "A stop, B release")
+    show("RobOS link " + VERSION, SERVER_HOST, "LEDs: RobOS colour", "A stop, B release")
     while True:
         wheels.stop()
         sock = None

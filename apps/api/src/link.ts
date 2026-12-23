@@ -135,11 +135,14 @@ export class RobotSession {
   get program() {
     return Number(/^robot(\d+)-/.exec(this.firmware)?.[1] ?? 0)
   }
-  // The eyes' brightness in percent and the fill light under the robot. Each frame costs the
-  // robot two calls, so only a change is sent. Programs before version 15 close the link on
-  // a frame they do not know, so they get none.
-  lights(eyes: number, line: LineLight) {
-    const body = Math.round(Math.min(100, Math.max(0, eyes))) + '|' + line
+  // The eyes' brightness in percent, the fill light under the robot and, from version 16,
+  // the colour of the CyberPi's LEDs. Each frame costs the robot a call per light, so only a
+  // change is sent. Programs close the link on a frame they do not know: version 15 gets
+  // the frame without the colour, and earlier programs get none.
+  lights(eyes: number, line: LineLight, color: string) {
+    const level = Math.round(Math.min(100, Math.max(0, eyes)))
+    const rgb = /^#[0-9a-f]{6}$/i.test(color) ? color.slice(1).toLowerCase() : '000000'
+    const body = level + '|' + line + (this.program >= 16 ? '|' + rgb : '')
     if (this.program < 15 || body === this.shown || !lineLights.includes(line)) return false
     this.shown = body
     return this.frame('L|' + ++this.outbound + '|' + body)

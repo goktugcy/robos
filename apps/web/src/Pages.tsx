@@ -360,6 +360,7 @@ function Devices({ page, s, user }: Props) {
               <Lightbulb />
               {t('lights')}
             </h2>
+            <p>{t('lightsHelp')}</p>
             <div className="flex gap-4 py-4 justify-center">
               {[1, 2, 3, 4, 5].map((n) => (
                 <div
