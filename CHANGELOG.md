@@ -6,6 +6,7 @@
 - Robot program version 19 sets the CyberPi's LEDs to the colour chosen under **Lighting → CyberPi LEDs**, which until now changed only the simulator, and keeps them red after a stop with button A. It lights both eyes of the ultrasonic sensor, sets their brightness from **Lighting → mBot2 lights**, and reports obstacle stops and knocks over the robot link.
 - **Display** chooses what the mBot2's CyberPi screen shows: connection and battery, the screen text or nothing. Until now the text reached only the simulator. The robot redraws only while its wheels stand still, and status changes at most once a minute.
 - The fill light under the mBot2 is left out for now. On CyberOS 44.01.011 none of Makeblock's documented calls lit it, although the sensor answered every reading.
+- The robot card on **Hardware** shows the mBot2's local IP address, the last known one while it is offline.
 - The header and the dashboard show the robot link's measured round trip while the mBot2 is connected, instead of the simulator's figures.
 - The robot link's round trip is the median of the last five pings, sent right after a robot report so that no delayed acknowledgement holds up the reply. Robot program version 21 lists at start what its firmware offers for Wi-Fi, to look for a way to keep the radio awake; most of the round trip is the CyberPi's Wi-Fi sleeping between beacons.
 

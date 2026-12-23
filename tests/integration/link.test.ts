@@ -127,6 +127,7 @@ test('pairs the CyberPi program over the link, drives it under a lease and stops
     pending: false,
     firmware: expect.stringMatching(/^robot\d+-test$/),
     state: 'ok',
+    address: '127.0.0.1',
   })
   expect(sensorView(live)).toMatchObject({ source: 'mbot2', live: true, battery: 76, distance: 80 })
   // The saved lights reach the robot when it connects: both eyes and the CyberPi's LEDs.

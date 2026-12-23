@@ -180,6 +180,7 @@ export async function createServer(
   let robotRow: RobotRow | null = null,
     robotSeen: number | null = null,
     robotInfo: string | null = null,
+    robotAddress: string | null = null,
     robotDrop: RobotStatus['drop'] = null
   async function refreshRobot() {
     const rows = await store.devices.list(robotId)
@@ -190,6 +191,7 @@ export async function createServer(
     const session = link?.session ?? null,
       latest = physical.latest(now)
     if (session?.latest) robotSeen = session.latest.time
+    if (session?.address) robotAddress = session.address
     return {
       paired: !!robotRow?.pairedAt,
       pending: !!robotRow && !robotRow.pairedAt && (robotRow.expires ?? 0) > now,
@@ -198,6 +200,7 @@ export async function createServer(
       state: latest?.state ?? null,
       rtt: latest ? (session?.rtt ?? null) : null,
       lastSeen: robotSeen,
+      address: robotAddress,
       info: session?.info ?? robotInfo,
       drop: robotDrop,
     }

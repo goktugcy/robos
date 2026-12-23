@@ -107,12 +107,16 @@ export class RobotSession {
   // Hits not yet taken by the drive adapter, newest last.
   hits: LinkHit[] = []
   private shown = ''
+  // The robot's local IP address, without the IPv6 prefix of an IPv4 peer.
+  readonly address: string | null
   constructor(
     readonly id: string,
     readonly firmware: string,
     readonly capabilities: Registration['capabilities'],
     private socket: Socket,
-  ) {}
+  ) {
+    this.address = socket.remoteAddress?.replace(/^::ffff:/, '') ?? null
+  }
   private frame(body: string) {
     if (this.closed || this.socket.destroyed) return false
     this.lastSent = Date.now()

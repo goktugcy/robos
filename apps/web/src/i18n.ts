@@ -412,6 +412,8 @@ robotRevoked|Robot unpaired|Robot eşleşmesi kaldırıldı
 target|Drive target changed|Sürüş hedefi değişti
 targetChanged|Drive target changed|Sürüş hedefi değişti
 robotTiming|Robot loop|Robot döngüsü
+robotAddress|Local IP|Yerel IP
+lastKnown|last known|son bilinen
 lastDrop|Last disconnect|Son kopma
 updateProgram|Update robot program|Robot programını güncelle
 robotProgram|Robot program|Robot programı

@@ -68,6 +68,12 @@ function Status({ s }: { s: State }) {
             <b className="mono">{r.rtt ?? '—'} ms</b>
           </div>
           <div>
+            <span>{t('robotAddress')}</span>
+            <b className="mono">
+              {r.address ? r.address + (r.online ? '' : ' · ' + t('lastKnown')) : '—'}
+            </b>
+          </div>
+          <div>
             <span>{t('firmware')}</span>
             <b className="mono">{r.firmware ?? '—'}</b>
           </div>

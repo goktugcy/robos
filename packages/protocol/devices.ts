@@ -77,6 +77,8 @@ export type RobotStatus = {
   state: LinkState | null
   rtt: number | null
   lastSeen: number | null
+  // The robot's local IP address, the last known one while it is offline.
+  address: string | null
   // The robot's latest timing note and why the last session ended.
   info: string | null
   drop: { time: number; reason: string } | null

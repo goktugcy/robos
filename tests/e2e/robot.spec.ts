@@ -60,6 +60,7 @@ test('administrator creates the robot program, the robot pairs and drives from P
     start(await download.path())
     await expect(card.getByText('Online', { exact: true })).toBeVisible()
     await expect(card.getByText(/^robot\d+-test$/)).toBeVisible()
+    await expect(card.getByText('127.0.0.1', { exact: true })).toBeVisible()
     await expect(card.getByRole('button', { name: 'Copy program' })).toHaveCount(0)
 
     // The saved lights reach the robot when it connects, and again when they change.
@@ -144,6 +145,7 @@ test('administrator creates the robot program, the robot pairs and drives from P
     robot!.kill()
     await expect(card.getByText('Offline', { exact: true })).toBeVisible()
     await expect(card.getByText(/ reports · /)).toBeVisible()
+    await expect(card.getByText('127.0.0.1 · last known')).toBeVisible()
     start(updated)
     await expect(card.getByText('Online', { exact: true })).toBeVisible()
     page.once('dialog', (d) => void d.accept())
