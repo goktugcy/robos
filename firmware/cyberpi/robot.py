@@ -52,7 +52,7 @@ except ImportError:
 
 LINK = "2"
 KEY_FILE = "/flash/robos_link.txt"
-VERSION = "17"
+VERSION = "21"
 # The robot stops on its own when commands stop, the link goes quiet or button A is pressed.
 WATCHDOG_MS = 300
 SILENCE_MS = 3000
@@ -82,8 +82,6 @@ SHAKE_MS = 120
 SHAKE_AFTER_MS = 800
 BUMP_SHAKE = 30
 BUMP_GAP_MS = 400
-# Fill light colours of the quad RGB sensor under the robot, as the server names them.
-LINE_LIGHTS = ("off", "white", "red", "green", "blue", "yellow", "cyan", "purple")
 HEX = "0123456789abcdef"
 # What the screen shows during a session: the link and battery state or a text, both as lines
 # from the server, or nothing. A redraw holds up the CyberPi calls for up to seconds, so the
@@ -212,30 +210,6 @@ def pressed(key):
 # from 1 to 8 would set a single LED.
 def eyes(level):
     mbuild.ultrasonic2.set_bri(level, "all", 1)
-
-
-# Makeblock's current documentation names the fill light calls set_led and off_led, older
-# release notes set_led_color and close_led. The first one the firmware has is used, and
-# the console says which, so a light that stays dark can be told from a call that failed.
-def line_light(color):
-    sensor = mbuild.quad_rgb_sensor
-    if color == "off":
-        names, args = ("off_led", "close_led"), (1,)
-    else:
-        names, args = ("set_led", "set_led_color"), (color, 1)
-    for name in names:
-        call = getattr(sensor, name, None)
-        if call:
-            call(*args)
-            print("RobOS line", color, name)
-            return
-    raise AttributeError(names[0])
-
-
-# The fill light calls this firmware has, for the console at start.
-def line_calls():
-    names = [n for n in dir(mbuild.quad_rgb_sensor) if "led" in n or "light" in n]
-    return ",".join(names) or "none"
 
 
 # The CyberPi's five LEDs, all in one colour.
@@ -383,10 +357,6 @@ class Sensors:
         self.jobs = [(2, 0)] + [(g, p) for g in range(len(GROUPS)) for p in range(len(GROUPS[g][2])) if g != 2]
         self.turn = 0
         self.distance = None
-        # Makeblock's API notes that the quad RGB sensor sets its fill lights itself when it
-        # senses, so a line reading would undo the colour chosen in RobOS. The line is read
-        # only while the fill light is off.
-        self.lined = True
 
     # A group with a missing value is sent as missing.
     def values(self):
@@ -402,12 +372,8 @@ class Sensors:
 
     # Reads the next value and returns its group name.
     def tick(self):
-        while True:
-            g, p = self.jobs[self.turn]
-            self.turn = (self.turn + 1) % len(self.jobs)
-            if self.lined or GROUPS[g][0] != "line":
-                break
-            self.parts[g][p] = "-"
+        g, p = self.jobs[self.turn]
+        self.turn = (self.turn + 1) % len(self.jobs)
         reader = GROUPS[g][2][p]
         if reader:
             self.parts[g][p] = read(reader)
@@ -596,11 +562,10 @@ class Driver:
         elif kind == "P" and len(parts) == 2:
             # Answer at once so the server can measure the round trip.
             self.report = now
-        elif kind == "L" and len(parts) == 5 and parts[3] in LINE_LIGHTS:
-            level, color = whole_number(parts[2], 0, 100), parts[3]
-            self.colour = colour(parts[4])
-            self.sensors.lined = color == "off"
-            self.todo = [lambda: eyes(level), lambda: line_light(color), self.glow]
+        elif kind == "L" and len(parts) == 4:
+            level = whole_number(parts[2], 0, 100)
+            self.colour = colour(parts[3])
+            self.todo = [lambda: eyes(level), self.glow]
         elif kind == "W" and len(parts) == 4 and parts[2] in SCREENS:
             self.drawing = (parts[2], screen_lines(parts[3]))
         else:
@@ -872,6 +837,28 @@ def spin(ms):
     return stolen // 1000, worst // 1000, turns
 
 
+# Version 21: what this firmware offers to keep the Wi-Fi radio awake. The CyberPi's ESP32
+# sleeps between the access point's beacons, so each packet to the robot can wait for it
+# to wake. The check only lists names and changes nothing. It looks at the network module
+# only if the firmware has loaded it already, since a first import can set up Wi-Fi again.
+def radio():
+    import sys
+
+    def names(thing, words=()):
+        found = [n for n in dir(thing) if not n.startswith("_")]
+        if words:
+            found = [n for n in found if [w for w in words if w in n.lower()]]
+        return ",".join(sorted(found)) or "-"
+
+    net = sys.modules.get("network")
+    return "network=%s wlan=%s wifi=%s board=%s" % (
+        names(net) if net else "-",
+        names(net.WLAN) if net and hasattr(net, "WLAN") else "-",
+        names(cyberpi.wifi),
+        names(cyberpi, ("wifi", "ble", "blue", "net", "radio", "power", "sleep")),
+    )
+
+
 # Average microseconds of one call of job, over `times` calls.
 def timed(job, times=5):
     start = ticks_us()
@@ -881,7 +868,7 @@ def timed(job, times=5):
 
 
 # One line on the USB console at start: the clock, free memory, the milliseconds a busy loop
-# lost in half a second, and the cost of one SHA-256, one HMAC and one hand-off of the
+# lost in half a second and its turns, which show how fast the interpreter runs, and the cost of one SHA-256, one HMAC and one hand-off of the
 # interpreter lock, which on MicroPython 1.11 an uncontended lock makes.
 def check():
     data = b"T|1|" + b"0" * 96
@@ -892,13 +879,16 @@ def check():
         lock.acquire()
         lock.release()
 
+    stolen, _, turns = spin(500)
+
     print(
-        "RobOS check v%s mhz=%s free=%s lost=%d sha=%dus hmac=%dus lock=%sus"
+        "RobOS check v%s mhz=%s free=%s lost=%d spin=%d sha=%dus hmac=%dus lock=%sus"
         % (
             VERSION,
             read(lambda: machine.freq() // 1000000),
             read(lambda: gc.mem_free() // 1024),
-            spin(500)[0],
+            stolen,
+            turns,
             timed(lambda: sha(data)),
             timed(lambda: signer.sign(data)),
             timed(handoff) if lock else "-",
@@ -912,13 +902,13 @@ def run():
     wheels.stop()
     memory()
     # Both of the ultrasonic sensor's eyes light up when the CyberPi reaches the sensor. The
-    # server then sends the brightness and fill light saved in RobOS.
+    # server then sends the brightness saved in RobOS.
     read(eyes, 100)
-    print("RobOS line calls", read(line_calls))
     sensors = Sensors()
     firmware = version()
     delay = 1000
     check()
+    print("RobOS radio", read(radio))
     show("RobOS link " + VERSION, SERVER_HOST, "LEDs: RobOS colour", "A stop, B release")
     while True:
         wheels.stop()

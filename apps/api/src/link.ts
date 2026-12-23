@@ -1,14 +1,12 @@
 import { createServer, type AddressInfo, type Server, type Socket } from 'node:net'
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import {
-  lineLights,
   type Screen,
   linkStates,
   measurements,
   type Impact,
   type LinkState,
   type Level,
-  type LineLight,
   type Measurements,
   type Registration,
 } from '@robos/protocol'
@@ -97,7 +95,9 @@ export class RobotSession {
   lastSent = 0
   lastPing = 0
   latest: LinkSample | null = null
+  // The median of the last five round trips, which swing with the robot's loop.
   rtt: number | null = null
+  private trips: number[] = []
   reports = 0
   // The robot's own timing note, for example its longest loop turn.
   info: string | null = null
@@ -136,15 +136,18 @@ export class RobotSession {
   get program() {
     return Number(/^robot(\d+)-/.exec(this.firmware)?.[1] ?? 0)
   }
-  // The eyes' brightness in percent, the fill light under the robot and, from version 16,
-  // the colour of the CyberPi's LEDs. Each frame costs the robot a call per light, so only a
-  // change is sent. Programs close the link on a frame they do not know: version 15 gets
-  // the frame without the colour, and earlier programs get none.
-  lights(eyes: number, line: LineLight, color: string) {
+  // The eyes' brightness in percent and, from version 16, the colour of the CyberPi's LEDs.
+  // Each frame costs the robot a call per light, so only a change is sent. Programs close
+  // the link on a frame they do not know. Versions 15 to 18 also took the fill light under
+  // the robot, which none of the firmware's calls lit; it is sent off. Earlier programs get
+  // no light frames.
+  lights(eyes: number, color: string) {
     const level = Math.round(Math.min(100, Math.max(0, eyes)))
     const rgb = /^#[0-9a-f]{6}$/i.test(color) ? color.slice(1).toLowerCase() : '000000'
-    const body = level + '|' + line + (this.program >= 16 ? '|' + rgb : '')
-    if (this.program < 15 || body === this.shown || !lineLights.includes(line)) return false
+    const parts =
+      this.program >= 19 ? [level, rgb] : this.program >= 16 ? [level, 'off', rgb] : [level, 'off']
+    const body = parts.join('|')
+    if (this.program < 15 || body === this.shown) return false
     this.shown = body
     return this.frame('L|' + ++this.outbound + '|' + body)
   }
@@ -219,10 +222,16 @@ export class RobotSession {
     const now = Date.now()
     const sentAt = this.pings.get(Number(ack))
     if (sentAt) {
-      this.rtt = now - sentAt
+      this.trips = [...this.trips, now - sentAt].slice(-5)
+      this.rtt = [...this.trips].sort((a, b) => a - b)[this.trips.length >> 1]
       this.pings.delete(Number(ack))
     }
     this.lastSeen = now
+    // A ping right after a report also acknowledges it. The robot's TCP stack holds a small
+    // frame until its previous one is acknowledged, so a ping at another moment would also
+    // measure how long the server's system delays that acknowledgement, which commands,
+    // flowing the other way, never wait for.
+    if (now - this.lastPing >= 1000) this.ping()
     const allowed = Object.fromEntries(
       Object.entries(values).filter(([k]) => this.capabilities.includes(k as keyof Measurements)),
     )
@@ -409,7 +418,9 @@ export async function robotLink({ host, port, group, store, log, change }: Optio
     const quiet = current && now - current.lastSeen
     if (current && quiet! > (current.reports ? silenceMs : firstReportMs))
       current.close('silent ' + quiet + ' ms')
-    else if (current && (now - current.lastSent >= 500 || now - current.lastPing >= 1000)) current.ping()
+    // Pings follow the reports; these keep the robot hearing from the server when they stop.
+    else if (current && (now - current.lastSent >= 1000 || now - current.lastPing >= 2000))
+      current.ping()
   }, 250)
   return {
     get port() {

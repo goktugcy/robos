@@ -286,17 +286,8 @@ lights|CyberPi LEDs|CyberPi LED'leri
 lightsHelp|The CyberPi's five LEDs take this colour while the mBot2 is connected. After a stop with button A they stay red until button B.|mBot2 bağlıyken CyberPi'nin beş LED'i bu renge döner. A düğmesiyle durdurulunca B'ye basılana kadar kırmızı kalır.
 color|Color|Renk
 robotLights|mBot2 lights|mBot2 ışıkları
-robotLightsHelp|Sent to the mBot2 whenever it is connected. Power modes without lighting turn them off. The eyes are blue LEDs: only their brightness changes. While the light under the robot is on, the line sensor is not read, because reading it takes over the light.|mBot2 her bağlandığında ona gönderilir. Aydınlatmanın kapalı olduğu güç modları bunları söndürür. Gözler mavi LED'dir; yalnızca parlaklıkları değişir. Alttaki ışık yanarken çizgi sensörü okunmaz, çünkü okuma ışığın kontrolünü alır.
+robotLightsHelp|Sent to the mBot2 whenever it is connected. Power modes without lighting turn the eyes off. They are blue LEDs: only their brightness changes.|mBot2 her bağlandığında ona gönderilir. Aydınlatmanın kapalı olduğu güç modları gözleri söndürür. Gözler mavi LED'dir; yalnızca parlaklıkları değişir.
 eyeLight|Distance sensor eyes|Mesafe sensörü gözleri
-lineLight|Light under the robot|Robotun altındaki ışık
-lineOff|Off|Kapalı
-lineWhite|White|Beyaz
-lineRed|Red|Kırmızı
-lineGreen|Green|Yeşil
-lineBlue|Blue|Mavi
-lineYellow|Yellow|Sarı
-lineCyan|Cyan|Camgöbeği
-linePurple|Purple|Mor
 volume|Speaker volume|Hoparlör sesi
 tone|Play test tone in browser|Tarayıcıda test sesi çal
 clear|Clear screen|Ekranı temizle

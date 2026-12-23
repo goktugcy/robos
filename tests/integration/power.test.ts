@@ -62,19 +62,18 @@ it('keeps obstacle braking independent of slow sensor refresh and drops control 
 })
 it('preserves output preferences, hides stale estimates and keeps the independent camera running', () => {
   const bot = new SimulatedRobotAdapter()
-  expect(bot.sample(start)).toMatchObject({ eyeLight: 100, lineLight: 'white', impact: null })
+  expect(bot.sample(start)).toMatchObject({ eyeLight: 100, impact: null })
   bot.apply({ lights: '#99aa77', display: 'test', volume: 42 })
   const run = bot.sample(start).runtime!
   bot.apply({ mode: 'eco' })
   expect(bot.sample(start).runtime!).toBeGreaterThan(run)
   // Eco mode turns the lights off but keeps the choice.
-  expect(bot.sample(start)).toMatchObject({ eyeLight: 0, lineLight: 'off' })
-  bot.apply({ eyeLight: 40, lineLight: 'red' })
+  expect(bot.sample(start)).toMatchObject({ eyeLight: 0 })
+  bot.apply({ eyeLight: 40 })
   bot.apply({ mode: 'standby' })
   expect(bot.sample(start)).toMatchObject({
     lights: '#000000',
     eyeLight: 0,
-    lineLight: 'off',
     volume: 0,
     display: '',
     speed: 0,
@@ -85,7 +84,6 @@ it('preserves output preferences, hides stale estimates and keeps the independen
   expect(bot.sample(start)).toMatchObject({
     lights: '#99aa77',
     eyeLight: 40,
-    lineLight: 'red',
     display: 'test',
     volume: 42,
   })

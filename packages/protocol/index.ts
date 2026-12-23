@@ -9,12 +9,9 @@ export const robotId = 'mbot2-01'
 export const WATCHDOG = 300
 export const TTL = 230
 export const role = z.enum(['admin', 'pilot', 'viewer'])
-// Colours of the fill light under the mBot2, on its quad RGB line sensor.
-export const lineLights = ['off', 'white', 'red', 'green', 'blue', 'yellow', 'cyan', 'purple'] as const
 // What the CyberPi's screen shows on the mBot2: the link and battery state, the display text or nothing.
 export const screens = ['status', 'text', 'off'] as const
 export type Screen = (typeof screens)[number]
-export type LineLight = (typeof lineLights)[number]
 export type Role = z.infer<typeof role>
 export type User = { name: string; role: Role }
 export const credentials = z
@@ -38,9 +35,8 @@ export const deviceChange = z
     mode: z.enum(modes),
     custom: powerProfile,
     lights: z.string().regex(/^#[a-fA-F0-9]{6}$/),
-    // Brightness of the ultrasonic sensor's eyes and the fill light colour, on the mBot2.
+    // Brightness of the ultrasonic sensor's eyes on the mBot2.
     eyeLight: z.number().int().min(0).max(100),
-    lineLight: z.enum(lineLights),
     display: z.string().max(80),
     screen: z.enum(screens),
     volume: z.number().int().min(0).max(100),
@@ -190,7 +186,6 @@ export type Telemetry = Sample & {
   power: EffectivePower
   lights: string
   eyeLight: number
-  lineLight: LineLight
   impact: Impact | null
   display: string
   screen: Screen

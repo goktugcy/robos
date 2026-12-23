@@ -105,7 +105,10 @@ export async function createServer(
   const drive = new DriveSwitch(bot, physical)
   const latch = join(data, 'emergency')
   bot.emergency = existsSync(latch)
-  let settings = deviceChange.parse(await store.get<Change>('profile', {}))
+  // Profiles saved before robot program 19 may still hold lineLight, the dropped fill light.
+  const profile = await store.get<Record<string, unknown>>('profile', {})
+  delete profile.lineLight
+  let settings = deviceChange.parse(profile)
   bot.apply(settings)
   let events = (await store.recent()) as Event[]
   function log(event: string, level: Level = 'info', detail = '') {
@@ -283,11 +286,11 @@ export async function createServer(
     control.publish()
     return { ok: true }
   })
-  // The mBot2's eyes, its fill light and the CyberPi's LEDs follow the saved settings and the
+  // The mBot2's eyes and the CyberPi's LEDs follow the saved settings and the
   // power mode.
   function robotLights() {
     const on = bot.power.lighting
-    link?.session?.lights(on ? bot.eyeLight : 0, on ? bot.lineLight : 'off', on ? bot.lights : '#000000')
+    link?.session?.lights(on ? bot.eyeLight : 0, on ? bot.lights : '#000000')
   }
   // The CyberPi's screen: the link and battery state, the display text or nothing. Power modes
   // without screen brightness leave it blank.
@@ -334,7 +337,6 @@ export async function createServer(
       custom: bot.custom,
       lights: bot.lights,
       eyeLight: bot.eyeLight,
-      lineLight: bot.lineLight,
       display: bot.display,
       screen: bot.screen,
       volume: bot.volume,
@@ -465,7 +467,7 @@ export async function createServer(
         control.release()
         break
       case 'lightsOff':
-        void configure({ lights: '#000000', eyeLight: 0, lineLight: 'off' })
+        void configure({ lights: '#000000', eyeLight: 0 })
         break
       case 'notify':
         log('notification', 'info')

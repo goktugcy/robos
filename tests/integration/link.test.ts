@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, expect, test } from 'vitest'
+import { afterAll, beforeAll, expect, test, vi } from 'vitest'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -129,17 +129,14 @@ test('pairs the CyberPi program over the link, drives it under a lease and stops
     state: 'ok',
   })
   expect(sensorView(live)).toMatchObject({ source: 'mbot2', live: true, battery: 76, distance: 80 })
-  // The saved lights reach the robot when it connects: both eyes, the fill light and the
-  // CyberPi's LEDs.
+  // The saved lights reach the robot when it connects: both eyes and the CyberPi's LEDs.
   await until(() => events.some((e) => e[0] === 'eyes' && e[1] === 100 && e[2] === 'all'))
-  await until(() => events.some((e) => e[0] === 'line' && e[1] === 'white'))
   await until(() => events.some((e) => e.join() === 'led,0,186,255'))
-  const change = { eyeLight: 40, lineLight: 'red', lights: '#FF8800' }
+  const change = { eyeLight: 40, lights: '#FF8800' }
   expect((await call('PATCH', '/settings', change)).status).toBe(200)
   await until(() => events.some((e) => e[0] === 'eyes' && e[1] === 40))
-  await until(() => events.some((e) => e[0] === 'line' && e[1] === 'red'))
   await until(() => events.some((e) => e.join() === 'led,255,136,0'))
-  expect(await state()).toMatchObject({ eyeLight: 40, lineLight: 'red' })
+  expect(await state()).toMatchObject({ eyeLight: 40 })
   // The screen shows the link and battery state, then the display text without accents.
   await until(() => events.some((e) => e.join() === 'screen,Battery 75%'))
   const text = { screen: 'text', display: 'Merhaba dünya, ışıklı İstanbul' }
@@ -152,6 +149,9 @@ test('pairs the CyberPi program over the link, drives it under a lease and stops
   // Battery and encoders are slow reads, refreshed one per report.
   await until(async () => (await state()).hardware?.readings.encoderAngles?.[1] === 2469134)
   await until(async () => (await state()).robot.rtt !== null)
+  // The header and history show the measured round trip, not the simulator's figures.
+  const linked = await state()
+  expect(sensorView(linked)).toMatchObject({ signal: null, latency: linked.robot.rtt })
 
   expect((await call('POST', '/robot/target', { target: 'mbot2' }, viewer)).status).toBe(403)
   expect((await call('POST', '/robot/target', { target: 'mbot2' })).status).toBe(200)
@@ -287,19 +287,56 @@ test('sends lights only to programs that know them, and only when they change', 
   const socket = { destroyed: false, write: (text: string) => written.push(text) }
   const open = (firmware: string) =>
     new RobotSession(randomUUID(), firmware, ['distance'], socket as never)
-  // Version 14 would close the link on an unknown frame, version 15 on a colour.
-  expect(open('robot14-44.01.011').lights(40, 'red', '#ff8800')).toBe(false)
+  // Version 14 would close the link on an unknown frame. Versions 15 to 18 also took the
+  // fill light, which is sent off; version 15 took no colour.
+  expect(open('robot14-44.01.011').lights(40, '#ff8800')).toBe(false)
   expect(written).toEqual([])
-  const older = open('robot15-44.01.011')
-  expect(older.lights(40, 'red', '#ff8800')).toBe(true)
-  expect(older.lights(40, 'red', '#0000ff')).toBe(false)
-  expect(older.lights(140, 'off', '#000000')).toBe(true)
-  expect(written).toEqual(['L|1|40|red\n', 'L|2|100|off\n'])
-  const session = open('robot16-44.01.011')
-  expect(session.lights(40, 'red', '#FF8800')).toBe(true)
-  expect(session.lights(40, 'red', '#ff8800')).toBe(false)
-  expect(session.lights(40, 'red', 'nope')).toBe(true)
-  expect(written.slice(2)).toEqual(['L|1|40|red|ff8800\n', 'L|2|40|red|000000\n'])
+  const v15 = open('robot15-44.01.011')
+  expect(v15.lights(40, '#ff8800')).toBe(true)
+  expect(v15.lights(40, '#0000ff')).toBe(false)
+  expect(v15.lights(140, '#000000')).toBe(true)
+  expect(open('robot18-44.01.011').lights(40, '#FF8800')).toBe(true)
+  const session = open('robot19-44.01.011')
+  expect(session.lights(40, '#FF8800')).toBe(true)
+  expect(session.lights(40, '#ff8800')).toBe(false)
+  expect(session.lights(40, 'nope')).toBe(true)
+  expect(written).toEqual([
+    'L|1|40|off\n',
+    'L|2|100|off\n',
+    'L|1|40|off|ff8800\n',
+    'L|1|40|ff8800\n',
+    'L|2|40|000000\n',
+  ])
+})
+
+test('pings right after a report and shows the median of five round trips', () => {
+  const written: string[] = []
+  const socket = { destroyed: false, write: (text: string) => written.push(text) }
+  const session = new RobotSession(randomUUID(), 'robot20-44.01.011', ['distance'], socket as never)
+  const report = (seq: number, ack: number) =>
+    session.receive(
+      ['T', seq, '-', '-', '-', '40', '-', '-', '-', '-', '-', '-', '-', '0,0', 'ok', ack].join('|'),
+    )
+  let clock = 10000
+  const now = vi.spyOn(Date, 'now').mockImplementation(() => clock)
+  try {
+    let seq = 0
+    const trips = [300, 40, 50, 400, 60]
+    for (const trip of trips) {
+      expect(report(++seq, 0)).toBe(true)
+      const ping = Number(written.at(-1)!.split('|')[1])
+      expect(written.at(-1)).toBe('P|' + ping + '\n')
+      // No second ping until a second has passed.
+      expect(report(++seq, 0)).toBe(true)
+      expect(written.filter((w) => w.startsWith('P|'))).toHaveLength(ping)
+      clock += trip
+      expect(report(++seq, ping)).toBe(true)
+      clock += 1000 - trip
+    }
+    expect(session.rtt).toBe(60)
+  } finally {
+    now.mockRestore()
+  }
 })
 
 test('sends the screen only to programs that know it, seldom for status changes', () => {

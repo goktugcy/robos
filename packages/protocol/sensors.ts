@@ -7,6 +7,10 @@ export type SensorView = {
   distance: number | null
   outOfRange: boolean
   light: number | null
+  // The robot link's measured round trip in ms, or the simulator's own figures. A paired
+  // device reports no Wi-Fi signal.
+  latency: number | null
+  signal: number | null
 }
 
 // The sensor values shown on the main screens and used by rules and history.
@@ -24,6 +28,8 @@ export function sensorView(s: State): SensorView {
       distance: s.distance,
       outOfRange: false,
       light: s.light,
+      latency: s.latency,
+      signal: s.signal,
     }
   }
   const r = hw.online ? hw.readings : {}
@@ -34,6 +40,8 @@ export function sensorView(s: State): SensorView {
     distance: typeof r.distance === 'number' ? r.distance : null,
     outOfRange: r.distance === 'outOfRange',
     light: r.light ?? null,
+    latency: hw.source === 'mbot2' && hw.online ? s.robot.rtt : null,
+    signal: null,
   }
 }
 
@@ -56,7 +64,7 @@ export function samplePoint(s: State): Sample {
       light: view.light,
       speed: null,
       signal: null,
-      latency: source === 'mbot2' && view.live ? s.robot.rtt : null,
+      latency: view.latency,
     }
   return {
     time,

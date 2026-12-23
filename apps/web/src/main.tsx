@@ -320,11 +320,11 @@ function Top({ s, user, toggle }: { s: State; user: User; toggle: () => void }) 
         )}
         <span title={t('signal')}>
           <Wifi />
-          {s.signal ?? '—'} dBm
+          {battery.signal ?? '—'} dBm
         </span>
         <span title={t('latency')}>
           <Activity />
-          {s.latency ?? '—'} ms
+          {battery.latency ?? '—'} ms
         </span>
         <span
           title={

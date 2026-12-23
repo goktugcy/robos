@@ -61,8 +61,6 @@ class Hardware:
             ),
             quad_rgb_sensor=Module(
                 is_line=lambda channel, index: channel in ("L1", "R1"),
-                set_led=lambda color, index: hw.calls.append(("line", color)),
-                off_led=lambda index: hw.calls.append(("line", "off")),
             ),
         )
         motors = Module(
@@ -309,7 +307,7 @@ class TestRobot(unittest.TestCase):
         body = self.wire.sent[-1]
         self.assertRegex(
             body,
-            r"^I\|3\|v17 up=6 last=silent-3012ms n=13 sh=0 gap=\d+ win=5001 rx=0 tx=0 io=\d+ max=\d+ mo=0$",
+            r"^I\|3\|v21 up=6 last=silent-3012ms n=13 sh=0 gap=\d+ win=5001 rx=0 tx=0 io=\d+ max=\d+ mo=0$",
         )
         self.assertLessEqual(len(body.split("|")[2]), 96)
 
@@ -402,7 +400,7 @@ class TestRobot(unittest.TestCase):
             robot.check()
         self.assertEqual(len(lines), 1)
         self.assertRegex(
-            lines[0], r"^RobOS check v17 mhz=\S+ free=\S+ lost=3 sha=\d+us hmac=\d+us lock=\d+us$"
+            lines[0], r"^RobOS check v21 mhz=\S+ free=\S+ lost=3 spin=100 sha=\d+us hmac=\d+us lock=\d+us$"
         )
 
     def sent(self, kind):
@@ -412,56 +410,45 @@ class TestRobot(unittest.TestCase):
         self.robot.eyes(100)
         self.assertEqual(self.hw.calls, [("eyes", 100, "all")])
 
-    def test_light_frames_set_the_eyes_the_fill_light_and_the_leds_one_call_per_turn(self):
-        lines = self.console()
-        self.driver.handle("L|1|40|red|ff8800", 1000)
+    def test_light_frames_set_the_eyes_and_the_leds_one_call_per_turn(self):
+        self.driver.handle("L|1|40|ff8800", 1000)
         self.driver.step(1000)
         self.assertEqual(self.hw.calls, [("eyes", 40, "all")])
-        self.driver.step(1001)
-        self.assertEqual(self.hw.calls, [("eyes", 40, "all"), ("line", "red")])
         self.assertEqual(self.hw.leds, [])
-        self.driver.step(1002)
+        self.driver.step(1001)
         self.assertEqual(self.hw.leds, [(255, 136, 0)])
-        self.driver.handle("L|2|0|off|000000", 1003)
-        for t in range(1003, 1006):
+        self.driver.handle("L|2|0|000000", 1002)
+        for t in range(1002, 1004):
             self.driver.step(t)
-        self.assertEqual(self.hw.calls[2:], [("eyes", 0, "all"), ("line", "off")])
+        self.assertEqual(self.hw.calls[1:], [("eyes", 0, "all")])
         self.assertEqual(self.hw.leds[-1], (0, 0, 0))
-        self.assertEqual(lines, ["RobOS line red set_led", "RobOS line off off_led"])
-        for bad in (
-            "L|3|101|red|ffffff",
-            "L|4|50|pink|ffffff",
-            "L|5|x|red|ffffff",
-            "L|6|50|red",
-            "L|7|50|red|fffff",
-            "L|8|50|red|FFFFFF",
-            "L|9|50|red|-fffff",
-        ):
+        for bad in ("L|3|101|ffffff", "L|4|x|ffffff", "L|5|50", "L|6|50|red|ffffff", "L|7|50|fffff", "L|8|50|FFFFFF", "L|9|50|-fffff"):
             with self.assertRaises(self.robot.Closed):
-                self.driver.handle(bad, 1006)
+                self.driver.handle(bad, 1004)
+
+    def test_the_radio_check_lists_names_without_loading_the_network_module(self):
+        self.robot.cyberpi.ble = Module(on=lambda: None)
+        self.assertNotIn("network", sys.modules)
+        self.assertEqual(self.robot.radio(), "network=- wlan=- wifi=connect,is_connect board=ble,wifi")
+        self.assertNotIn("network", sys.modules)
+
+    def test_the_radio_check_lists_the_network_module_the_firmware_loaded(self):
+        class WLAN:
+            PM_NONE = 0
+
+            def config(self):
+                pass
+
+        with patch.dict(sys.modules, {"network": Module(WLAN=WLAN, STA_IF=0, phy_mode=None)}):
+            self.assertEqual(
+                self.robot.radio(),
+                "network=STA_IF,WLAN,phy_mode wlan=PM_NONE,config wifi=connect,is_connect board=wifi",
+            )
 
     def console(self):
         lines = []
         self.robot.print = lambda *parts: lines.append(" ".join(str(p) for p in parts))
         return lines
-
-    def test_the_line_is_read_only_while_the_fill_light_is_off(self):
-        sensors = self.driver.sensors
-        line = [g[0] for g in self.robot.GROUPS].index("line")
-        reads = []
-        self.robot.mbuild.quad_rgb_sensor.is_line = lambda channel, index: reads.append(channel)
-        for _ in range(len(sensors.jobs)):
-            sensors.tick()
-        self.assertEqual(reads, ["L2", "L1", "R1", "R2"])
-        self.driver.handle("L|1|40|white|ffffff", 1000)
-        for _ in range(2 * len(sensors.jobs)):
-            self.assertNotEqual(sensors.tick(), "line")
-        self.assertEqual(len(reads), 4)
-        self.assertEqual(sensors.values()[line], "-")
-        self.driver.handle("L|2|40|off|ffffff", 1001)
-        for _ in range(len(sensors.jobs)):
-            sensors.tick()
-        self.assertEqual(len(reads), 8)
 
     def test_the_screen_is_drawn_only_while_the_wheels_stand_still(self):
         lines = self.console()
@@ -503,33 +490,17 @@ class TestRobot(unittest.TestCase):
         self.robot.offline("silent")
         self.assertEqual(self.hw.screen, ["RobOS offline", "silent", self.robot.SERVER_HOST])
 
-    def test_older_fill_light_calls_are_used_when_the_new_ones_are_missing(self):
-        lines = self.console()
-        self.robot.mbuild.quad_rgb_sensor = Module(
-            set_led_color=lambda color, index: self.hw.calls.append(("line", color)),
-            close_led=lambda index: self.hw.calls.append(("line", "off")),
-        )
-        self.assertEqual(self.robot.line_calls(), "close_led,set_led_color")
-        self.robot.line_light("blue")
-        self.robot.line_light("off")
-        self.assertEqual(self.hw.calls, [("line", "blue"), ("line", "off")])
-        self.assertEqual(lines, ["RobOS line blue set_led_color", "RobOS line off close_led"])
-        self.robot.mbuild.quad_rgb_sensor = Module()
-        with self.assertRaises(AttributeError):
-            self.robot.line_light("red")
-        self.assertEqual(self.robot.line_calls(), "none")
-
     def test_a_failing_light_call_ends_nothing(self):
         lines = self.console()
 
-        def broken(color, index):
-            raise TypeError("color")
+        def broken(level, led, index):
+            raise TypeError("bri")
 
-        self.robot.mbuild.quad_rgb_sensor.set_led = broken
-        self.driver.handle("L|1|40|red|ff8800", 1000)
-        for t in range(1000, 1003):
+        self.robot.mbuild.ultrasonic2.set_bri = broken
+        self.driver.handle("L|1|40|ff8800", 1000)
+        for t in range(1000, 1002):
             self.driver.step(t)
-        self.assertEqual(lines, ["RobOS light TypeError:color"])
+        self.assertEqual(lines, ["RobOS light TypeError:bri"])
         self.assertEqual(self.driver.todo, [])
         self.assertEqual(self.hw.leds, [(255, 136, 0)])
 
@@ -538,8 +509,8 @@ class TestRobot(unittest.TestCase):
         self.driver.step(1000)
         self.assertEqual(self.hw.leds, [(40, 0, 0)])
         self.hw.keys = set()
-        self.driver.handle("L|1|40|red|0000ff", 1010)
-        for t in range(1010, 1013):
+        self.driver.handle("L|1|40|0000ff", 1010)
+        for t in range(1010, 1012):
             self.driver.step(t)
         self.assertEqual(self.hw.leds, [(40, 0, 0)])
         self.hw.keys = {"b"}
@@ -550,7 +521,7 @@ class TestRobot(unittest.TestCase):
 
     def test_lights_wait_while_driving_forward(self):
         self.driver.handle("D|1|30|30|250", 1000)
-        self.driver.handle("L|2|40|red|ffffff", 1000)
+        self.driver.handle("L|2|40|ffffff", 1000)
         self.driver.step(1000)
         self.driver.step(1100)
         self.assertNotIn(("eyes", 40, "all"), self.hw.calls)

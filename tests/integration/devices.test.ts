@@ -235,6 +235,8 @@ it('feeds a paired CyberPi into the shared robot state without falling back to t
     distance: null,
     outOfRange: true,
     light: 9,
+    latency: null,
+    signal: null,
   })
   expect(samplePoint(live)).toMatchObject({ source: 'cyberpi', battery: 64, speed: null, latency: null })
   const later = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + staleMs)

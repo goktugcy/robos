@@ -63,16 +63,14 @@ test('administrator creates the robot program, the robot pairs and drives from P
     await expect(card.getByRole('button', { name: 'Copy program' })).toHaveCount(0)
 
     // The saved lights reach the robot when it connects, and again when they change.
-    await expect.poll(() => events.some((e) => e[0] === 'line' && e[1] === 'white')).toBe(true)
+    await expect.poll(() => events.some((e) => e.join() === 'led,0,186,255')).toBe(true)
     await page.locator('nav a[href="/lighting"]').click()
     const lights = page.getByRole('group', { name: 'mBot2 lights' })
     await lights.getByLabel('Distance sensor eyes').fill('40')
-    await lights.getByRole('radio', { name: 'Red' }).click()
     await lights.getByRole('button', { name: 'Save' }).click()
     await expect
       .poll(() => events.some((e) => e[0] === 'eyes' && e[1] === 40 && e[2] === 'all'))
       .toBe(true)
-    await expect.poll(() => events.some((e) => e[0] === 'line' && e[1] === 'red')).toBe(true)
     // The CyberPi's own LEDs take the colour chosen above them.
     const leds = page
       .locator('fieldset')

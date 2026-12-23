@@ -444,12 +444,16 @@ export function Metrics({ s }: { s: State }) {
           {t('latency')}
         </h3>
         <strong>
-          {s.latency ?? '—'} <small>ms</small>
+          {view.latency ?? '—'} <small>ms</small>
         </strong>
-        <Spark values={history.flatMap((p) => p.latency ?? [])} min={s.delay - 10} max={s.delay + 10} />
+        <Spark
+          values={history.flatMap((p) => p.latency ?? [])}
+          min={(view.latency ?? s.delay) - 10}
+          max={(view.latency ?? s.delay) + 10}
+        />
         <p>
           <Wifi size={14} />
-          {s.signal ?? '—'} dBm
+          {view.signal ?? '—'} dBm
         </p>
       </Link>
     </div>
