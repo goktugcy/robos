@@ -4,7 +4,7 @@ import { createServer } from '@robos/api'
 import { closeTestServer } from './closeTestServer'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { createInterface } from 'node:readline'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -13,7 +13,17 @@ test('administrator creates the robot program, the robot pairs and drives from P
   page,
 }) => {
   const root = mkdtempSync(join(tmpdir(), 'robos-robot-'))
-  const app = await createServer({ quiet: true, data: root, robot: { host: '127.0.0.1', port: 0 } })
+  // The server installs a copy of the robot program one version ahead over the link.
+  const current = readFileSync(resolve('firmware/cyberpi/robot.py'), 'utf8')
+  const newer = Number(/^VERSION = "(\d+)"$/m.exec(current)![1]) + 1
+  const program = join(root, 'robot-next.py')
+  writeFileSync(program, current.replace(/^VERSION = "\d+"$/m, 'VERSION = "' + newer + '"'))
+  const app = await createServer({
+    quiet: true,
+    data: root,
+    robot: { host: '127.0.0.1', port: 0 },
+    program,
+  })
   const origin = await app.listen({ host: '127.0.0.1', port: 0 })
   const secret = 'wifi-' + randomUUID()
   const sent: string[] = []
@@ -68,10 +78,14 @@ test('administrator creates the robot program, the robot pairs and drives from P
     await page.locator('nav a[href="/lighting"]').click()
     const lights = page.getByRole('group', { name: 'mBot2 lights' })
     await lights.getByLabel('Distance sensor eyes').fill('40')
+    await lights.getByRole('radio', { name: 'Green' }).click()
     await lights.getByRole('button', { name: 'Save' }).click()
     await expect
       .poll(() => events.some((e) => e[0] === 'eyes' && e[1] === 40 && e[2] === 'all'))
       .toBe(true)
+    // The fill light under the robot, which pauses the line readings while it is on.
+    await expect.poll(() => events.some((e) => e.join() === 'line,green')).toBe(true)
+    await expect(lights.getByRole('radio', { name: 'Green' })).toHaveAttribute('aria-checked', 'true')
     // The CyberPi's own LEDs take the colour chosen above them.
     const leds = page
       .locator('fieldset')
@@ -98,6 +112,16 @@ test('administrator creates the robot program, the robot pairs and drives from P
       'false',
     )
     await page.screenshot({ path: test.info().outputPath('robot-screen.png'), fullPage: true })
+
+    // The CyberPi's speaker plays the chosen sound and a beep.
+    await page.locator('nav a[href="/audio"]').click()
+    const speaker = page.getByRole('group', { name: 'mBot2 speaker' })
+    await speaker.getByLabel('Sound').selectOption('wow')
+    await speaker.getByRole('button', { name: 'Play on mBot2' }).click()
+    await expect.poll(() => events.some((e) => e.join() === 'play,wow')).toBe(true)
+    await speaker.getByRole('button', { name: 'Beep on mBot2' }).click()
+    await expect.poll(() => events.some((e) => e.join() === 'tone,880,0.2')).toBe(true)
+    await page.screenshot({ path: test.info().outputPath('robot-speaker.png'), fullPage: true })
 
     await page.goto(origin + '/sensors')
     const live = page.locator('.liveSensors')
@@ -148,6 +172,15 @@ test('administrator creates the robot program, the robot pairs and drives from P
     await expect(card.getByText('127.0.0.1 · last known')).toBeVisible()
     start(updated)
     await expect(card.getByText('Online', { exact: true })).toBeVisible()
+    // Later versions install over Wi-Fi: the robot restarts into the server's program.
+    await expect(card.getByText(/choose Install over Wi-Fi$/)).toBeVisible()
+    page.once('dialog', (d) => void d.accept())
+    await card.getByRole('button', { name: 'Install over Wi-Fi' }).click()
+    await expect(card.getByText('v' + newer + ' · Installed')).toBeVisible()
+    await expect(card.getByText('Online', { exact: true })).toBeVisible()
+    await expect(card.getByText('robot' + newer + '-test')).toBeVisible()
+    await expect(card.getByRole('button', { name: 'Install over Wi-Fi' })).toHaveCount(0)
+    await page.screenshot({ path: test.info().outputPath('robot-update.png'), fullPage: true })
     page.once('dialog', (d) => void d.accept())
     await card.getByRole('button', { name: 'Unpair robot' }).click()
     await expect(card.getByText('Not paired')).toBeVisible()

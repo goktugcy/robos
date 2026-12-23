@@ -8,12 +8,19 @@ Compose keeps the web server and API in one container, the SQLite volume at `/st
 
 For a local-only setup on another machine, use an authenticated SSH tunnel to forward your own loopback port 8080 to the Pi's 127.0.0.1 port 8080 and open http://127.0.0.1:8080. Origin checks distinguish localhost from 127.0.0.1. Check the configured host, scheme and port if you see an origin error.
 
+## Releases and the installer
+
+Pushing a tag such as `v0.3.0` starts the release workflow. It runs the checks, builds the server image natively on amd64 and arm64 runners, joins both under `ghcr.io/goktugcy/robos:v0.3.0` and `latest`, and publishes a GitHub Release with `install.sh` and its SHA-256. A tag with a suffix, such as `v0.3.0-rc.1`, becomes a pre-release and does not move `latest`. The arm64 runner is free for public repositories. After the first release, set the package's visibility to public under **Packages → robos → Package settings** if it is private, or the installer cannot pull the image and builds it on the host instead, which takes 10 to 20 minutes on a Raspberry Pi 5.
+
+[install.sh](../scripts/install.sh) runs as root on a 64-bit Linux host. It installs Docker from get.docker.com and Tailscale from tailscale.com when missing, downloads the release's source archive to `/opt/robos/releases/<tag>`, points `/opt/robos/current` at it, keeps the settings in `/opt/robos/.env` (mode 600) and runs Compose with the released image. `tailscale serve` publishes the loopback port over HTTPS in the tailnet; MagicDNS and HTTPS certificates must be enabled in the Tailscale admin console. `ROBOS_ORIGIN` is set to that HTTPS name. Running the installer again upgrades and keeps volumes and settings. Settings: `ROBOS_VERSION`, `ROBOS_DIR`, `ROBOS_LAN_IP`, `ROBOS_PORT`, `ROBOS_TAILSCALE=0` and `ROBOS_BUILD=1`. Back up before an upgrade as described below.
+
 ## Environment
 
 Compose reads `.env`. Native runs read the process environment. Use absolute paths. Native data, keys, clips and models belong outside any web root.
 
 | Variable | Meaning |
 | --- | --- |
+| ROBOS_IMAGE | Compose image of the server. `robos:local`, built from the checkout, by default; the installer sets a released image |
 | ROBOS_PORT | Compose host port, 8080 |
 | PORT, ROBOS_HOST | Native API port 4100, loopback by default. Any other bind requires ROBOS_DATA and ROBOS_ORIGIN. Use a protected private network |
 | ROBOS_ORIGIN | Exact browser origin, including non-default port |

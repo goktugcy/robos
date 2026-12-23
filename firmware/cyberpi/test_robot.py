@@ -41,6 +41,11 @@ class Hardware:
             ROBOS_TEST=True,
             console=Module(clear=hw.screen.clear, println=hw.screen.append),
             led=Module(on=lambda r, g, b: hw.leds.append((r, g, b))),
+            audio=Module(
+                set_vol=lambda level: hw.calls.append(("volume", level)),
+                play=lambda name: hw.calls.append(("play", name)),
+                play_tone=lambda hz, seconds: hw.calls.append(("tone", hz, seconds)),
+            ),
             wifi=Module(is_connect=lambda: True, connect=lambda ssid, password: None),
             get_firmware_version=lambda: "44.01.011",
             get_bri=lambda: 31,
@@ -61,6 +66,8 @@ class Hardware:
             ),
             quad_rgb_sensor=Module(
                 is_line=lambda channel, index: channel in ("L1", "R1"),
+                set_led=lambda color, index: hw.calls.append(("line", color)),
+                off_led=lambda index: hw.calls.append(("line", "off")),
             ),
         )
         motors = Module(
@@ -307,7 +314,7 @@ class TestRobot(unittest.TestCase):
         body = self.wire.sent[-1]
         self.assertRegex(
             body,
-            r"^I\|3\|v21 up=6 last=silent-3012ms n=13 sh=0 gap=\d+ win=5001 rx=0 tx=0 io=\d+ max=\d+ mo=0$",
+            r"^I\|3\|v24 up=6 last=silent-3012ms n=13 sh=0 gap=\d+ win=5001 rx=0 tx=0 io=\d+ max=\d+ mo=0$",
         )
         self.assertLessEqual(len(body.split("|")[2]), 96)
 
@@ -400,7 +407,7 @@ class TestRobot(unittest.TestCase):
             robot.check()
         self.assertEqual(len(lines), 1)
         self.assertRegex(
-            lines[0], r"^RobOS check v21 mhz=\S+ free=\S+ lost=3 spin=100 sha=\d+us hmac=\d+us lock=\d+us$"
+            lines[0], r"^RobOS check v24 mhz=\S+ free=\S+ lost=3 spin=100 sha=\d+us hmac=\d+us lock=\d+us$"
         )
 
     def sent(self, kind):
@@ -410,21 +417,71 @@ class TestRobot(unittest.TestCase):
         self.robot.eyes(100)
         self.assertEqual(self.hw.calls, [("eyes", 100, "all")])
 
-    def test_light_frames_set_the_eyes_and_the_leds_one_call_per_turn(self):
-        self.driver.handle("L|1|40|ff8800", 1000)
+    def console(self):
+        lines = []
+        self.robot.print = lambda *parts: lines.append(" ".join(str(p) for p in parts))
+        return lines
+
+    def test_light_frames_set_the_eyes_the_fill_light_and_the_leds_one_call_per_turn(self):
+        lines = self.console()
+        self.driver.handle("L|1|40|ff8800|red", 1000)
         self.driver.step(1000)
         self.assertEqual(self.hw.calls, [("eyes", 40, "all")])
-        self.assertEqual(self.hw.leds, [])
         self.driver.step(1001)
+        self.assertEqual(self.hw.calls, [("eyes", 40, "all"), ("line", "red")])
+        self.assertEqual(self.hw.leds, [])
+        self.driver.step(1002)
         self.assertEqual(self.hw.leds, [(255, 136, 0)])
-        self.driver.handle("L|2|0|000000", 1002)
-        for t in range(1002, 1004):
+        self.driver.handle("L|2|0|000000|off", 1003)
+        for t in range(1003, 1006):
             self.driver.step(t)
-        self.assertEqual(self.hw.calls[1:], [("eyes", 0, "all")])
+        self.assertEqual(self.hw.calls[2:], [("eyes", 0, "all"), ("line", "off")])
         self.assertEqual(self.hw.leds[-1], (0, 0, 0))
-        for bad in ("L|3|101|ffffff", "L|4|x|ffffff", "L|5|50", "L|6|50|red|ffffff", "L|7|50|fffff", "L|8|50|FFFFFF", "L|9|50|-fffff"):
+        self.assertEqual(lines, ["RobOS line red set_led", "RobOS line off off_led"])
+        for bad in (
+            "L|3|101|ffffff|off",
+            "L|4|x|ffffff|off",
+            "L|5|50|ffffff",
+            "L|6|50|ffffff|pink",
+            "L|7|50|fffff|off",
+            "L|8|50|FFFFFF|off",
+            "L|9|50|-fffff|off",
+            "L|10|50|ffffff|red|x",
+        ):
             with self.assertRaises(self.robot.Closed):
-                self.driver.handle(bad, 1004)
+                self.driver.handle(bad, 1006)
+
+    def test_the_line_is_read_only_while_the_fill_light_is_off(self):
+        sensors = self.driver.sensors
+        line = [g[0] for g in self.robot.GROUPS].index("line")
+        reads = []
+        self.robot.mbuild.quad_rgb_sensor.is_line = lambda channel, index: reads.append(channel)
+        for _ in range(len(sensors.jobs)):
+            sensors.tick()
+        self.assertEqual(reads, ["L2", "L1", "R1", "R2"])
+        self.driver.handle("L|1|40|ffffff|green", 1000)
+        for _ in range(2 * len(sensors.jobs)):
+            self.assertNotEqual(sensors.tick(), "line")
+        self.assertEqual(len(reads), 4)
+        self.assertEqual(sensors.values()[line], "-")
+        self.driver.handle("L|2|40|ffffff|off", 1001)
+        for _ in range(len(sensors.jobs)):
+            sensors.tick()
+        self.assertEqual(len(reads), 8)
+
+    def test_older_fill_light_calls_are_used_when_the_new_ones_are_missing(self):
+        lines = self.console()
+        self.robot.mbuild.quad_rgb_sensor = Module(
+            set_led_color=lambda color, index: self.hw.calls.append(("line", color)),
+            close_led=lambda index: self.hw.calls.append(("line", "off")),
+        )
+        self.robot.line_light("blue")
+        self.robot.line_light("off")
+        self.assertEqual(self.hw.calls, [("line", "blue"), ("line", "off")])
+        self.assertEqual(lines, ["RobOS line blue set_led_color", "RobOS line off close_led"])
+        self.robot.mbuild.quad_rgb_sensor = Module()
+        with self.assertRaises(AttributeError):
+            self.robot.line_light("red")
 
     def test_the_radio_check_lists_names_without_loading_the_network_module(self):
         self.robot.cyberpi.ble = Module(on=lambda: None)
@@ -444,11 +501,6 @@ class TestRobot(unittest.TestCase):
                 self.robot.radio(),
                 "network=STA_IF,WLAN,phy_mode wlan=PM_NONE,config wifi=connect,is_connect board=wifi",
             )
-
-    def console(self):
-        lines = []
-        self.robot.print = lambda *parts: lines.append(" ".join(str(p) for p in parts))
-        return lines
 
     def test_the_screen_is_drawn_only_while_the_wheels_stand_still(self):
         lines = self.console()
@@ -493,14 +545,15 @@ class TestRobot(unittest.TestCase):
     def test_a_failing_light_call_ends_nothing(self):
         lines = self.console()
 
-        def broken(level, led, index):
-            raise TypeError("bri")
+        def broken(*args):
+            raise TypeError("bri" if len(args) == 3 else "color")
 
         self.robot.mbuild.ultrasonic2.set_bri = broken
-        self.driver.handle("L|1|40|ff8800", 1000)
-        for t in range(1000, 1002):
+        self.robot.mbuild.quad_rgb_sensor.set_led = broken
+        self.driver.handle("L|1|40|ff8800|red", 1000)
+        for t in range(1000, 1003):
             self.driver.step(t)
-        self.assertEqual(lines, ["RobOS light TypeError:bri"])
+        self.assertEqual(lines, ["RobOS light TypeError:bri", "RobOS light TypeError:color"])
         self.assertEqual(self.driver.todo, [])
         self.assertEqual(self.hw.leds, [(255, 136, 0)])
 
@@ -509,8 +562,8 @@ class TestRobot(unittest.TestCase):
         self.driver.step(1000)
         self.assertEqual(self.hw.leds, [(40, 0, 0)])
         self.hw.keys = set()
-        self.driver.handle("L|1|40|0000ff", 1010)
-        for t in range(1010, 1012):
+        self.driver.handle("L|1|40|0000ff|off", 1010)
+        for t in range(1010, 1013):
             self.driver.step(t)
         self.assertEqual(self.hw.leds, [(40, 0, 0)])
         self.hw.keys = {"b"}
@@ -521,7 +574,7 @@ class TestRobot(unittest.TestCase):
 
     def test_lights_wait_while_driving_forward(self):
         self.driver.handle("D|1|30|30|250", 1000)
-        self.driver.handle("L|2|40|ffffff", 1000)
+        self.driver.handle("L|2|40|ffffff|off", 1000)
         self.driver.step(1000)
         self.driver.step(1100)
         self.assertNotIn(("eyes", 40, "all"), self.hw.calls)
@@ -639,10 +692,339 @@ class TestRobot(unittest.TestCase):
             self.assertEqual(server.sent[0].split("|")[0], "HELLO")
 
 
+class TestSound(unittest.TestCase):
+    def setUp(self):
+        self.hw = Hardware()
+        self.robot = load(self.hw)
+        self.robot.print = lambda *parts: None
+        self.driver = self.robot.Driver(Wire(), self.robot.Wheels(), self.robot.Sensors(), 1000)
+        self.seq = 0
+
+    def send(self, body, now=1000):
+        self.seq += 1
+        parts = body.split("|")
+        self.driver.handle("|".join([parts[0], str(self.seq)] + parts[1:]), now)
+
+    def sounds(self):
+        return [c for c in self.hw.calls if c[0] in ("volume", "play", "tone")]
+
+    def test_plays_a_sound_and_a_tone_one_call_per_turn(self):
+        self.send("A|sound|hello|40")
+        self.driver.step(1000)
+        self.assertEqual(self.sounds(), [("volume", 40)])
+        self.driver.step(1010)
+        self.assertEqual(self.sounds(), [("volume", 40), ("play", "hello")])
+        # The volume is set again only when it changes.
+        self.send("A|tone|880|40")
+        self.driver.step(1020)
+        self.driver.step(1030)
+        self.send("A|sound|level-up|70")
+        for now in (1040, 1050, 1060):
+            self.driver.step(now)
+        self.assertEqual(
+            self.sounds(),
+            [("volume", 40), ("play", "hello"), ("tone", 880, 0.2), ("volume", 70), ("play", "level-up")],
+        )
+
+    def test_sounds_wait_while_the_wheels_turn(self):
+        self.send("D|30|30|250")
+        self.send("A|sound|hi|50")
+        # A newer sound replaces one still waiting.
+        self.send("A|sound|wow|50")
+        for now in (1000, 1010, 1020):
+            self.driver.step(now)
+        self.assertEqual(self.sounds(), [])
+        self.driver.step(1300)
+        self.driver.step(1310)
+        self.driver.step(1320)
+        self.assertEqual(self.sounds(), [("volume", 50), ("play", "wow")])
+
+    def test_refuses_bad_sounds_and_survives_a_failing_speaker(self):
+        for body in ("A|tone|10|50", "A|tone|880|0", "A|sound|Hello|50", "A|sound|a b|50", "A|beep|1|50"):
+            with self.assertRaises(self.robot.Closed):
+                self.send(body)
+
+        def broken(level):
+            raise OSError("speaker")
+
+        self.robot.cyberpi.audio.set_vol = broken
+        self.send("A|sound|hello|60")
+        self.driver.step(1000)
+        self.driver.step(1010)
+        self.assertEqual(self.sounds(), [])
+        self.assertEqual(self.driver.voice, [])
+
+
+NONCES = "a" * 32 + "|" + "b" * 32
+
+
+def update_mac(version, size, digest, key=KEY):
+    text = "|".join(["update", str(version), str(size), digest, NONCES])
+    return std.new(key, text.encode(), hashlib.sha256).hexdigest()
+
+
+class TestUpdate(unittest.TestCase):
+    def setUp(self):
+        self.hw = Hardware()
+        self.robot = load(self.hw)
+        self.robot.print = lambda *parts: None
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        for name, file in (("APP_FILE", "app.py"), ("NEW_FILE", "app.new"), ("APP_STATE", "app.txt")):
+            setattr(self.robot, name, os.path.join(self.folder.name, file))
+        self.wire = Wire()
+        self.wire.signer = self.robot.Signer(KEY)
+        self.wire.nonces = NONCES
+        self.driver = self.robot.Driver(self.wire, self.robot.Wheels(), self.robot.Sensors(), 1000)
+        self.seq = 0
+        # A program of three and a bit parts, as the server cuts it.
+        self.source = b"# RobOS test program\n" + bytes(range(256)) * 7
+
+    def send(self, *parts):
+        self.seq += 1
+        self.driver.handle("|".join([parts[0], str(self.seq)] + [str(p) for p in parts[1:]]), 1000)
+
+    def begin(self, version=25, size=None, digest=None, mac=None):
+        size = len(self.source) if size is None else size
+        digest = digest or hashlib.sha256(self.source).hexdigest()
+        self.send("U", version, size, digest, mac or update_mac(version, size, digest))
+
+    def parts(self, size=576):
+        import base64
+
+        for offset in range(0, len(self.source), size):
+            yield offset, base64.b64encode(self.source[offset : offset + size]).decode()
+
+    def replies(self):
+        return [line.split("|", 2)[2] for line in self.wire.sent if line.startswith("U|")]
+
+    def read(self, name):
+        with open(getattr(self.robot, name), "rb") as f:
+            return f.read()
+
+    def test_a_signed_update_is_written_in_parts_then_restarts(self):
+        self.send("D", 30, 30, 250)
+        self.driver.step(1000)
+        self.begin()
+        # The wheels stop and stay still until the update is done.
+        self.assertEqual(self.hw.calls[-1], ("stop",))
+        self.send("D", 30, 30, 250)
+        self.driver.step(1000)
+        self.assertEqual([c for c in self.hw.calls if c[0] == "power"], [("power", 30, -30)])
+        chunks = list(self.parts())
+        for offset, text in chunks[:-1]:
+            self.send("F", offset, text)
+        self.assertFalse(os.path.exists(self.robot.APP_FILE))
+        with self.assertRaises(self.robot.Restart):
+            self.send("F", *chunks[-1])
+        self.assertEqual(
+            self.replies(),
+            ["ready|0", "got|576", "got|1152", "got|1728", "done|25"],
+        )
+        self.assertEqual(self.read("APP_FILE"), self.source)
+        self.assertFalse(os.path.exists(self.robot.NEW_FILE))
+        digest = hashlib.sha256(self.source).hexdigest()
+        self.assertEqual(self.robot.installed(), ["25", digest, "new", 0])
+
+    def test_refuses_unsigned_old_or_oversized_updates(self):
+        self.begin(mac="0" * 64)
+        self.begin(mac=update_mac(25, len(self.source), hashlib.sha256(self.source).hexdigest(), b"x" * 32))
+        self.begin(version=24)
+        self.begin(size=65537)
+        self.begin(size=0)
+        self.begin(digest="z" * 64)
+        self.assertEqual(
+            self.replies(),
+            ["failed|denied", "failed|denied", "failed|version", "failed|size", "failed|size", "failed|digest"],
+        )
+        self.assertIsNone(self.driver.update)
+        self.assertFalse(os.path.exists(self.robot.NEW_FILE))
+        # A program on a link without a handshake key refuses any update.
+        self.wire.signer = None
+        self.begin()
+        self.assertEqual(self.replies()[-1], "failed|denied")
+
+    def test_a_wrong_part_or_digest_keeps_the_running_program(self):
+        with open(self.robot.APP_FILE, "wb") as f:
+            f.write(b"old")
+        self.robot.mark("25", "1" * 64, "good")
+        self.begin()
+        chunks = list(self.parts())
+        self.send("F", 576, chunks[1][1])
+        self.assertEqual(self.replies()[-1], "failed|offset")
+        self.assertFalse(os.path.exists(self.robot.NEW_FILE))
+        # Parts already on their way are dropped.
+        self.send("F", *chunks[0])
+        self.assertEqual(self.replies()[-1], "failed|offset")
+        self.begin(digest="0" * 64, mac=update_mac(25, len(self.source), "0" * 64))
+        for offset, text in chunks:
+            self.send("F", offset, text)
+        self.assertEqual(self.replies()[-1], "failed|digest")
+        self.begin()
+        self.send("F", 0, "not base64!")
+        self.assertEqual(self.replies()[-1], "failed|part")
+        self.assertEqual(self.read("APP_FILE"), b"old")
+        self.assertEqual(self.robot.installed(), ["25", "1" * 64, "good", 0])
+        # A malformed frame closes the session, which drops the update.
+        self.begin()
+        with self.assertRaises(self.robot.Closed):
+            self.send("F", "x", "AAAA")
+        self.driver.end()
+        self.assertFalse(os.path.exists(self.robot.NEW_FILE))
+
+    def test_a_session_end_drops_an_unfinished_update(self):
+        self.begin()
+        self.send("F", *next(self.parts()))
+        self.assertTrue(os.path.exists(self.robot.NEW_FILE))
+        self.driver.end()
+        self.assertIsNone(self.driver.update)
+        self.assertFalse(os.path.exists(self.robot.NEW_FILE))
+
+    def install(self, version, state, source=b"RAN = True\n", starts=0):
+        with open(self.robot.APP_FILE, "wb") as f:
+            f.write(source)
+        self.robot.mark(str(version), hashlib.sha256(source).hexdigest(), state, starts)
+
+    def launch(self, fails=None):
+        ran = []
+
+        def run(text, scope):
+            ran.append((text, scope))
+            if fails:
+                raise fails
+
+        self.robot.exec = run
+        self.robot.WIFI_SSID, self.robot.SERVER_HOST = "home", "192.168.0.246"
+        self.robot.last = "none"
+        self.robot.launch()
+        return ran
+
+    def test_launch_starts_a_newer_installed_version_with_the_settings_and_counts_it(self):
+        self.install(25, "new")
+        ran = self.launch()
+        self.assertEqual(len(ran), 1)
+        text, scope = ran[0]
+        self.assertEqual(text, "RAN = True\n")
+        self.assertEqual(scope["ROBOS_SETTINGS"][:3], ("home", "", "192.168.0.246"))
+        self.assertEqual(self.robot.installed()[2:], ["new", 1])
+        self.install(25, "good", starts=1)
+        self.assertEqual(len(self.launch()), 1)
+        self.assertEqual(self.robot.installed()[2:], ["good", 2])
+        self.assertEqual(self.robot.last, "none")
+
+    def test_a_version_that_keeps_restarting_the_cyberpi_gives_way(self):
+        # Each start is counted before the version runs, so a crash that resets the CyberPi
+        # still counts. The version that never ran steadily is not started a fourth time.
+        self.install(25, "good")
+        for starts in range(1, self.robot.MAX_STARTS + 1):
+            self.assertEqual(len(self.launch()), 1)
+            self.assertEqual(self.robot.installed()[2:], ["good", starts])
+        self.assertEqual(self.launch(), [])
+        self.assertEqual(self.robot.installed()[2:], ["bad", self.robot.MAX_STARTS])
+        self.assertEqual(self.robot.last, "app25-crashed")
+        self.assertEqual(self.launch(), [])
+        self.assertEqual(self.robot.last, "none")
+
+    def test_launch_falls_back_to_the_uploaded_program(self):
+        # A version that fails, or one that gives up waiting for the server.
+        for error, reason in ((SyntaxError("bad"), "app25-error"), (self.robot.Fallback("offline"), "app25-offline")):
+            self.install(25, "good")
+            self.assertEqual(len(self.launch(error)), 1)
+            self.assertEqual(self.robot.installed()[2:], ["bad", 1])
+            self.assertEqual(self.robot.last, reason)
+        # A changed file, or a version no newer than the uploaded one.
+        self.install(25, "good")
+        with open(self.robot.APP_FILE, "ab") as f:
+            f.write(b"# changed")
+        self.assertEqual(self.launch(), [])
+        self.assertEqual(self.robot.installed()[2], "bad")
+        self.assertEqual(self.robot.last, "app25-error")
+        self.install(24, "good")
+        self.assertEqual(self.launch(), [])
+        self.assertEqual(self.robot.installed()[2], "good")
+        # Versions 22 and 23 wrote three fields and left a version that did not come online
+        # as trying. It is not started again.
+        with open(self.robot.APP_STATE, "w") as f:
+            f.write("25 " + "1" * 64 + " trying\n")
+        self.assertEqual(self.robot.installed(), ["25", "1" * 64, "trying", 0])
+        self.assertEqual(self.launch(), [])
+
+    def installed_copy(self, version="25"):
+        path = Path(__file__).with_name("robot.py")
+        source = path.read_text().replace('VERSION = "24"', 'VERSION = "%s"' % version)
+        settings = ("home", "secret", "192.168.0.246", 4110, "id", "")
+        scope = {"__name__": "robos_app", "ROBOS_SETTINGS": settings}
+        with patch.dict(sys.modules, self.hw.modules()):
+            exec(compile(source, "robos_app.py", "exec"), scope)
+        scope["print"] = lambda *parts: None
+        scope["APP_STATE"] = self.robot.APP_STATE
+        return scope, settings
+
+    def test_an_installed_copy_takes_its_settings_and_confirms_itself(self):
+        scope, settings = self.installed_copy()
+        self.assertTrue(scope["INSTALLED"])
+        self.assertEqual(
+            [scope[n] for n in ("WIFI_SSID", "WIFI_PASSWORD", "SERVER_HOST", "SERVER_PORT", "INVITE_ID")],
+            list(settings[:5]),
+        )
+        self.assertFalse(self.robot.INSTALLED)
+        # Reaching the server confirms the version but keeps its starts.
+        self.robot.mark("25", "1" * 64, "new", 1)
+        scope["confirm"]()
+        self.assertEqual(self.robot.installed(), ["25", "1" * 64, "good", 1])
+        # A copy of another version changes nothing.
+        other, _ = self.installed_copy("26")
+        other["confirm"](True)
+        self.assertEqual(self.robot.installed(), ["25", "1" * 64, "good", 1])
+
+    def test_a_steady_session_counts_the_starts_afresh(self):
+        scope, _ = self.installed_copy()
+        self.robot.mark("25", "1" * 64, "good", 2)
+        scope["settle_due"] = True
+        driver = scope["Driver"](Wire(), scope["Wheels"](), scope["Sensors"](), 1000)
+        self.assertEqual(driver.settle, 1000 + scope["STABLE_MS"])
+        stable = 1000 + scope["STABLE_MS"]
+        # The server keeps the session alive.
+        driver.heard = stable - 1
+        driver.step(stable - 1)
+        self.assertEqual(self.robot.installed()[3], 2)
+        driver.heard = stable
+        driver.step(stable)
+        self.assertEqual(self.robot.installed(), ["25", "1" * 64, "good", 0])
+        self.assertFalse(scope["settle_due"])
+        self.assertIsNone(driver.settle)
+        # The next session of the same start has nothing more to count.
+        self.assertIsNone(scope["Driver"](Wire(), scope["Wheels"](), scope["Sensors"](), 5000).settle)
+        # The program uploaded with mBlock counts nothing.
+        self.assertIsNone(self.robot.Driver(Wire(), self.robot.Wheels(), self.robot.Sensors(), 1000).settle)
+
+
+# What the program uploaded with mBlock does after an update restarts the CyberPi: it runs
+# the installed version, if newer, with its own settings. The fake hardware stays.
+def restart(robot, hw):
+    app = robot.installed()
+    if not app or int(app[0]) <= int(robot.VERSION) or app[2] not in ("new", "good") or app[3] >= robot.MAX_STARTS:
+        return robot
+    with open(robot.APP_FILE, "rb") as f:
+        data = f.read()
+    if hashlib.sha256(data).hexdigest() != app[1]:
+        robot.mark(app[0], app[1], "bad")
+        return robot
+    robot.mark(app[0], app[1], app[2], app[3] + 1)
+    names = ("WIFI_SSID", "WIFI_PASSWORD", "SERVER_HOST", "SERVER_PORT", "INVITE_ID", "INVITE")
+    installed = importlib.util.module_from_spec(importlib.machinery.ModuleSpec("robos_app", None))
+    installed.ROBOS_SETTINGS = tuple(getattr(robot, name) for name in names)
+    with patch.dict(sys.modules, hw.modules()):
+        exec(compile(data.decode(), "robos_app.py", "exec"), installed.__dict__)
+    for name in ("print", "KEY_FILE", "APP_FILE", "NEW_FILE", "APP_STATE"):
+        setattr(installed, name, getattr(robot, name))
+    return installed
+
+
 def interop():
     # Called only by the Node tests, against a loopback server they started themselves.
     # Arguments: a program file, a key file, then optionally a port, robot id and token
-    # that replace the program's own settings.
+    # that replace the program's own settings. An installed version is kept beside the key.
     path, key_file = sys.argv[2:4]
     # Driving shakes the fake CyberPi, so the server also receives knocks.
     hw = Hardware(knock=55)
@@ -650,6 +1032,7 @@ def interop():
     # Standard output carries the JSON events for the Node test; console lines go aside.
     robot.print = lambda *parts: print(*parts, file=sys.stderr)
     robot.KEY_FILE = key_file
+    robot.APP_FILE, robot.NEW_FILE, robot.APP_STATE = (key_file + ext for ext in (".py", ".new", ".txt"))
     if len(sys.argv) > 4:
         robot.SERVER_HOST, robot.SERVER_PORT = "127.0.0.1", int(sys.argv[4])
         robot.INVITE_ID, robot.INVITE = sys.argv[5], sys.argv[6]
@@ -682,15 +1065,24 @@ def interop():
         print(json.dumps(["screen", text]), flush=True)
 
     console.println = report
-    for _ in range(2):
+    # Two sessions, and one more after each update.
+    sessions = 2
+    while sessions:
+        sessions -= 1
         sock = robot.socket.socket()
         sock.settimeout(5)
         sock.connect(("127.0.0.1", port))
         link = robot.Link(sock)
         try:
             robot.handshake(link, "robot%s-test" % robot.VERSION)
-            print(json.dumps(["online"]), flush=True)
+            robot.confirm()
+            print(json.dumps(["online", robot.VERSION]), flush=True)
             robot.session(link, robot.Wheels(), robot.Sensors())
+        except robot.Restart as version:
+            print(json.dumps(["restart", str(version)]), flush=True)
+            sock.close()
+            robot = restart(robot, hw)
+            sessions += 1
         except robot.Refused as reason:
             print(json.dumps(["refused", str(reason)]), flush=True)
         except (robot.Closed, OSError) as reason:

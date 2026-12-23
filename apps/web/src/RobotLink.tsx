@@ -1,8 +1,14 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Bot, Check, Copy, Download, RefreshCw, Unlink } from 'lucide-react'
+import { Bot, Check, Copy, Download, RefreshCw, Unlink, Wifi } from 'lucide-react'
 import { get, request } from '@robos/sdk'
-import { driveTargets, type RobotInvitation, type State } from '@robos/protocol'
+import {
+  driveTargets,
+  updatableFrom,
+  type RobotInvitation,
+  type RobotLinkInfo,
+  type State,
+} from '@robos/protocol'
 import { Button } from '@robos/ui'
 import { Tag } from './Dashboard'
 import { t } from './i18n'
@@ -42,12 +48,27 @@ const latest = () =>
     (m) => /^VERSION = "(\d+)"$/m.exec(m.default)?.[1] ?? null,
   )
 
-function Status({ s }: { s: State }) {
+// Robot programs report "robot<version>-<CyberPi firmware>".
+const runningVersion = (firmware: string | null) =>
+  firmware ? Number(/^robot(\d+)-/.exec(firmware)?.[1] ?? 1) : null
+
+// The link details, for administrators. Keyed by pairing, so a cached answer never mixes
+// the two cases.
+const useLinkInfo = (s: State, admin: boolean) =>
+  useQuery({
+    queryKey: ['/robot/link', s.robot.paired],
+    queryFn: () => get('/robot/link') as Promise<RobotLinkInfo>,
+    enabled: admin,
+  }).data
+
+function Status({ s, program }: { s: State; program: number | null }) {
   const r = s.robot
-  const version = useQuery({ queryKey: ['robot.py'], queryFn: latest, staleTime: Infinity }).data
-  // Robot programs report "robot<version>-<CyberPi firmware>".
-  const running = r.firmware ? (/^robot(\d+)-/.exec(r.firmware)?.[1] ?? '1') : null
-  const outdated = !!version && !!running && Number(running) < Number(version)
+  const bundled = useQuery({ queryKey: ['robot.py'], queryFn: latest, staleTime: Infinity }).data
+  // The server's own program for administrators, otherwise the one in this panel.
+  const version = program ?? (bundled ? Number(bundled) : null)
+  const running = runningVersion(r.firmware)
+  const outdated = !!version && !!running && running < version
+  const u = r.update
   const label = r.online ? 'online' : r.paired ? 'disconnected' : r.pending ? 'robotPending' : 'unpaired'
   return (
     <div className="rows">
@@ -81,7 +102,20 @@ function Status({ s }: { s: State }) {
             <div>
               <span>{t('robotProgram')}</span>
               <b className="amber">
-                v{running} → v{version} · {t('programOutdated')}
+                v{running} → v{version} ·{' '}
+                {t(running! >= updatableFrom ? 'programOutdatedWifi' : 'programOutdated')}
+              </b>
+            </div>
+          )}
+          {u && (
+            <div>
+              <span>{t('programUpdate')}</span>
+              <b className={u.state === 'failed' ? 'amber' : ''}>
+                v{u.version} ·{' '}
+                {u.state === 'sending'
+                  ? t('update_sending') + ' ' + Math.round(u.progress * 100) + ' %'
+                  : t('update_' + u.state)}
+                {u.reason && ' · ' + t('updateWhy_' + u.reason)}
               </b>
             </div>
           )}
@@ -108,11 +142,7 @@ function Status({ s }: { s: State }) {
 // A new robot gets a single-use invitation. A paired robot gets the same identity back,
 // so a new program version keeps its stored key and needs no pairing.
 function Generator({ s }: { s: State }) {
-  // Keyed by pairing, so a cached answer never mixes the two cases.
-  const info = useQuery({
-    queryKey: ['/robot/link', s.robot.paired],
-    queryFn: () => get('/robot/link'),
-  }).data
+  const info = useLinkInfo(s, true)
   const [form, setForm] = useState<Program>({ ssid: '', password: '', host: '', port: 0 })
   const [program, setProgram] = useState<{ text: string; expires: number | null } | null>(null)
   const [copied, setCopied] = useState(false),
@@ -241,9 +271,19 @@ function Generator({ s }: { s: State }) {
 export function RobotLink({ s }: { s: State }) {
   const admin = useLive((x) => x.user.role === 'admin')
   const [updating, setUpdating] = useState(false)
+  const program = useLinkInfo(s, admin)?.program ?? null
+  const running = runningVersion(s.robot.firmware)
+  const busy = s.robot.update?.state === 'sending' || s.robot.update?.state === 'restarting'
+  // From version 22 the robot takes the server's program over the link, without mBlock.
+  const wifi =
+    s.robot.online && !!program && !!running && running >= updatableFrom && running < program && !busy
   async function unpair() {
     if (!confirm(t('confirmUnpairRobot'))) return
     await attempt(request('/robot', undefined, 'DELETE'))
+  }
+  async function install() {
+    if (!confirm(t('confirmInstall').replace('{version}', String(program)))) return
+    await attempt(request('/robot/program', {}))
   }
   return (
     <section className="panel form robotLink">
@@ -252,12 +292,18 @@ export function RobotLink({ s }: { s: State }) {
         {t('robotLink')}
       </h2>
       <p>{t('robotLinkHelp')}</p>
-      <Status s={s} />
+      <Status s={s} program={program} />
       {admin &&
         (s.robot.paired ? (
           <>
             {updating && <Generator s={s} />}
             <div className="robotActions">
+              {wifi && (
+                <Button variant="primary" onClick={install}>
+                  <Wifi size={16} />
+                  {t('installProgram')}
+                </Button>
+              )}
               {!updating && (
                 <Button onClick={() => setUpdating(true)}>
                   <RefreshCw size={16} />

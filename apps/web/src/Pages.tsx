@@ -3,10 +3,15 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, Navigate } from 'react-router-dom'
 import { get, request, type Endpoints } from '@robos/sdk'
 import {
+  lineLights,
+  robotSounds,
   role,
   sensorView,
   screens,
+  soundFrom,
   type Action,
+  type LineLight,
+  type RobotSound,
   type Change,
   type Measurements,
   type State,
@@ -29,6 +34,7 @@ import {
   Sparkles,
   Users,
   Volume2,
+  Speaker,
 } from 'lucide-react'
 import { Feed, Health, Telemetry, ActivityLog, Tag, SourceTag } from './Dashboard'
 import { Reading } from './CyberPi'
@@ -270,8 +276,16 @@ function Accounts() {
     </div>
   )
 }
+// The quad RGB sensor's fill light under the mBot2 has red, green and blue LEDs.
+const lineSwatch: Record<LineLight, string> = {
+  off: '#273444',
+  red: '#ef4444',
+  green: '#22c55e',
+  blue: '#3b82f6',
+}
 function RobotLights({ s, disabled }: { s: State; disabled: boolean }) {
-  const [eyes, setEyes] = useState(s.eyeLight)
+  const [eyes, setEyes] = useState(s.eyeLight),
+    [line, setLine] = useState(s.lineLight)
   return (
     <fieldset className="panel form" disabled={disabled} aria-labelledby="robot-lights">
       <h2 id="robot-lights">
@@ -285,10 +299,73 @@ function RobotLights({ s, disabled }: { s: State; disabled: boolean }) {
             <i key={i} style={{ opacity: 0.12 + (0.88 * s.eyeLight) / 100 }} />
           ))}
         </span>
+        <span
+          className="underglow"
+          style={{
+            background: lineSwatch[s.lineLight],
+            boxShadow: s.lineLight === 'off' ? 'none' : '0 0 16px ' + lineSwatch[s.lineLight],
+          }}
+        />
       </div>
       <Range label={t('eyeLight')} value={eyes} update={setEyes} />
-      <Button variant="primary" onClick={() => void configure({ eyeLight: eyes })}>
+      <div role="radiogroup" aria-label={t('lineLight')} className="swatches">
+        <span>{t('lineLight')}</span>
+        {lineLights.map((c) => (
+          <button
+            key={c}
+            type="button"
+            role="radio"
+            aria-checked={line === c}
+            onClick={() => setLine(c)}
+          >
+            <i style={{ background: lineSwatch[c] }} />
+            {t('line' + c[0]!.toUpperCase() + c.slice(1))}
+          </button>
+        ))}
+      </div>
+      <Button variant="primary" onClick={() => void configure({ eyeLight: eyes, lineLight: line })}>
         {t('save')}
+      </Button>
+    </fieldset>
+  )
+}
+// The CyberPi's speaker on the paired mBot2, from robot program version 23. It plays at the
+// saved volume once the wheels stand still.
+function RobotSpeaker({ s, disabled }: { s: State; disabled: boolean }) {
+  const [sound, setSound] = useState<(typeof robotSounds)[number]>('hello')
+  const running = Number(/^robot(\d+)-/.exec(s.robot.firmware ?? '')?.[1] ?? 0)
+  const ready = s.robot.online && running >= soundFrom && !!s.volume
+  const help = !s.robot.online
+    ? 'robotOffline'
+    : running < soundFrom
+      ? 'soundNeedsProgram'
+      : s.volume
+        ? 'robotSpeakerHelp'
+        : 'muted'
+  const play = (body: RobotSound) => void attempt(request('/robot/sound', body))
+  return (
+    <fieldset className="panel form" disabled={disabled} aria-labelledby="robot-speaker">
+      <h2 id="robot-speaker">
+        <Speaker />
+        {t('robotSpeaker')}
+      </h2>
+      <p>{t(help)}</p>
+      <label>
+        {t('robotSound')}
+        <select value={sound} onChange={(e) => setSound(e.target.value as (typeof robotSounds)[number])}>
+          {robotSounds.map((name) => (
+            <option key={name} value={name}>
+              {name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <Button variant="primary" disabled={!ready} onClick={() => play({ sound })}>
+        <Volume2 size={16} />
+        {t('playOnRobot')}
+      </Button>
+      <Button disabled={!ready} onClick={() => play({ tone: 880 })}>
+        {t('toneOnRobot')}
       </Button>
     </fieldset>
   )
@@ -422,6 +499,7 @@ function Devices({ page, s, user }: Props) {
         )}
       </fieldset>
       {page === 'lighting' && <RobotLights s={s} disabled={disabled} />}
+      {page === 'audio' && s.robot.paired && <RobotSpeaker s={s} disabled={disabled} />}
       <Health s={s} />
     </div>
   )

@@ -1,9 +1,15 @@
 import { createServer, type AddressInfo, type Server, type Socket } from 'node:net'
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import {
+  type LineLight,
   type Screen,
+  lineLights,
   linkStates,
   measurements,
+  soundFrom,
+  updatableFrom,
+  type RobotSound,
+  type RobotUpdate,
   type Impact,
   type LinkState,
   type Level,
@@ -85,6 +91,19 @@ export type LinkSample = {
 // time, both in percent.
 export type LinkHit = { kind: Impact['kind']; power: number; shake: number }
 const percent = /^(100|[1-9]?[0-9])$/
+// A program update goes in parts of 576 bytes, 768 base64 characters, well inside the
+// robot's 1 KB line buffer. The robot acknowledges each; a few go ahead of the answers.
+const partBytes = 576
+const partsAhead = 4
+// Without an answer from the robot for this long, an update is given up.
+const updateMs = 15000
+const updateReasons = ['denied', 'version', 'size', 'digest', 'part', 'offset', 'storage']
+// The program uploaded with mBlock names in its first note why an installed version gave
+// way: it kept restarting the CyberPi, did not reach the server, or failed to start.
+export function gaveWay(info: string | null, version: number) {
+  const found = /\blast=app(\d+)-(crashed|offline|error)\b/.exec(info ?? '')
+  return found && Number(found[1]) === version ? found[2]! : null
+}
 
 export class RobotSession {
   private outbound = 0
@@ -109,11 +128,17 @@ export class RobotSession {
   private shown = ''
   // The robot's local IP address, without the IPv6 prefix of an IPv4 peer.
   readonly address: string | null
+  // A newer robot program on its way, see install(), and who hears of its result.
+  update: RobotUpdate | null = null
+  onUpdate: ((update: RobotUpdate) => void) | null = null
+  private upload: { source: Buffer; sent: number; written: number; heard: number } | null = null
   constructor(
     readonly id: string,
     readonly firmware: string,
     readonly capabilities: Registration['capabilities'],
     private socket: Socket,
+    // The MAC of a text with the link key and this session's nonces.
+    private sign: (text: string) => string = () => '',
   ) {
     this.address = socket.remoteAddress?.replace(/^::ffff:/, '') ?? null
   }
@@ -128,6 +153,8 @@ export class RobotSession {
   private stopped = false
   // Left and right are signed motor power percentages, forward positive.
   drive(left: number, right: number, ttl: number) {
+    // The robot keeps its wheels still while it receives a program.
+    if (this.upload) return false
     this.stopped = false
     return this.frame(['D', ++this.outbound, left, right, ttl].join('|'))
   }
@@ -140,16 +167,24 @@ export class RobotSession {
   get program() {
     return Number(/^robot(\d+)-/.exec(this.firmware)?.[1] ?? 0)
   }
-  // The eyes' brightness in percent and, from version 16, the colour of the CyberPi's LEDs.
-  // Each frame costs the robot a call per light, so only a change is sent. Programs close
-  // the link on a frame they do not know. Versions 15 to 18 also took the fill light under
-  // the robot, which none of the firmware's calls lit; it is sent off. Earlier programs get
-  // no light frames.
-  lights(eyes: number, color: string) {
+  // The eyes' brightness in percent, from version 16 the colour of the CyberPi's LEDs and
+  // from version 24 the fill light under the robot. Each frame costs the robot a call per
+  // light, so only a change is sent. Programs close the link on a frame they do not know.
+  // Versions 15 to 18 took a fill light too, but none of their calls lit it, because the
+  // sensor's cable had come loose; they and versions 19 to 23 get it as off or not at all.
+  // Earlier programs get no light frames.
+  lights(eyes: number, color: string, fill: LineLight = 'off') {
     const level = Math.round(Math.min(100, Math.max(0, eyes)))
     const rgb = /^#[0-9a-f]{6}$/i.test(color) ? color.slice(1).toLowerCase() : '000000'
+    const line = lineLights.includes(fill) ? fill : 'off'
     const parts =
-      this.program >= 19 ? [level, rgb] : this.program >= 16 ? [level, 'off', rgb] : [level, 'off']
+      this.program >= 24
+        ? [level, rgb, line]
+        : this.program >= 19
+          ? [level, rgb]
+          : this.program >= 16
+            ? [level, 'off', rgb]
+            : [level, 'off']
     const body = parts.join('|')
     if (this.program < 15 || body === this.shown) return false
     this.shown = body
@@ -168,6 +203,14 @@ export class RobotSession {
     this.drawnAt = now
     return this.frame('W|' + ++this.outbound + '|' + body)
   }
+  // A preset sound or a short tone at a volume of 1 to 100 %, from version 23. The robot
+  // plays it once its wheels stand still.
+  play(sound: RobotSound, volume: number) {
+    const level = Math.round(volume)
+    if (this.program < soundFrom || !(level >= 1 && level <= 100)) return false
+    const [kind, value] = 'tone' in sound ? ['tone', Math.round(sound.tone)] : ['sound', sound.sound]
+    return this.frame(['A', ++this.outbound, kind, value, level].join('|'))
+  }
   // The robot answers a ping with an immediate report, which gives the round trip.
   ping() {
     const seq = ++this.outbound
@@ -175,6 +218,71 @@ export class RobotSession {
     this.pings.set(seq, this.lastPing)
     if (this.pings.size > 8) this.pings.delete(this.pings.keys().next().value!)
     return this.frame('P|' + seq)
+  }
+  // Sends a newer version of the robot program, which the robot checks against the link key
+  // and this session's nonces, writes beside the running one and starts after a restart.
+  // Returns why it cannot, or null.
+  install(version: number, source: Buffer, now = Date.now()) {
+    if (this.program < updatableFrom) return 'programUnsupported'
+    if (version <= this.program) return 'programCurrent'
+    if (this.upload) return 'updateBusy'
+    const digest = createHash('sha256').update(source).digest('hex')
+    const mac = this.sign(['update', version, source.length, digest].join('|'))
+    this.stop()
+    if (!this.frame(['U', ++this.outbound, version, source.length, digest, mac].join('|')))
+      return 'robotOffline'
+    this.upload = { source, sent: 0, written: 0, heard: now }
+    this.update = { version, progress: 0, state: 'sending', reason: null, time: now }
+    return null
+  }
+  private pump() {
+    const upload = this.upload
+    while (
+      upload &&
+      upload.sent < upload.source.length &&
+      upload.sent - upload.written < partsAhead * partBytes
+    ) {
+      const part = upload.source.subarray(upload.sent, upload.sent + partBytes)
+      this.frame(['F', ++this.outbound, upload.sent, part.toString('base64')].join('|'))
+      upload.sent += part.length
+    }
+  }
+  // The robot's answer to the update: ready, got <bytes written>, done <version> or
+  // failed <reason>.
+  private progress(state: string, detail: string, now: number) {
+    const upload = this.upload,
+      update = this.update
+    if (!upload || !update) return false
+    const size = upload.source.length,
+      bytes = /^\d{1,6}$/.test(detail) ? Number(detail) : -1
+    if (state === 'ready' && bytes === 0 && upload.sent === 0) this.pump()
+    else if (state === 'got' && bytes > upload.written && bytes <= upload.sent && bytes < size) {
+      upload.written = bytes
+      this.pump()
+    } else if (state === 'done' && detail === String(update.version) && upload.sent === size) {
+      upload.written = size
+      this.finish('restarting', null)
+    } else if (state === 'failed' && updateReasons.includes(detail)) this.finish('failed', detail)
+    else return false
+    upload.heard = now
+    update.progress = upload.written / size
+    update.time = now
+    return true
+  }
+  private finish(state: RobotUpdate['state'], reason: string | null) {
+    if (!this.update) return
+    this.upload = null
+    this.update.state = state
+    this.update.reason = reason
+    this.update.time = Date.now()
+    this.onUpdate?.(this.update)
+  }
+  // An update the robot stopped answering is given up, and so is the session.
+  stalled(now: number) {
+    if (!this.upload || now - this.upload.heard <= updateMs) return false
+    this.finish('failed', 'stalled')
+    this.close('update stalled')
+    return true
   }
   private reject(why: string) {
     this.reason = 'rejected ' + why
@@ -185,6 +293,12 @@ export class RobotSession {
     if (!sequence.test(parts[1] ?? '') || Number(parts[1]) <= this.inbound)
       return this.reject('sequence')
     const seq = Number(parts[1])
+    if (parts[0] === 'U' && parts.length === 4) {
+      if (!this.progress(parts[2], parts[3], Date.now())) return this.reject('update')
+      this.inbound = seq
+      this.lastSeen = Date.now()
+      return true
+    }
     if (parts[0] === 'I' && parts.length === 3 && /^[A-Za-z0-9 =:,._%-]{1,96}$/.test(parts[2])) {
       this.inbound = seq
       this.lastSeen = Date.now()
@@ -246,6 +360,11 @@ export class RobotSession {
     if (reason && !this.closed) this.reason = reason
     this.closed = true
     this.socket.destroy()
+  }
+  // The connection is gone. An update still on its way failed.
+  ended() {
+    this.closed = true
+    if (this.upload) this.finish('failed', 'disconnected')
   }
   // One line for the event log and the panel.
   summary() {
@@ -311,8 +430,8 @@ export async function robotLink({ host, port, group, store, log, change }: Optio
     socket.on('close', () => {
       clearTimeout(timer)
       if (!session) pending--
-      else if (current === session) {
-        session.closed = true
+      else session.ended()
+      if (session && current === session) {
         replace(null, session)
         log('robotDisconnected', 'warning', session.summary())
       }
@@ -386,7 +505,7 @@ export async function robotLink({ host, port, group, store, log, change }: Optio
       clearTimeout(timer)
       pending--
       socket.write('OK|' + id + '|' + proof(key, 'ready', sn, dn) + '\n')
-      session = new RobotSession(id, fw, capabilities, socket)
+      session = new RobotSession(id, fw, capabilities, socket, (text) => proof(key, text, sn, dn))
       replace(session)
       log('robotOnline', 'ok', fw)
     }
@@ -422,6 +541,7 @@ export async function robotLink({ host, port, group, store, log, change }: Optio
     const quiet = current && now - current.lastSeen
     if (current && quiet! > (current.reports ? silenceMs : firstReportMs))
       current.close('silent ' + quiet + ' ms')
+    else if (current?.stalled(now)) return
     // Pings follow the reports; these keep the robot hearing from the server when they stop.
     else if (current && (now - current.lastSent >= 1000 || now - current.lastPing >= 2000))
       current.ping()

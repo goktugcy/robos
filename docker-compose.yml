@@ -1,6 +1,7 @@
 name: robos
 x-server: &server
-  image: robos:local
+  # The installer sets a released image from GHCR; a checkout builds its own.
+  image: ${ROBOS_IMAGE:-robos:local}
   build:
     context: .
     dockerfile: infrastructure/docker/Dockerfile

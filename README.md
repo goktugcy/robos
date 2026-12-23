@@ -58,11 +58,21 @@ Rules run on the server even when the browser is closed. A rule can have one pen
 
 ## Remote driving the mBot2
 
-The real robot drives through the robot link. Create its program under **Hardware → mBot2 remote driving**, upload it with mBlock and select **mBot2** as the drive target in **Pilot**. Test with the wheels lifted first. See [remote driving](docs/robot-link.md) for setup, safety and troubleshooting.
+The real robot drives through the robot link. Create its program under **Hardware → mBot2 remote driving**, upload it with mBlock and select **mBot2** as the drive target in **Pilot**. From robot program version 22, later versions install from the panel over Wi-Fi. Test with the wheels lifted first. See [remote driving](docs/robot-link.md) for setup, safety and troubleshooting.
 
 ## Server and Compose
 
-The server can be any always-on machine on the robot's network, such as a Raspberry Pi 5 or a Mac. Use a 64-bit OS on the central server. The server and recording service stay on the host. In a local checkout with Docker Engine and Compose v2 or newer run the following.
+The server can be any always-on machine on the robot's network, such as a Raspberry Pi 5 or a Mac. Use a 64-bit OS on the central server. The server and recording service stay on the host.
+
+On a Raspberry Pi or another 64-bit Linux host, one command installs the latest release with Docker and publishes the panel privately over HTTPS with Tailscale. See [remote driving](docs/robot-link.md#1-prepare-the-server).
+
+```sh
+curl -fsSL https://github.com/goktugcy/robos/releases/latest/download/install.sh | sudo bash
+```
+
+A release comes from a version tag: `git tag v0.3.0 && git push origin v0.3.0` runs every check, builds the image for amd64 and arm64, pushes it to GitHub Container Registry and publishes `install.sh` with the release. See [operations](docs/operations.md#releases-and-the-installer).
+
+In a local checkout with Docker Engine and Compose v2 or newer run the following.
 
 ```sh
 cp .env.example .env

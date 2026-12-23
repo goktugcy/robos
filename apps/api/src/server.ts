@@ -9,7 +9,7 @@ import swaggerUI from '@fastify/swagger-ui'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { mkdirSync, existsSync, readFileSync } from 'node:fs'
 import { networkInterfaces } from 'node:os'
-import { writeFile, unlink } from 'node:fs/promises'
+import { readFile, writeFile, unlink } from 'node:fs/promises'
 import { resolve, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isDeepStrictEqual } from 'node:util'
@@ -22,6 +22,9 @@ import {
   expiryMs,
   robotId,
   robotModel,
+  robotSounds,
+  lineLights,
+  type LineLight,
   ruleSet,
   action,
   type Action,
@@ -38,6 +41,7 @@ import {
   type Hardware,
   type Level,
   type RobotStatus,
+  type RobotUpdate,
   type State,
 } from '@robos/protocol'
 import { SimulatedCameraAdapter, SimulatedRobotAdapter } from '@robos/simulator'
@@ -48,7 +52,7 @@ import { Control } from './control'
 import { deviceGateway } from './devices'
 import { Vision } from './vision'
 import { Rules, savedRules } from './rules'
-import { robotLink, type RobotLink } from './link'
+import { gaveWay, robotLink, type RobotLink } from './link'
 import { DriveSwitch, PhysicalRobotAdapter } from './physical'
 import { screenLines, suspended } from '@robos/shared'
 const root = fileURLToPath(new URL('../../../', import.meta.url))
@@ -62,6 +66,8 @@ export async function createServer(
     media?: string
     // The robot link listener. Without it the real robot cannot connect.
     robot?: { host: string; port: number }
+    // The robot program the panel installs over the link, firmware/cyberpi/robot.py.
+    program?: string
   } = {},
 ) {
   const data = resolve(options.data || join(root, 'data-' + (process.getuid?.() ?? 'local')))
@@ -105,9 +111,9 @@ export async function createServer(
   const drive = new DriveSwitch(bot, physical)
   const latch = join(data, 'emergency')
   bot.emergency = existsSync(latch)
-  // Profiles saved before robot program 19 may still hold lineLight, the dropped fill light.
+  // Profiles saved by robot programs 15 to 18 may hold a fill light colour the sensor lacks.
   const profile = await store.get<Record<string, unknown>>('profile', {})
-  delete profile.lineLight
+  if (!lineLights.includes(profile.lineLight as LineLight)) delete profile.lineLight
   let settings = deviceChange.parse(profile)
   bot.apply(settings)
   let events = (await store.recent()) as Event[]
@@ -181,7 +187,8 @@ export async function createServer(
     robotSeen: number | null = null,
     robotInfo: string | null = null,
     robotAddress: string | null = null,
-    robotDrop: RobotStatus['drop'] = null
+    robotDrop: RobotStatus['drop'] = null,
+    robotUpdate: RobotUpdate | null = null
   async function refreshRobot() {
     const rows = await store.devices.list(robotId)
     robotRow = rows.find((row) => row.model === robotModel) ?? null
@@ -192,6 +199,15 @@ export async function createServer(
       latest = physical.latest(now)
     if (session?.latest) robotSeen = session.latest.time
     if (session?.address) robotAddress = session.address
+    // The previous program is back and says why the installed version gave way. That can
+    // also come after the version was installed and ran for a while.
+    const why = robotUpdate && session ? gaveWay(session.info, robotUpdate.version) : null
+    if (robotUpdate && why && session!.program < robotUpdate.version && robotUpdate.reason !== why) {
+      robotUpdate.state = 'failed'
+      robotUpdate.reason = why
+      robotUpdate.time = now
+      log('robotUpdateFailed', 'warning', 'v' + robotUpdate.version + ' · ' + robotUpdate.reason)
+    }
     return {
       paired: !!robotRow?.pairedAt,
       pending: !!robotRow && !robotRow.pairedAt && (robotRow.expires ?? 0) > now,
@@ -203,6 +219,7 @@ export async function createServer(
       address: robotAddress,
       info: session?.info ?? robotInfo,
       drop: robotDrop,
+      update: robotUpdate,
     }
   }
   // A paired mBot2 is the real sensor source, also while the simulator is the drive target.
@@ -293,7 +310,7 @@ export async function createServer(
   // power mode.
   function robotLights() {
     const on = bot.power.lighting
-    link?.session?.lights(on ? bot.eyeLight : 0, on ? bot.lights : '#000000')
+    link?.session?.lights(on ? bot.eyeLight : 0, on ? bot.lights : '#000000', on ? bot.lineLight : 'off')
   }
   // The CyberPi's screen: the link and battery state, the display text or nothing. Power modes
   // without screen brightness leave it blank.
@@ -340,6 +357,7 @@ export async function createServer(
       custom: bot.custom,
       lights: bot.lights,
       eyeLight: bot.eyeLight,
+      lineLight: bot.lineLight,
       display: bot.display,
       screen: bot.screen,
       volume: bot.volume,
@@ -385,6 +403,19 @@ export async function createServer(
       .map((i) => i!.address)
   }
   const robotAdmin = { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }
+  // The robot program in this server's own files, without any settings filled in, so no
+  // Wi-Fi password or invitation ever leaves the server with it.
+  const programFile = options.program ?? join(root, 'firmware/cyberpi/robot.py')
+  async function robotProgram() {
+    const source = await readFile(programFile)
+    const text = source.toString('utf8')
+    const empty = ['WIFI_SSID', 'WIFI_PASSWORD', 'SERVER_HOST', 'INVITE_ID', 'INVITE'].every((name) =>
+      new RegExp('^' + name + ' = ""$', 'm').test(text),
+    )
+    const version = Number(/^VERSION = "(\d+)"$/m.exec(text)?.[1] ?? 0)
+    if (!empty || !version) throw new Error('Robot program template changed shape')
+    return { version, source }
+  }
   app.get(v + '/robot/link', async (req, res) => {
     if (req.account.role !== 'admin') return res.code(403).send({ error: 'denied' })
     await refreshRobot()
@@ -393,6 +424,10 @@ export async function createServer(
       port: link?.port ?? null,
       addresses: link ? addresses() : [],
       robotId: robotRow?.pairedAt ? robotRow.id : null,
+      program: await robotProgram().then(
+        (p) => p.version,
+        () => null,
+      ),
     }
   })
   app.post(v + '/robot/invitations', robotAdmin, async (req, res) => {
@@ -435,6 +470,50 @@ export async function createServer(
     control.publish()
     return { ok: true }
   })
+  // Installs the server's robot program on the connected robot over the link. The robot
+  // restarts into it; the result shows in the robot status when it reconnects.
+  app.post(v + '/robot/program', robotAdmin, async (req, res) => {
+    if (req.account.role !== 'admin') return res.code(403).send({ error: 'denied' })
+    const session = link?.session
+    if (!session || session.closed) return res.code(409).send({ error: 'robotOffline' })
+    const { version, source } = await robotProgram()
+    const refused = session.install(version, source)
+    if (refused) return res.code(409).send({ error: refused })
+    // The robot restarts, so it leaves the drive first.
+    if (drive.target === robotModel) {
+      control.release('targetChanged')
+      drive.halt()
+      drive.target = 'simulator'
+    }
+    robotUpdate = session.update
+    session.onUpdate = (update) => {
+      if (update.state === 'failed')
+        log('robotUpdateFailed', 'warning', 'v' + version + ' · ' + update.reason)
+      control.publish()
+    }
+    log('robotUpdate', 'info', 'v' + version + ' · ' + req.account.name)
+    control.publish()
+    return res.code(202).send({ version, size: source.length })
+  })
+  // A sound on the CyberPi's speaker at the saved volume, unless the power mode is silent.
+  app.post(
+    v + '/robot/sound',
+    { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } },
+    async (req, res) => {
+      if (req.account.role !== 'admin') return res.code(403).send({ error: 'denied' })
+      const sound = z
+        .union([
+          z.object({ sound: z.enum(robotSounds) }).strict(),
+          z.object({ tone: z.number().int().min(20).max(5000) }).strict(),
+        ])
+        .parse(req.body)
+      const session = link?.session
+      if (!session || session.closed) return res.code(409).send({ error: 'robotOffline' })
+      if (!bot.power.sound || !bot.volume) return res.code(409).send({ error: 'muted' })
+      if (!session.play(sound, bot.volume)) return res.code(409).send({ error: 'soundUnsupported' })
+      return res.code(202).send({ ok: true })
+    },
+  )
   app.post(v + '/robot/target', robotAdmin, async (req, res) => {
     if (req.account.role !== 'admin') return res.code(403).send({ error: 'denied' })
     const { target } = z
@@ -470,7 +549,7 @@ export async function createServer(
         control.release()
         break
       case 'lightsOff':
-        void configure({ lights: '#000000', eyeLight: 0 })
+        void configure({ lights: '#000000', eyeLight: 0, lineLight: 'off' })
         break
       case 'notify':
         log('notification', 'info')
@@ -681,6 +760,16 @@ export async function createServer(
         } else {
           robotLights()
           robotScreen()
+          // After an update the robot comes back with the new version, or with its previous
+          // program if the new one did not start.
+          const session = link?.session
+          if (session && robotUpdate?.state === 'restarting') {
+            const done = session.program === robotUpdate.version
+            robotUpdate.state = done ? 'installed' : 'failed'
+            robotUpdate.reason = done ? null : 'fallback'
+            robotUpdate.time = Date.now()
+            log(done ? 'robotUpdated' : 'robotUpdateFailed', done ? 'ok' : 'warning', session.firmware)
+          }
         }
         void refreshRobot()
           .then(() => control.publish())

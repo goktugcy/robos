@@ -2,10 +2,10 @@
 
 There are two independent CyberPi programs. Upload one at a time.
 
-- [robot.py](robot.py) drives the mBot2 from the RobOS panel over Wi-Fi. The panel fills in its settings. Setup, safety and troubleshooting: [remote driving](../../docs/robot-link.md). Offline tests: `python3 firmware/cyberpi/test_robot.py`.
+- [robot.py](robot.py) drives the mBot2 from the RobOS panel over Wi-Fi. The panel fills in its settings. From version 22 it installs later versions sent over the link, so mBlock is needed only for the first upload. Version 24 is the first that gives way to the uploaded program when an installed version keeps restarting the CyberPi: see [program updates over Wi-Fi](../../docs/robot-link.md#program-updates-over-wi-fi). Setup, safety and troubleshooting: [remote driving](../../docs/robot-link.md). Offline tests: `python3 firmware/cyberpi/test_robot.py`.
 - [sensors.py](sensors.py) and [bridge.py](bridge.py) monitor the sensors over USB without any motion. They are described below.
 
-**robot.py status** — Written for the MicroPython 1.11 runtime of CyberOS 44.01.011 with the modules a read-only probe ([probe.py](probe.py)) found on the board: socket, select, hashlib, binascii, cyberpi.wifi and mbot2. Tests run it on CPython against fake hardware and the real link server. It has not yet run on the board. The wheel signs and the Wi-Fi socket path need the bench test in the guide.
+**robot.py status** — Written for the MicroPython 1.11 runtime of CyberOS 44.01.011 with the modules a read-only probe ([probe.py](probe.py)) found on the board: socket, select, hashlib, binascii, cyberpi.wifi and mbot2. Tests run it on CPython against fake hardware and the real link server. Driving has run on the board since version 14. On the board, version 22 installed version 23 over the link, which then restarted the CyberPi over and over; version 24's start count has not yet run on the board.
 
 ## Sensor monitor
 

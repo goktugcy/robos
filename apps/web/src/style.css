@@ -2811,6 +2811,11 @@ header:has(.padPopover) .estop {
   background: #4aa8ff;
   box-shadow: 0 0 14px #4aa8ff;
 }
+.underglow {
+  width: 150px;
+  height: 10px;
+  border-radius: 6px;
+}
 .swatches {
   display: flex;
   flex-wrap: wrap;

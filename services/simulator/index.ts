@@ -6,6 +6,7 @@ import {
   type Change,
   type Drive,
   type Impact,
+  type LineLight,
   type Screen,
   type Mode,
   type Telemetry,
@@ -46,6 +47,7 @@ export class SimulatedRobotAdapter implements RobotAdapter {
   }
   lights = '#00baff'
   eyeLight = 100
+  lineLight: LineLight = 'off'
   impact: Impact | null = null
   display = 'RobOS'
   screen: Screen = 'status'
@@ -195,6 +197,7 @@ export class SimulatedRobotAdapter implements RobotAdapter {
       volume: power.sound ? this.volume : 0,
       lights: power.lighting ? this.lights : '#000000',
       eyeLight: power.lighting ? this.eyeLight : 0,
+      lineLight: power.lighting ? this.lineLight : 'off',
       impact: this.impact,
       low: this.low,
       threshold: this.threshold,
