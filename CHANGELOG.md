@@ -3,6 +3,8 @@
 ## Unreleased
 
 - Gamepads drive with R2 forward and L2 backward, scaled by trigger pressure, and steer with the left stick, which turns on the spot without throttle. The drive button is gone. The controller vibrates for obstacle stops and knocks, harder for faster and harder impacts, and can be switched off or tested on the Gamepad card.
+- **Display** chooses what the mBot2's CyberPi screen shows: connection and battery, the screen text or nothing. Until now the text reached only the simulator. The robot redraws only while its wheels stand still, and status changes at most once a minute.
+- Robot program version 17 reads the line sensor only while the fill light under the mBot2 is off. Makeblock's API notes that the sensor sets its fill lights itself when it senses, so the line readings had undone the chosen colour.
 - Robot program version 16 sets the CyberPi's LEDs to the colour chosen under **Lighting → CyberPi LEDs**, which until now changed only the simulator, and keeps them red after a stop with button A. It tries both documented names of the fill light calls and prints the one it used on the USB console.
 - Robot program version 15 lights both eyes of the ultrasonic sensor, sets their brightness and the fill light under the mBot2 from **Lighting → mBot2 lights**, and reports obstacle stops and knocks over the robot link.
 

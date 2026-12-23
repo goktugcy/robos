@@ -50,7 +50,7 @@ import { Vision } from './vision'
 import { Rules, savedRules } from './rules'
 import { robotLink, type RobotLink } from './link'
 import { DriveSwitch, PhysicalRobotAdapter } from './physical'
-import { suspended } from '@robos/shared'
+import { screenLines, suspended } from '@robos/shared'
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 const web = join(root, 'apps/web/dist')
 export async function createServer(
@@ -289,6 +289,17 @@ export async function createServer(
     const on = bot.power.lighting
     link?.session?.lights(on ? bot.eyeLight : 0, on ? bot.lineLight : 'off', on ? bot.lights : '#000000')
   }
+  // The CyberPi's screen: the link and battery state, the display text or nothing. Power modes
+  // without screen brightness leave it blank.
+  function robotScreen() {
+    const session = link?.session
+    if (!session) return
+    const screen = bot.power.brightness ? bot.screen : 'off',
+      battery = session.latest?.readings.battery ?? null
+    // The robot reports its battery first. Waiting for it saves a redraw a minute later.
+    if (screen === 'status' && battery === null && Date.now() - session.opened < 10000) return
+    session.screen(screen, screenLines(screen, bot.display, { battery, mode: bot.mode }))
+  }
   function configure(change: Change) {
     if (
       change.mode ||
@@ -317,6 +328,7 @@ export async function createServer(
       log(change.stale ? 'stale' : 'restored', change.stale ? 'warning' : 'ok')
     if (change.lights) log('lighting', 'info', bot.lights)
     robotLights()
+    robotScreen()
     settings = {
       mode: bot.mode,
       custom: bot.custom,
@@ -324,6 +336,7 @@ export async function createServer(
       eyeLight: bot.eyeLight,
       lineLight: bot.lineLight,
       display: bot.display,
+      screen: bot.screen,
       volume: bot.volume,
       threshold: bot.threshold,
       low: bot.low,
@@ -618,6 +631,7 @@ export async function createServer(
     setInterval(() => {
       const s = snapshot()
       const { live, battery } = sensorView(s)
+      robotScreen()
       const status =
         !live || battery === null ? '' : battery <= 5 ? 'critical' : battery <= s.low ? 'low' : ''
       if (status && warning !== status) log(status, status === 'critical' ? 'critical' : 'warning')
@@ -659,7 +673,10 @@ export async function createServer(
         if (ended) {
           robotDrop = { time: Date.now(), reason: ended.summary() }
           robotInfo = ended.info ?? robotInfo
-        } else robotLights()
+        } else {
+          robotLights()
+          robotScreen()
+        }
         void refreshRobot()
           .then(() => control.publish())
           .catch((err) => app.log.error(err))

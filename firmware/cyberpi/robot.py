@@ -52,7 +52,7 @@ except ImportError:
 
 LINK = "2"
 KEY_FILE = "/flash/robos_link.txt"
-VERSION = "16"
+VERSION = "17"
 # The robot stops on its own when commands stop, the link goes quiet or button A is pressed.
 WATCHDOG_MS = 300
 SILENCE_MS = 3000
@@ -85,6 +85,11 @@ BUMP_GAP_MS = 400
 # Fill light colours of the quad RGB sensor under the robot, as the server names them.
 LINE_LIGHTS = ("off", "white", "red", "green", "blue", "yellow", "cyan", "purple")
 HEX = "0123456789abcdef"
+# What the screen shows during a session: the link and battery state or a text, both as lines
+# from the server, or nothing. A redraw holds up the CyberPi calls for up to seconds, so the
+# screen changes only while the wheels stand still, SCREEN_AFTER_MS after they last turned.
+SCREENS = ("status", "text", "off")
+SCREEN_AFTER_MS = 2000
 # Makeblock documents that a positive power turns each output shaft counterclockwise,
 # so the right wheel needs the opposite sign to roll forward. Confirm with lifted wheels.
 LEFT_SIGN = 1
@@ -247,6 +252,17 @@ def colour(text):
     return (int(text[0:2], 16), int(text[2:4], 16), int(text[4:6], 16))
 
 
+# Up to eight lines of up to 24 printable ASCII characters, separated by "~".
+def screen_lines(text):
+    lines = text.split("~") if text else []
+    if len(lines) > 8:
+        raise Closed("frame")
+    for line in lines:
+        if len(line) > 24 or [c for c in line if not 32 <= ord(c) <= 125 or c == "|"]:
+            raise Closed("frame")
+    return lines
+
+
 def whole_number(text, low, high):
     try:
         value = int(text)
@@ -261,6 +277,8 @@ def whole_number(text, low, high):
 # so the screen changes only outside a session. The LEDs show the link state instead: blue
 # while connecting, amber offline, then the colour chosen in RobOS, and red after button A.
 screen = []
+# The screen mode the server chose last, which the program keeps between sessions.
+screen_mode = None
 
 
 def show(*lines):
@@ -365,6 +383,10 @@ class Sensors:
         self.jobs = [(2, 0)] + [(g, p) for g in range(len(GROUPS)) for p in range(len(GROUPS[g][2])) if g != 2]
         self.turn = 0
         self.distance = None
+        # Makeblock's API notes that the quad RGB sensor sets its fill lights itself when it
+        # senses, so a line reading would undo the colour chosen in RobOS. The line is read
+        # only while the fill light is off.
+        self.lined = True
 
     # A group with a missing value is sent as missing.
     def values(self):
@@ -380,8 +402,12 @@ class Sensors:
 
     # Reads the next value and returns its group name.
     def tick(self):
-        g, p = self.jobs[self.turn]
-        self.turn = (self.turn + 1) % len(self.jobs)
+        while True:
+            g, p = self.jobs[self.turn]
+            self.turn = (self.turn + 1) % len(self.jobs)
+            if self.lined or GROUPS[g][0] != "line":
+                break
+            self.parts[g][p] = "-"
         reader = GROUPS[g][2][p]
         if reader:
             self.parts[g][p] = read(reader)
@@ -528,8 +554,10 @@ class Driver:
         # LEDs stay green until the server sends it.
         self.todo = []
         self.colour = (0, 40, 0)
-        # When the wheels last turned and with what power, for the hits.
-        self.moved = now - SHAKE_AFTER_MS
+        # The screen to draw once the wheels stand still.
+        self.drawing = None
+        # When the wheels last turned and with what power, for the hits and the screen.
+        self.moved = now - SCREEN_AFTER_MS
         self.power = 0
         self.bumped = now - BUMP_GAP_MS
         self.peak = 0
@@ -571,7 +599,10 @@ class Driver:
         elif kind == "L" and len(parts) == 5 and parts[3] in LINE_LIGHTS:
             level, color = whole_number(parts[2], 0, 100), parts[3]
             self.colour = colour(parts[4])
+            self.sensors.lined = color == "off"
             self.todo = [lambda: eyes(level), lambda: line_light(color), self.glow]
+        elif kind == "W" and len(parts) == 4 and parts[2] in SCREENS:
+            self.drawing = (parts[2], screen_lines(parts[3]))
         else:
             raise Closed("frame")
 
@@ -652,6 +683,8 @@ class Driver:
         if self.todo and not self.forward:
             return "lights"
         driving = self.deadline is not None
+        if self.drawing and not driving and ticks_diff(now, self.moved) >= SCREEN_AFTER_MS:
+            return "screen"
         tasks = [
             ("button", self.button, BUTTON_MS),
             ("range", self.ranged, RANGE_MS if self.forward else IDLE_RANGE_MS),
@@ -687,12 +720,23 @@ class Driver:
         elif name == "shake":
             self.shaken = now
             self.shake(now)
+        elif name == "screen":
+            self.draw()
         else:
             self.swept = now
             self.sensors.tick()
         took = ticks_diff(ticks_ms(), start)
         self.calls += took
         self.slowest = max(self.slowest, took)
+
+    # show() waits until the CyberPi has drawn, so the console line gives the real cost.
+    def draw(self):
+        global screen_mode
+        start = ticks_ms()
+        screen_mode, lines = self.drawing
+        self.drawing = None
+        show(*lines)
+        print("RobOS screen", screen_mode, ticks_diff(ticks_ms(), start), "ms")
 
     # A knock while driving or just after: hitting something, or something hitting the robot.
     def shake(self, now):
@@ -765,6 +809,13 @@ def session(link, wheels, sensors):
     while True:
         driver.service()
         driver.step(ticks_ms())
+
+
+# In status mode the screen says when the link is down. The drawing holds up the reconnect,
+# which waits a second or more anyway.
+def offline(reason):
+    if screen_mode == "status":
+        show("RobOS offline", reason, SERVER_HOST)
 
 
 def wifi():
@@ -890,9 +941,9 @@ def run():
         except Exception as error:
             # Any other failure, including a fault in this program, ends only the session.
             last = clean(str(error), 32) if type(error) is Closed else why(error)
-            # The screen is left alone: drawing may hold up the next session.
             print("RobOS offline", last)
             led(30, 20, 0)
+            offline(last)
         finally:
             wheels.stop()
             if sock:

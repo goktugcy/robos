@@ -7,6 +7,7 @@ import {
   type Drive,
   type Impact,
   type LineLight,
+  type Screen,
   type Mode,
   type Telemetry,
 } from '@robos/protocol'
@@ -49,6 +50,7 @@ export class SimulatedRobotAdapter implements RobotAdapter {
   lineLight: LineLight = 'white'
   impact: Impact | null = null
   display = 'RobOS'
+  screen: Screen = 'status'
   volume = 25
   emergency = false
   lease: string | null = null
@@ -191,6 +193,7 @@ export class SimulatedRobotAdapter implements RobotAdapter {
       power,
       custom: this.custom,
       display: power.brightness ? this.display : '',
+      screen: this.screen,
       volume: power.sound ? this.volume : 0,
       lights: power.lighting ? this.lights : '#000000',
       eyeLight: power.lighting ? this.eyeLight : 0,

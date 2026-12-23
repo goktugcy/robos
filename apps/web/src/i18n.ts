@@ -286,7 +286,7 @@ lights|CyberPi LEDs|CyberPi LED'leri
 lightsHelp|The CyberPi's five LEDs take this colour while the mBot2 is connected. After a stop with button A they stay red until button B.|mBot2 bağlıyken CyberPi'nin beş LED'i bu renge döner. A düğmesiyle durdurulunca B'ye basılana kadar kırmızı kalır.
 color|Color|Renk
 robotLights|mBot2 lights|mBot2 ışıkları
-robotLightsHelp|Sent to the mBot2 whenever it is connected. Power modes without lighting turn them off.|mBot2 her bağlandığında ona gönderilir. Aydınlatmanın kapalı olduğu güç modları bunları söndürür.
+robotLightsHelp|Sent to the mBot2 whenever it is connected. Power modes without lighting turn them off. The eyes are blue LEDs: only their brightness changes. While the light under the robot is on, the line sensor is not read, because reading it takes over the light.|mBot2 her bağlandığında ona gönderilir. Aydınlatmanın kapalı olduğu güç modları bunları söndürür. Gözler mavi LED'dir; yalnızca parlaklıkları değişir. Alttaki ışık yanarken çizgi sensörü okunmaz, çünkü okuma ışığın kontrolünü alır.
 eyeLight|Distance sensor eyes|Mesafe sensörü gözleri
 lineLight|Light under the robot|Robotun altındaki ışık
 lineOff|Off|Kapalı
@@ -301,6 +301,11 @@ volume|Speaker volume|Hoparlör sesi
 tone|Play test tone in browser|Tarayıcıda test sesi çal
 clear|Clear screen|Ekranı temizle
 text|Screen text|Ekran metni
+screenShows|The screen shows|Ekranda gösterilen
+screenStatus|Connection and battery|Bağlantı ve şarj
+screenText|Text|Metin
+screenOff|Nothing|Hiçbir şey
+screenHelp|On the mBot2, the CyberPi redraws only while the wheels stand still, because a redraw holds it up for up to a few seconds. The status redraws at most once a minute. Letters are shown without accents.|mBot2'de CyberPi ekranı yalnızca tekerler dururken yeniden çizer, çünkü çizim onu birkaç saniyeye kadar bekletebilir. Durum en fazla dakikada bir yenilenir. Harfler aksansız gösterilir.
 quiet|Drive, lights, display and sound are disabled in this mode.|Bu modda sürüş, ışıklar, ekran ve ses kapalı.
 offHelp|The simulator disconnects CyberPi. Physical devices cannot be remotely powered on.|Simülatör CyberPi bağlantısını keser. Fiziksel cihazlar uzaktan açılamaz.
 users|Local users|Yerel kullanıcılar

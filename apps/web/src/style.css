@@ -1215,6 +1215,7 @@ input {
   color: var(--blue);
   font: 20px var(--mono);
   overflow-wrap: anywhere;
+  text-align: center;
 }
 .single {
   max-width: 1180px;

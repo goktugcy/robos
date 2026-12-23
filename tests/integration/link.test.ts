@@ -12,6 +12,7 @@ import { WebSocket } from 'ws'
 import { createServer } from '@robos/api'
 import { robotId, sensorView, TTL, type Kind, type State } from '@robos/protocol'
 import { deriveKey, linkVersion, proof, readings, RobotSession } from '../../apps/api/src/link'
+import { screenLines } from '../../packages/shared'
 
 const data = mkdtempSync(join(tmpdir(), 'robos-link-'))
 const firmware = fileURLToPath(new URL('../../firmware/cyberpi', import.meta.url))
@@ -139,6 +140,15 @@ test('pairs the CyberPi program over the link, drives it under a lease and stops
   await until(() => events.some((e) => e[0] === 'line' && e[1] === 'red'))
   await until(() => events.some((e) => e.join() === 'led,255,136,0'))
   expect(await state()).toMatchObject({ eyeLight: 40, lineLight: 'red' })
+  // The screen shows the link and battery state, then the display text without accents.
+  await until(() => events.some((e) => e.join() === 'screen,Battery 75%'))
+  const text = { screen: 'text', display: 'Merhaba dünya, ışıklı İstanbul' }
+  expect((await call('PATCH', '/settings', text)).status).toBe(200)
+  await until(() => events.some((e) => e.join() === 'screen,isikli Istanbul'))
+  expect(events.filter((e) => e[0] === 'screen').slice(-2)).toEqual([
+    ['screen', 'Merhaba dunya,'],
+    ['screen', 'isikli Istanbul'],
+  ])
   // Battery and encoders are slow reads, refreshed one per report.
   await until(async () => (await state()).hardware?.readings.encoderAngles?.[1] === 2469134)
   await until(async () => (await state()).robot.rtt !== null)
@@ -290,6 +300,38 @@ test('sends lights only to programs that know them, and only when they change', 
   expect(session.lights(40, 'red', '#ff8800')).toBe(false)
   expect(session.lights(40, 'red', 'nope')).toBe(true)
   expect(written.slice(2)).toEqual(['L|1|40|red|ff8800\n', 'L|2|40|red|000000\n'])
+})
+
+test('sends the screen only to programs that know it, seldom for status changes', () => {
+  const written: string[] = []
+  const socket = { destroyed: false, write: (text: string) => written.push(text) }
+  const open = (firmware: string) =>
+    new RobotSession(randomUUID(), firmware, ['distance'], socket as never)
+  expect(open('robot16-44.01.011').screen('text', ['Hi'])).toBe(false)
+  const session = open('robot17-44.01.011')
+  const status = (battery: number | null) => screenLines('status', '', { battery, mode: 'eco' })
+  expect(status(76)).toEqual(['RobOS online', 'Battery 75%', 'Mode eco', 'A stop, B release'])
+  expect(session.screen('status', status(76), 1000)).toBe(true)
+  expect(session.screen('status', status(76), 2000)).toBe(false)
+  // A battery change waits a minute; a change of mode or text does not.
+  expect(session.screen('status', status(null), 30000)).toBe(false)
+  expect(session.screen('status', status(null), 61000)).toBe(true)
+  expect(
+    session.screen(
+      'text',
+      screenLines('text', 'a|b~c  ğüşiöçı ' + 'x'.repeat(20), { battery: 1, mode: 'eco' }),
+      61001,
+    ),
+  ).toBe(true)
+  expect(session.screen('off', [], 61002)).toBe(true)
+  expect(session.screen('text', ['é'], 61003)).toBe(false)
+  expect(session.screen('text', ['a'.repeat(25)], 61004)).toBe(false)
+  expect(written).toEqual([
+    'W|1|status|RobOS online~Battery 75%~Mode eco~A stop, B release\n',
+    'W|2|status|RobOS online~Battery -~Mode eco~A stop, B release\n',
+    'W|3|text|a/b/c gusioci~xxxxxxxxxxxxxxxx~xxxx\n',
+    'W|4|off|\n',
+  ])
 })
 
 test('decodes the shared sensor wire format', () => {

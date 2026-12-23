@@ -309,7 +309,7 @@ class TestRobot(unittest.TestCase):
         body = self.wire.sent[-1]
         self.assertRegex(
             body,
-            r"^I\|3\|v16 up=6 last=silent-3012ms n=13 sh=0 gap=\d+ win=5001 rx=0 tx=0 io=\d+ max=\d+ mo=0$",
+            r"^I\|3\|v17 up=6 last=silent-3012ms n=13 sh=0 gap=\d+ win=5001 rx=0 tx=0 io=\d+ max=\d+ mo=0$",
         )
         self.assertLessEqual(len(body.split("|")[2]), 96)
 
@@ -402,7 +402,7 @@ class TestRobot(unittest.TestCase):
             robot.check()
         self.assertEqual(len(lines), 1)
         self.assertRegex(
-            lines[0], r"^RobOS check v16 mhz=\S+ free=\S+ lost=3 sha=\d+us hmac=\d+us lock=\d+us$"
+            lines[0], r"^RobOS check v17 mhz=\S+ free=\S+ lost=3 sha=\d+us hmac=\d+us lock=\d+us$"
         )
 
     def sent(self, kind):
@@ -444,6 +444,64 @@ class TestRobot(unittest.TestCase):
         lines = []
         self.robot.print = lambda *parts: lines.append(" ".join(str(p) for p in parts))
         return lines
+
+    def test_the_line_is_read_only_while_the_fill_light_is_off(self):
+        sensors = self.driver.sensors
+        line = [g[0] for g in self.robot.GROUPS].index("line")
+        reads = []
+        self.robot.mbuild.quad_rgb_sensor.is_line = lambda channel, index: reads.append(channel)
+        for _ in range(len(sensors.jobs)):
+            sensors.tick()
+        self.assertEqual(reads, ["L2", "L1", "R1", "R2"])
+        self.driver.handle("L|1|40|white|ffffff", 1000)
+        for _ in range(2 * len(sensors.jobs)):
+            self.assertNotEqual(sensors.tick(), "line")
+        self.assertEqual(len(reads), 4)
+        self.assertEqual(sensors.values()[line], "-")
+        self.driver.handle("L|2|40|off|ffffff", 1001)
+        for _ in range(len(sensors.jobs)):
+            sensors.tick()
+        self.assertEqual(len(reads), 8)
+
+    def test_the_screen_is_drawn_only_while_the_wheels_stand_still(self):
+        lines = self.console()
+        self.driver.handle("D|1|30|30|250", 1000)
+        self.driver.handle("W|2|text|Merhaba~dunya", 1000)
+        for t in range(1000, 1200, 20):
+            self.driver.step(t)
+            self.driver.heard = t
+        self.assertEqual(self.hw.screen, [])
+        self.driver.handle("S|3", 1200)
+        for t in range(1200, 3100, 50):
+            self.driver.step(t)
+            self.driver.heard = t
+        self.assertEqual(self.hw.screen, [])
+        for t in range(3200, 3400, 50):
+            self.driver.step(t)
+            self.driver.heard = t
+        self.assertEqual(self.hw.screen, ["Merhaba", "dunya"])
+        self.assertEqual(self.robot.screen_mode, "text")
+        self.assertRegex(lines[-1], r"^RobOS screen text \d+ ms$")
+        self.driver.handle("W|4|off|", 3400)
+        self.driver.step(3400)
+        self.assertEqual(self.hw.screen, [])
+        for bad in (
+            "W|5|blink|x",
+            "W|6|text|" + "a" * 25,
+            "W|7|text|" + "~".join("abcdefghi"),
+            "W|8|text|caf\u00e9",
+            "W|9|text",
+        ):
+            with self.assertRaises(self.robot.Closed):
+                self.driver.handle(bad, 3500)
+
+    def test_the_status_screen_says_when_the_link_is_down(self):
+        self.robot.screen_mode = "text"
+        self.robot.offline("silent")
+        self.assertEqual(self.hw.screen, [])
+        self.robot.screen_mode = "status"
+        self.robot.offline("silent")
+        self.assertEqual(self.hw.screen, ["RobOS offline", "silent", self.robot.SERVER_HOST])
 
     def test_older_fill_light_calls_are_used_when_the_new_ones_are_missing(self):
         lines = self.console()
@@ -643,6 +701,16 @@ def interop():
             print(json.dumps(["led"] + list(item)), flush=True)
 
     hw.leds = Lights()
+
+    # Each console line, as ["screen", text].
+    console = robot.cyberpi.console
+    println = console.println
+
+    def report(text):
+        println(text)
+        print(json.dumps(["screen", text]), flush=True)
+
+    console.println = report
     for _ in range(2):
         sock = robot.socket.socket()
         sock.settimeout(5)

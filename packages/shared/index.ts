@@ -8,6 +8,7 @@ import {
   type Change,
   type Impact,
   type Mode,
+  type Screen,
 } from '@robos/protocol'
 export interface RobotAdapter {
   readonly capabilities: Capability[]
@@ -73,4 +74,39 @@ export function rumble({ speed, strength }: Pick<Impact, 'speed' | 'strength'>) 
 }
 export function percentile(values: number[], p: number) {
   return values.length ? [...values].sort((a, b) => a - b)[Math.ceil(p * values.length) - 1] : null
+}
+
+// The robot link carries printable ASCII without its separators | and ~, and the CyberPi's
+// console font has no Turkish letters, so accents are dropped.
+export function ascii(text: string) {
+  return text
+    .replace(/ı/g, 'i')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[|~]/g, '/')
+    .replace(/[^\x20-\x7d]/g, '?')
+}
+// Lines of at most `width` characters, broken between words where possible.
+export function wrap(text: string, width = 16, rows = 6) {
+  const lines: string[] = []
+  for (const word of text.split(/\s+/).filter(Boolean))
+    for (let i = 0; i < word.length; i += width) {
+      const part = word.slice(i, i + width),
+        last = lines.length - 1
+      if (i === 0 && last >= 0 && lines[last].length + 1 + part.length <= width)
+        lines[last] += ' ' + part
+      else lines.push(part)
+    }
+  return lines.slice(0, rows)
+}
+// The CyberPi screen's lines for a mode. The battery is rounded to 5 % so that it redraws seldom.
+export function screenLines(
+  screen: Screen,
+  text: string,
+  status: { battery: number | null; mode: Mode },
+) {
+  if (screen === 'off') return []
+  if (screen === 'text') return wrap(ascii(text))
+  const battery = status.battery === null ? '-' : Math.round(status.battery / 5) * 5 + '%'
+  return ['RobOS online', 'Battery ' + battery, 'Mode ' + status.mode, 'A stop, B release']
 }

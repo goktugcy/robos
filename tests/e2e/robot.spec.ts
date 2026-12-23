@@ -82,6 +82,24 @@ test('administrator creates the robot program, the robot pairs and drives from P
     await expect.poll(() => events.some((e) => e.join() === 'led,255,136,0')).toBe(true)
     await page.screenshot({ path: test.info().outputPath('robot-lights.png'), fullPage: true })
 
+    // The CyberPi screen shows the status first, then the chosen text.
+    await expect.poll(() => events.some((e) => e.join() === 'screen,RobOS online')).toBe(true)
+    await page.locator('nav a[href="/display"]').click()
+    await page
+      .getByRole('radiogroup', { name: 'The screen shows' })
+      .getByRole('radio', { name: 'Text' })
+      .click()
+    await page.getByLabel('Screen text').fill('Merhaba dünya')
+    await page.getByRole('button', { name: 'Save' }).click()
+    await expect.poll(() => events.some((e) => e.join() === 'screen,Merhaba dunya')).toBe(true)
+    const shows = page.getByRole('radiogroup', { name: 'The screen shows' })
+    await expect(shows.getByRole('radio', { name: 'Text' })).toHaveAttribute('aria-checked', 'true')
+    await expect(shows.getByRole('radio', { name: 'Connection and battery' })).toHaveAttribute(
+      'aria-checked',
+      'false',
+    )
+    await page.screenshot({ path: test.info().outputPath('robot-screen.png'), fullPage: true })
+
     await page.goto(origin + '/sensors')
     const live = page.locator('.liveSensors')
     await expect(live.getByRole('heading', { name: 'Sensors · mBot2' })).toBeVisible()

@@ -6,6 +6,7 @@ import {
   lineLights,
   role,
   sensorView,
+  screens,
   type Action,
   type Change,
   type LineLight,
@@ -13,7 +14,7 @@ import {
   type State,
   type User,
 } from '@robos/protocol'
-import { suspended, percentile } from '@robos/shared'
+import { suspended, percentile, screenLines } from '@robos/shared'
 import { Button } from '@robos/ui'
 import {
   Activity,
@@ -330,7 +331,8 @@ function RobotLights({ s, disabled }: { s: State; disabled: boolean }) {
 }
 function Devices({ page, s, user }: Props) {
   const [color, setColor] = useState(s.lights),
-    [text, setText] = useState(s.display)
+    [text, setText] = useState(s.display),
+    [screen, setScreen] = useState(s.screen)
   const blocked =
     page === 'lighting' ? !s.power.lighting : page === 'audio' ? !s.power.sound : !s.power.brightness
   const disabled = user.role !== 'admin' || blocked || !usable(s)
@@ -410,14 +412,40 @@ function Devices({ page, s, user }: Props) {
               <Monitor />
               CyberPi
             </h2>
+            <p>{t('screenHelp')}</p>
             <div className="screen" style={{ filter: 'brightness(' + s.power.brightness + '%)' }}>
-              {s.display}
+              <div>
+                {screenLines(screen, text, { battery: sensorView(s).battery, mode: s.mode }).map(
+                  (line, i) => (
+                    <div key={i}>{line}</div>
+                  ),
+                )}
+              </div>
+            </div>
+            <div role="radiogroup" aria-label={t('screenShows')} className="swatches">
+              <span>{t('screenShows')}</span>
+              {screens.map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  role="radio"
+                  aria-checked={screen === m}
+                  onClick={() => setScreen(m)}
+                >
+                  {t('screen' + m[0].toUpperCase() + m.slice(1))}
+                </button>
+              ))}
             </div>
             <label>
               {t('text')}
-              <input value={text} maxLength={80} onChange={(e) => setText(e.target.value)} />
+              <input
+                value={text}
+                maxLength={80}
+                disabled={screen !== 'text'}
+                onChange={(e) => setText(e.target.value)}
+              />
             </label>
-            {controls({ display: text })}
+            {controls({ screen, display: text })}
             <Button
               onClick={() => {
                 setText('')

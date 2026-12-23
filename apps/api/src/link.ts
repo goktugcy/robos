@@ -2,6 +2,7 @@ import { createServer, type AddressInfo, type Server, type Socket } from 'node:n
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import {
   lineLights,
+  type Screen,
   linkStates,
   measurements,
   type Impact,
@@ -146,6 +147,19 @@ export class RobotSession {
     if (this.program < 15 || body === this.shown || !lineLights.includes(line)) return false
     this.shown = body
     return this.frame('L|' + ++this.outbound + '|' + body)
+  }
+  private drawn = ''
+  private drawnAt = 0
+  // The screen's mode and lines, from version 17. A redraw holds the robot up for up to
+  // seconds, so only a change is sent, and a change of the status lines at most once a minute.
+  screen(mode: Screen, lines: string[], now = Date.now()) {
+    const body = mode + '|' + lines.join('~')
+    if (this.program < 17 || body === this.drawn) return false
+    if (mode === 'status' && this.drawn.startsWith('status|') && now - this.drawnAt < 60000) return false
+    if (lines.length > 8 || !lines.every((line) => /^[\x20-\x7b\x7d]{0,24}$/.test(line))) return false
+    this.drawn = body
+    this.drawnAt = now
+    return this.frame('W|' + ++this.outbound + '|' + body)
   }
   // The robot answers a ping with an immediate report, which gives the round trip.
   ping() {
