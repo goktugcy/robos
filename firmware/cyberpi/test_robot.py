@@ -15,12 +15,25 @@ from unittest.mock import patch
 
 
 class Hardware:
-    def __init__(self, distance=80):
+    def __init__(self, distance=80, knock=None):
         self.distance = distance
         self.keys = set()
         self.calls = []
         self.screen = []
         self.leds = []
+        self.shake = 0
+        # When set, the shake strength while the wheels turn, as if driving over a bump.
+        self.knock = knock
+
+    def drive(self, left, right):
+        self.calls.append(("power", left, right))
+        if self.knock is not None:
+            self.shake = self.knock if left or right else 0
+
+    def halt(self):
+        self.calls.append(("stop",))
+        if self.knock is not None:
+            self.shake = 0
 
     def modules(self):
         hw = self
@@ -38,15 +51,23 @@ class Hardware:
             get_yaw=lambda: 91.5,
             get_acc=lambda axis: -9.81 if axis == "z" else 0,
             get_gyro=lambda axis: 0,
+            get_shakeval=lambda: hw.shake,
             controller=Module(is_press=lambda key: key in hw.keys),
         )
         sensors = Module(
-            ultrasonic2=Module(get=lambda index: hw.distance),
-            quad_rgb_sensor=Module(is_line=lambda channel, index: channel in ("L1", "R1")),
+            ultrasonic2=Module(
+                get=lambda index: hw.distance,
+                set_bri=lambda level, led, index: hw.calls.append(("eyes", level, led)),
+            ),
+            quad_rgb_sensor=Module(
+                is_line=lambda channel, index: channel in ("L1", "R1"),
+                set_led=lambda color, index: hw.calls.append(("line", color)),
+                off_led=lambda index: hw.calls.append(("line", "off")),
+            ),
         )
         motors = Module(
-            drive_power=lambda left, right: hw.calls.append(("power", left, right)),
-            EM_stop=lambda port: hw.calls.append(("stop",)),
+            drive_power=lambda left, right: hw.drive(left, right),
+            EM_stop=lambda port: hw.halt(),
             EM_get_angle=lambda port: 1234567 * port,
             EM_get_speed=lambda port: 0,
         )
@@ -288,7 +309,7 @@ class TestRobot(unittest.TestCase):
         body = self.wire.sent[-1]
         self.assertRegex(
             body,
-            r"^I\|3\|v14 up=6 last=silent-3012ms n=13 gap=\d+ win=5001 rx=0 tx=0 io=\d+ max=\d+ mo=0$",
+            r"^I\|3\|v15 up=6 last=silent-3012ms n=13 sh=0 gap=\d+ win=5001 rx=0 tx=0 io=\d+ max=\d+ mo=0$",
         )
         self.assertLessEqual(len(body.split("|")[2]), 96)
 
@@ -381,8 +402,102 @@ class TestRobot(unittest.TestCase):
             robot.check()
         self.assertEqual(len(lines), 1)
         self.assertRegex(
-            lines[0], r"^RobOS check v14 mhz=\S+ free=\S+ lost=3 sha=\d+us hmac=\d+us lock=\d+us$"
+            lines[0], r"^RobOS check v15 mhz=\S+ free=\S+ lost=3 sha=\d+us hmac=\d+us lock=\d+us$"
         )
+
+    def sent(self, kind):
+        return [text for text in self.wire.sent if text.startswith(kind + "|")]
+
+    def test_both_eyes_light_up(self):
+        self.robot.eyes(100)
+        self.assertEqual(self.hw.calls, [("eyes", 100, "all")])
+
+    def test_light_frames_set_the_eyes_and_the_fill_light_one_call_per_turn(self):
+        self.driver.handle("L|1|40|red", 1000)
+        self.driver.step(1000)
+        self.assertEqual(self.hw.calls, [("eyes", 40, "all")])
+        self.driver.step(1001)
+        self.assertEqual(self.hw.calls, [("eyes", 40, "all"), ("line", "red")])
+        self.driver.handle("L|2|0|off", 1002)
+        self.driver.step(1002)
+        self.driver.step(1003)
+        self.assertEqual(self.hw.calls[2:], [("eyes", 0, "all"), ("line", "off")])
+        for bad in ("L|3|101|red", "L|4|50|pink", "L|5|x|red", "L|6|50"):
+            with self.assertRaises(self.robot.Closed):
+                self.driver.handle(bad, 1004)
+
+    def test_a_failing_light_call_ends_nothing(self):
+        lines = []
+        self.robot.print = lambda *parts: lines.append(" ".join(str(p) for p in parts))
+
+        def broken(color, index):
+            raise TypeError("color")
+
+        self.robot.mbuild.quad_rgb_sensor.set_led = broken
+        self.driver.handle("L|1|40|red", 1000)
+        self.driver.step(1000)
+        self.driver.step(1001)
+        self.assertEqual(lines, ["RobOS light TypeError:color"])
+        self.assertEqual(self.driver.todo, [])
+
+    def test_lights_wait_while_driving_forward(self):
+        self.driver.handle("D|1|30|30|250", 1000)
+        self.driver.handle("L|2|40|red", 1000)
+        self.driver.step(1000)
+        self.driver.step(1100)
+        self.assertNotIn(("eyes", 40, "all"), self.hw.calls)
+        self.driver.handle("S|3", 1150)
+        self.driver.step(1150)
+        self.driver.step(1151)
+        self.assertIn(("eyes", 40, "all"), self.hw.calls)
+
+    def test_an_obstacle_stop_while_driving_forward_is_a_hit(self):
+        self.driver.handle("D|1|30|30|250", 1000)
+        self.driver.step(1000)
+        self.hw.distance = 10
+        self.driver.step(1050)
+        self.driver.step(1100)
+        self.assertEqual(self.driver.state, "obstacle")
+        self.assertEqual([text.split("|")[2:] for text in self.sent("H")], [["obstacle", "30", "0"]])
+        # A forward command in front of the obstacle moves nothing, so it is no hit.
+        self.driver.handle("D|2|30|30|250", 1110)
+        self.driver.step(1110)
+        self.assertEqual(len(self.sent("H")), 1)
+
+    def test_a_knock_around_motion_is_a_hit_with_its_strength(self):
+        # At rest the shake strength is not read at all.
+        self.hw.shake = 90
+        for t in range(1000, 1400, 20):
+            self.driver.step(t)
+        self.assertEqual(self.sent("H"), [])
+        self.hw.shake = 10
+        for t in range(1400, 1600, 20):
+            self.driver.handle("D|%d|-40|-40|250" % t, t)
+            self.driver.step(t)
+        self.assertEqual(self.sent("H"), [])
+        # A knock while reversing: reported once, with the wheel power, then not again at once.
+        self.hw.shake = 55
+        for t in range(1600, 1800, 20):
+            self.driver.handle("D|%d|-40|-40|250" % t, t)
+            self.driver.step(t)
+        self.assertEqual([text.split("|")[2:] for text in self.sent("H")], [["bump", "40", "55"]])
+        self.assertEqual(self.driver.peak, 55)
+        # Shortly after the wheels stop it still counts, and later it is no longer read.
+        self.driver.handle("S|2000", 2000)
+        for t in range(2000, 2300, 20):
+            self.driver.step(t)
+            self.driver.heard = t
+        self.assertEqual(len(self.sent("H")), 2)
+        self.driver.collected = 10**9
+        count = len(self.hw.calls)
+        reads = []
+        self.robot.cyberpi.get_shakeval = lambda: reads.append(1) or 90
+        for t in range(3000, 3600, 20):
+            self.driver.step(t)
+            self.driver.heard = t
+        self.assertEqual(reads, [])
+        self.assertEqual(len(self.sent("H")), 2)
+        self.assertEqual(len(self.hw.calls), count)
 
     def test_notes_carry_only_characters_the_server_accepts(self):
         self.assertEqual(self.robot.why(OSError(104, "ECONNRESET")), "OSError:-Errno-104--ECONNRESET")
@@ -450,7 +565,8 @@ def interop():
     # Arguments: a program file, a key file, then optionally a port, robot id and token
     # that replace the program's own settings.
     path, key_file = sys.argv[2:4]
-    hw = Hardware()
+    # Driving shakes the fake CyberPi, so the server also receives knocks.
+    hw = Hardware(knock=55)
     robot = load(hw, path)
     # Standard output carries the JSON events for the Node test; console lines go aside.
     robot.print = lambda *parts: print(*parts, file=sys.stderr)
@@ -475,7 +591,7 @@ def interop():
         sock.connect(("127.0.0.1", port))
         link = robot.Link(sock)
         try:
-            robot.handshake(link, "robot1-test")
+            robot.handshake(link, "robot%s-test" % robot.VERSION)
             print(json.dumps(["online"]), flush=True)
             robot.session(link, robot.Wheels(), robot.Sensors())
         except robot.Refused as reason:

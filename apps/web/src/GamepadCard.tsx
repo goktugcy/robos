@@ -1,12 +1,14 @@
 import { useEffect, useState } from 'react'
-import { Gamepad2, Info, SlidersHorizontal, Timer } from 'lucide-react'
-import { usePad, type Controller } from './gamepad'
-import LivePad, { buttonName } from './LivePad'
+import { Gamepad2, Info, SlidersHorizontal, Timer, Vibrate } from 'lucide-react'
+import { Button } from '@robos/ui'
+import { samplePad, usePad, type Controller } from './gamepad'
+import { vibrate } from './haptics'
+import LivePad from './LivePad'
 import { Range } from './Range'
 import './gamepad-card.css'
 import i18n, { t } from './i18n'
 
-type Preferences = { button: number; dead: number; sensitivity: number; invert: boolean }
+type Preferences = { dead: number; sensitivity: number; invert: boolean; vibrate: boolean }
 
 function Duration({ since }: { since: number }) {
   const [now, setNow] = useState(Date.now)
@@ -96,8 +98,7 @@ export default function GamepadCard({
   armed: boolean
 }) {
   const { device, hint } = usePad()
-  const buttonCount = device?.buttons ?? 17
-  const available = profile.button >= 0 && profile.button < buttonCount
+  const haptics = !!device?.haptics?.length
   return (
     <section className="panel padPilot" aria-labelledby="pad-title">
       <div className="padCardTitle">
@@ -129,23 +130,8 @@ export default function GamepadCard({
             <SlidersHorizontal size={17} />
             {t('padConfig')}
           </h3>
-          <label>
-            {t('padDriveButton')}
-            <select value={profile.button} onChange={(e) => update({ button: Number(e.target.value) })}>
-              {!available && (
-                <option value={profile.button} disabled>
-                  B{profile.button} · {t('unavailable')}
-                </option>
-              )}
-              {Array.from({ length: buttonCount }, (_, i) => (
-                <option key={i} value={i}>
-                  {buttonName(device, i)}
-                </option>
-              ))}
-            </select>
-          </label>
-          {device && !available && <p className="amber">{t('padChooseButton')}</p>}
-          {device && lease && available && (
+          {device && !device.standard && <p className="amber">{t('padNoTriggers')}</p>}
+          {device && lease && (
             <p data-testid="padReady" className={armed ? 'green' : 'amber'}>
               {t(armed ? 'padArmed' : 'releasePad')}
             </p>
@@ -164,6 +150,23 @@ export default function GamepadCard({
             />
             {t('invert')}
           </label>
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={profile.vibrate}
+              onChange={(e) => update({ vibrate: e.target.checked })}
+            />
+            {t('padVibrate')}
+          </label>
+          <Button
+            type="button"
+            disabled={!haptics}
+            title={haptics ? undefined : t('padNoVibration')}
+            onClick={() => vibrate(samplePad(), { speed: 0.6, strength: 0.6 })}
+          >
+            <Vibrate size={16} />
+            {t('padTestVibration')}
+          </Button>
           <p>{t('padInstructions')}</p>
         </div>
       </div>

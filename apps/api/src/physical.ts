@@ -6,10 +6,11 @@ import {
   type Drive,
   type DriveTarget,
   type EffectivePower,
+  type Impact,
   type Mode,
   type Telemetry,
 } from '@robos/protocol'
-import { suspended, type RobotAdapter } from '@robos/shared'
+import { impact, rumble, suspended, type RobotAdapter } from '@robos/shared'
 import type { RobotSession } from './link'
 
 // Telemetry older than this does not count as a live robot. The robot aims to report every
@@ -48,9 +49,13 @@ type Settings = {
 export class PhysicalRobotAdapter implements RobotAdapter {
   readonly capabilities: Capability[] = ['drive', 'range', 'line', 'battery']
   lease: string | null = null
+  impact: Impact | null = null
   private seq = 0
   private until = 0
   private forward = false
+  // The highest wheel power of the last drive command, in percent.
+  private power = 0
+  private struck = 0
   constructor(
     private link: () => RobotSession | null,
     private settings: Settings,
@@ -100,6 +105,17 @@ export class PhysicalRobotAdapter implements RobotAdapter {
   apply() {
     if (!this.ready) this.halt()
   }
+  // The server and the robot can both stop for the same obstacle, so a hit soon after
+  // another counts only if it is harder.
+  private hit(kind: Impact['kind'], power: number, strength: number, now: number) {
+    const next = impact(kind, power / maxPower, strength)
+    if (this.impact && now - this.struck < 400 && rumble(next).level <= rumble(this.impact).level) return
+    this.impact = next
+    this.struck = now
+  }
+  private strike(now: number) {
+    if (this.until && this.forward) this.hit('obstacle', this.power, this.power / maxPower, now)
+  }
   private blocked(now: number) {
     const distance = this.latest(now)?.readings.distance
     return typeof distance === 'number' && distance <= this.threshold
@@ -118,6 +134,7 @@ export class PhysicalRobotAdapter implements RobotAdapter {
     this.seq = command.sequence
     const { left, right } = command.payload
     if ((left + right > 0 && this.blocked(now)) || Math.max(Math.abs(left), Math.abs(right)) > 1) {
+      if (left + right > 0 && this.blocked(now)) this.strike(now)
       this.halt()
       return false
     }
@@ -127,16 +144,23 @@ export class PhysicalRobotAdapter implements RobotAdapter {
     }
     const cap = Math.min(maxPower, this.settings.power.maxSpeedCm)
     const ttl = Math.min(WATCHDOG, command.commandExpiration - now)
-    if (!session.drive(motorPower(left, cap), motorPower(right, cap), ttl)) {
+    const power = [motorPower(left, cap), motorPower(right, cap)]
+    if (!session.drive(power[0], power[1], ttl)) {
       this.halt()
       return false
     }
+    this.power = Math.max(...power.map(Math.abs))
     this.until = Math.min(command.commandExpiration, now + WATCHDOG)
     this.forward = left + right > 0
     return true
   }
   tick(now: number) {
+    const session = this.session
+    // The robot's own obstacle stops and the knocks it felt.
+    for (const { kind, power, shake } of session?.hits.splice(0) ?? [])
+      this.hit(kind, power, kind === 'bump' ? shake / 100 : Math.max(power / maxPower, shake / 100), now)
     if (!this.until) return
+    if (this.forward && this.blocked(now)) this.strike(now)
     if (now >= this.until || !this.ready || (this.forward && this.blocked(now))) this.halt()
   }
   sample(now: number): Telemetry {
@@ -162,6 +186,7 @@ export class PhysicalRobotAdapter implements RobotAdapter {
       distance: typeof r.distance === 'number' ? Math.round(r.distance) : null,
       heading: r.orientation ? ((Math.round(r.orientation[2]) % 360) + 360) % 360 : null,
       line: r.line ?? null,
+      impact: this.impact,
       latency: latest ? session!.rtt : null,
       delay: 0,
     }

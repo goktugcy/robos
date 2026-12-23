@@ -59,8 +59,21 @@ test('administrator creates the robot program, the robot pairs and drives from P
     }
     start(await download.path())
     await expect(card.getByText('Online', { exact: true })).toBeVisible()
-    await expect(card.getByText('robot1-test')).toBeVisible()
+    await expect(card.getByText(/^robot\d+-test$/)).toBeVisible()
     await expect(card.getByRole('button', { name: 'Copy program' })).toHaveCount(0)
+
+    // The saved lights reach the robot when it connects, and again when they change.
+    await expect.poll(() => events.some((e) => e[0] === 'line' && e[1] === 'white')).toBe(true)
+    await page.locator('nav a[href="/lighting"]').click()
+    const lights = page.getByRole('group', { name: 'mBot2 lights' })
+    await lights.getByLabel('Distance sensor eyes').fill('40')
+    await lights.getByRole('radio', { name: 'Red' }).click()
+    await lights.getByRole('button', { name: 'Save' }).click()
+    await expect
+      .poll(() => events.some((e) => e[0] === 'eyes' && e[1] === 40 && e[2] === 'all'))
+      .toBe(true)
+    await expect.poll(() => events.some((e) => e[0] === 'line' && e[1] === 'red')).toBe(true)
+    await page.screenshot({ path: test.info().outputPath('robot-lights.png'), fullPage: true })
 
     await page.goto(origin + '/sensors')
     const live = page.locator('.liveSensors')

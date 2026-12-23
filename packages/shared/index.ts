@@ -6,6 +6,7 @@ import {
   type Drive,
   type Telemetry,
   type Change,
+  type Impact,
   type Mode,
 } from '@robos/protocol'
 export interface RobotAdapter {
@@ -58,6 +59,17 @@ export function powerFor(mode: Mode, custom: PowerProfile): EffectivePower {
 export function wheels(forward: number, turn: number, scale: number) {
   const den = Math.max(1, Math.abs(forward) + Math.abs(turn))
   return { left: ((forward + turn) * scale) / den, right: ((forward - turn) * scale) / den }
+}
+const unit = (n: number) => Math.round(Math.min(1, Math.max(0, n)) * 100) / 100
+let impacts = 0
+export function impact(kind: Impact['kind'], speed: number, strength: number): Impact {
+  return { id: ++impacts, kind, speed: unit(speed), strength: unit(strength) }
+}
+// How the driver's controller vibrates for an impact: harder and longer the faster the
+// robot went and the harder it stopped or was knocked. Level runs from 0.2 to 1.
+export function rumble({ speed, strength }: Pick<Impact, 'speed' | 'strength'>) {
+  const level = unit(0.2 + 0.4 * unit(speed) + 0.6 * unit(strength))
+  return { level, duration: Math.round(80 + 320 * level) }
 }
 export function percentile(values: number[], p: number) {
   return values.length ? [...values].sort((a, b) => a - b)[Math.ceil(p * values.length) - 1] : null

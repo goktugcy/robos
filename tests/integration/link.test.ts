@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url'
 import { WebSocket } from 'ws'
 import { createServer } from '@robos/api'
 import { robotId, sensorView, TTL, type Kind, type State } from '@robos/protocol'
-import { deriveKey, linkVersion, proof, readings } from '../../apps/api/src/link'
+import { deriveKey, linkVersion, proof, readings, RobotSession } from '../../apps/api/src/link'
 
 const data = mkdtempSync(join(tmpdir(), 'robos-link-'))
 const firmware = fileURLToPath(new URL('../../firmware/cyberpi', import.meta.url))
@@ -124,10 +124,17 @@ test('pairs the CyberPi program over the link, drives it under a lease and stops
   expect(live.robot).toMatchObject({
     paired: true,
     pending: false,
-    firmware: 'robot1-test',
+    firmware: expect.stringMatching(/^robot\d+-test$/),
     state: 'ok',
   })
   expect(sensorView(live)).toMatchObject({ source: 'mbot2', live: true, battery: 76, distance: 80 })
+  // The saved lights reach the robot when it connects: both eyes and the fill light.
+  await until(() => events.some((e) => e[0] === 'eyes' && e[1] === 100 && e[2] === 'all'))
+  await until(() => events.some((e) => e[0] === 'line' && e[1] === 'white'))
+  expect((await call('PATCH', '/settings', { eyeLight: 40, lineLight: 'red' })).status).toBe(200)
+  await until(() => events.some((e) => e[0] === 'eyes' && e[1] === 40))
+  await until(() => events.some((e) => e[0] === 'line' && e[1] === 'red'))
+  expect(await state()).toMatchObject({ eyeLight: 40, lineLight: 'red' })
   // Battery and encoders are slow reads, refreshed one per report.
   await until(async () => (await state()).hardware?.readings.encoderAngles?.[1] === 2469134)
   await until(async () => (await state()).robot.rtt !== null)
@@ -144,6 +151,9 @@ test('pairs the CyberPi program over the link, drives it under a lease and stops
   expect(await p.send('drive', { left: 0.5, right: 0.5, lease })).toBe('ok')
   // Half of the 60 % cap above the 15 % floor where the wheels start to move.
   await until(() => events.some((e) => e[0] === 'power' && e[1] === 38 && e[2] === -38))
+  // The fake robot shakes while its wheels turn, which reaches the driver as a knock.
+  const knock = await until(async () => (await state()).impact)
+  expect(knock).toMatchObject({ kind: 'bump', speed: 0.63, strength: 0.55 })
   // No further commands: the server deadline and the robot watchdog both stop the wheels.
   const before = events.length
   await until(() => events.slice(before).some((e) => e[0] === 'stop'), 1000)
@@ -233,8 +243,10 @@ test('refuses unknown robots, wrong proofs, garbage and replayed frames', async 
   const note = (seq: number, text: string) => 'I|' + seq + '|' + text + '\n'
   c.socket.write(note(2, 'v2 loop=40ms slow=battery:51ms'))
   await until(async () => (await state()).robot.info === 'v2 loop=40ms slow=battery:51ms')
+  // A hit is taken, so the next frame fails on its sequence rather than its form.
+  c.socket.write('H|3|bump|38|55\n')
   const closed = once(c.socket, 'close')
-  c.socket.write(report(2))
+  c.socket.write(report(3))
   await closed
   await until(async () => !(await state()).robot.online, 3000)
   const { robot: status } = await state()
@@ -255,6 +267,21 @@ test('refuses unknown robots, wrong proofs, garbage and replayed frames', async 
   expect(Number(dropped.split(' ')[1])).toBeGreaterThan(5000)
   expect((await call('DELETE', '/robot')).status).toBe(200)
 }, 20000)
+
+test('sends lights only to programs that know them, and only when they change', () => {
+  const written: string[] = []
+  const socket = { destroyed: false, write: (text: string) => written.push(text) }
+  const open = (firmware: string) =>
+    new RobotSession(randomUUID(), firmware, ['distance'], socket as never)
+  // Version 14 would close the link on an unknown frame.
+  expect(open('robot14-44.01.011').lights(40, 'red')).toBe(false)
+  expect(written).toEqual([])
+  const session = open('robot15-44.01.011')
+  expect(session.lights(40, 'red')).toBe(true)
+  expect(session.lights(40, 'red')).toBe(false)
+  expect(session.lights(140, 'off')).toBe(true)
+  expect(written).toEqual(['L|1|40|red\n', 'L|2|100|off\n'])
+})
 
 test('decodes the shared sensor wire format', () => {
   expect(

@@ -35,11 +35,10 @@ test('local setup, exclusive pilot, input loss, camera, recording and translatio
   await expect(wheel).toHaveText('0.30 m/s')
   await page.mouse.up()
   await expect(wheel).toHaveText('0.00 m/s')
-  await expect(page.getByTestId('padReady')).toHaveText('Ready to steer')
+  await expect(page.getByTestId('padReady')).toHaveText('Ready to drive')
+  // R2 drives without a held enable button.
   await page.evaluate(() => {
-    const pad = navigator.getGamepads()[0]!
-    Object.assign(pad.axes, { 1: -1 })
-    Object.assign(pad.buttons[4], { pressed: true })
+    Object.assign(navigator.getGamepads()[0]!.buttons[7], { pressed: true, value: 1 })
   })
   await expect(wheel).not.toHaveText('0.00 m/s')
   await page.evaluate(() => {

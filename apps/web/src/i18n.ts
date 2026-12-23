@@ -169,7 +169,7 @@ precision|Precision mode|Hassas mod
 stick|Joystick|Kumanda kolu
 keys|Buttons|Düğmeler
 gamepad|Gamepad|Oyun kumandası
-releasePad|Release drive button|Sürüş düğmesini bırakın
+releasePad|Release the triggers and the left stick|Tetikleri ve sol çubuğu bırakın
 padHint|Connect via USB or Bluetooth and press a button while this tab is active. On a PS5 controller, try ×.|USB veya Bluetooth ile bağlayıp bu sekme açıkken bir tuşa basın. PS5 kolunda × tuşunu deneyin.
 padWaiting|No controller detected|Kumanda algılanmadı
 padConnected|Controller connected|Kumanda bağlandı
@@ -180,15 +180,17 @@ padBlocked|This browser has blocked gamepad access. Check site permissions.|Tara
 padDrawing|Live gamepad inputs|Canlı kumanda görünümü
 padPressed|Pressed buttons|Basılan tuşlar
 padRaw|Nonstandard layout. Use button and axis numbers to check the mapping.|Standart dışı düzen. Eşlemeyi tuş ve eksen numaralarından kontrol edin.
-padInstructions|Hold the drive button (L1 on a PS5 controller) and steer with the left stick. The right trigger raises half speed to full.|Sürüş düğmesini (PS5 kolunda L1) basılı tutup sol kolla sürün. Sağ tetik yarım hızı tam hıza çıkarır.
+padInstructions|R2 drives forward and L2 backward: the harder you press, the faster, up to the speed limit. The left stick steers, and the further it leans, the tighter the turn. Without a trigger the stick turns the robot on the spot.|R2 ileri, L2 geri sürer: ne kadar bastırırsanız hız sınırına kadar o kadar hızlanır. Sol çubuk yön verir; ne kadar yatırırsanız dönüş o kadar keskinleşir. Tetiğe basmadan çubuk robotu olduğu yerde döndürür.
 dead|Dead zone|Ölü bölge
 sensitivity|Sensitivity|Hassasiyet
 invert|Invert steering|Yönü ters çevir
-padDriveButton|Drive button|Sürüş düğmesi
 padConfig|Controller settings|Kumanda ayarları
-padChooseButton|Select a button available on this controller.|Bu kumandada bulunan bir düğme seçin.
+padNoTriggers|This controller does not use the standard layout, so R2 and L2 may not be recognised.|Bu kumanda standart düzeni kullanmıyor; R2 ve L2 tanınmayabilir.
+padVibrate|Vibrate on impacts|Çarpmalarda titret
+padTestVibration|Test vibration|Titreşimi dene
+padNoVibration|This controller reports no vibration.|Bu kumanda titreşim bildirmiyor.
 padButtonValues|Live button values|Canlı tuş değerleri
-padArmed|Ready to steer|Sürüşe hazır
+padArmed|Ready to drive|Sürüşe hazır
 padTouched|Touch only|Yalnızca dokunulan tuşlar
 padInfo|Device information|Cihaz bilgileri
 padSlot|Browser slot|Kumanda dizini
@@ -282,6 +284,18 @@ waitingFrames|Waiting for a fresh frame|Yeni görüntü bekleniyor
 lightsOff|Lights off|Işıkları kapat
 lights|CyberPi LEDs|CyberPi LED'leri
 color|Color|Renk
+robotLights|mBot2 lights|mBot2 ışıkları
+robotLightsHelp|Sent to the mBot2 whenever it is connected. Power modes without lighting turn them off.|mBot2 her bağlandığında ona gönderilir. Aydınlatmanın kapalı olduğu güç modları bunları söndürür.
+eyeLight|Distance sensor eyes|Mesafe sensörü gözleri
+lineLight|Light under the robot|Robotun altındaki ışık
+lineOff|Off|Kapalı
+lineWhite|White|Beyaz
+lineRed|Red|Kırmızı
+lineGreen|Green|Yeşil
+lineBlue|Blue|Mavi
+lineYellow|Yellow|Sarı
+lineCyan|Cyan|Camgöbeği
+linePurple|Purple|Mor
 volume|Speaker volume|Hoparlör sesi
 tone|Play test tone in browser|Tarayıcıda test sesi çal
 clear|Clear screen|Ekranı temizle

@@ -17,10 +17,19 @@ test('controller badge, local notices and the live diagram work before taking co
   page.on('pageerror', (e) => errors.push(e.message))
   try {
     await page.addInitScript(() => {
+      // Every vibration the page plays, as [effect, parameters].
+      const rumbles: unknown[][] = []
+      Object.assign(window, { rumbles })
       const pad = {
         id: 'Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)',
         mapping: 'standard',
-        vibrationActuator: { effects: ['dual-rumble', 'trigger-rumble'] },
+        vibrationActuator: {
+          effects: ['dual-rumble', 'trigger-rumble'],
+          playEffect: (effect: string, params: unknown) => {
+            rumbles.push([effect, params])
+            return Promise.resolve('complete')
+          },
+        },
         index: 1,
         connected: false,
         axes: [0, 0, 0, 0],
@@ -28,6 +37,20 @@ test('controller badge, local notices and the live diagram work before taking co
       }
       Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [null, pad] })
     })
+    type Rumble = [string, { duration: number; strongMagnitude: number; weakMagnitude: number }]
+    const rumbles = () =>
+      page.evaluate(() => (window as unknown as { rumbles: Rumble[] }).rumbles.map((r) => r))
+    // Sets the given buttons' values and axes; the rest of the controller stays as it is.
+    const press = (buttons: Record<number, number>, axes: Record<number, number> = {}) =>
+      page.evaluate(
+        ([buttons, axes]) => {
+          const pad = navigator.getGamepads()[1]!
+          for (const [i, value] of Object.entries(buttons))
+            Object.assign(pad.buttons[Number(i)], { value, pressed: value > 0.5 })
+          Object.assign(pad.axes, axes)
+        },
+        [buttons, axes],
+      )
     const connect = async (connected: boolean) =>
       page.evaluate((connected) => {
         Object.assign(navigator.getGamepads()[1]!, { connected })
@@ -102,12 +125,16 @@ test('controller badge, local notices and the live diagram work before taking co
       'Dual rumble · Trigger rumble',
     ])
     await expect(monitor.locator('.padDuration b')).toHaveText(/^\d{2}:\d{2}:\d{2}$/)
-    const select = monitor.getByRole('combobox', { name: 'Drive button' })
-    await expect(select).toHaveValue('4')
-    await expect(select.locator('option:checked')).toHaveText('L1 · B4')
-    await expect(select.locator('option')).toHaveCount(19)
-    await select.selectOption('5')
-    await expect(select.locator('option:checked')).toHaveText('R1 · B5')
+    // No drive button to choose: R2, L2 and the left stick drive.
+    await expect(monitor.getByRole('combobox')).toHaveCount(0)
+    await expect(monitor.getByLabel('Vibrate on impacts')).toBeChecked()
+    await monitor.getByRole('button', { name: 'Test vibration' }).click()
+    await expect.poll(async () => (await rumbles()).length).toBe(1)
+    const [effect, trial] = (await rumbles())[0]
+    expect(effect).toBe('dual-rumble')
+    expect(trial.duration).toBe(336)
+    expect(trial.strongMagnitude).toBeCloseTo(0.8)
+    expect(trial.weakMagnitude).toBeCloseTo(0.86)
     await monitor.getByLabel('Invert steering').check()
     await expect(monitor.getByRole('slider')).toHaveCount(2)
     await monitor.getByText('Technical details').click()
@@ -154,24 +181,45 @@ test('controller badge, local notices and the live diagram work before taking co
     await connect(true)
     await expect(monitor.locator('.padDrawing')).toHaveCount(1)
     await expect(page.getByTestId('padReady')).toHaveCount(0)
-    // A held button must be released before use, including after remapping.
+    // Triggers held when control starts must be let go before they drive.
+    const left = page.getByTestId('left'),
+      right = page.getByTestId('right')
     await page.getByRole('button', { name: 'Take control' }).click()
-    await expect(page.getByTestId('padReady')).toHaveText('Release drive button')
+    await expect(page.getByTestId('padReady')).toHaveText('Release the triggers and the left stick')
+    await page.waitForTimeout(200)
+    await expect(left).toHaveText('0.00 m/s')
     await page.evaluate(() => {
-      const pad = navigator.getGamepads()[1]!
-      Object.assign(pad.axes, { 1: -1 })
-      Object.assign(pad.buttons[5], { pressed: false, value: 0 })
+      for (const b of navigator.getGamepads()[1]!.buttons) Object.assign(b, { pressed: false, value: 0 })
     })
-    await expect(page.getByTestId('padReady')).toHaveText('Ready to steer')
-    await page.evaluate(() =>
-      Object.assign(navigator.getGamepads()[1]!.buttons[5], { pressed: true, value: 1 }),
-    )
-    await expect(page.getByTestId('left')).not.toHaveText('0.00 m/s')
-    await select.selectOption('4')
-    await expect(page.getByTestId('padReady')).toHaveText('Release drive button')
-    await expect(page.getByTestId('left')).toHaveText('0.00 m/s')
-    await select.selectOption('5')
-    await expect(page.getByTestId('padReady')).toHaveText('Release drive button')
+    await expect(page.getByTestId('padReady')).toHaveText('Ready to drive')
+    // R2 alone drives straight ahead, as fast as it is pressed: about half of half speed.
+    await press({ 7: 0.52 })
+    await expect(left).toHaveText('0.15 m/s')
+    await expect(right).toHaveText('0.15 m/s')
+    await press({ 7: 1 })
+    await expect(left).toHaveText('0.30 m/s')
+    // Stopping at the arena wall vibrates the controller: 0.5 of top speed.
+    await expect.poll(async () => (await rumbles()).length, { timeout: 15000 }).toBe(2)
+    const [, wall] = (await rumbles())[1]
+    expect(wall.strongMagnitude).toBeCloseTo(0.7)
+    expect(wall.duration).toBe(304)
+    await expect(left).toHaveText('0.00 m/s')
+    // L2 backs away.
+    await press({ 7: 0, 6: 1 })
+    await expect(left).toHaveText('-0.30 m/s')
+    await expect(right).toHaveText('-0.30 m/s')
+    await press({ 6: 0 })
+    await expect(left).toHaveText('0.00 m/s')
+    // The stick alone turns on the spot, here inverted; with throttle it steers in an arc.
+    await press({}, { 0: 1 })
+    await expect(left).toHaveText('-0.13 m/s')
+    await expect(right).toHaveText('0.13 m/s')
+    await press({ 6: 1 }, { 0: 1 })
+    await expect(left).toHaveText('-0.30 m/s')
+    await expect(right).toHaveText('-0.02 m/s')
+    await press({ 6: 0 }, { 0: 0 })
+    await expect(left).toHaveText('0.00 m/s')
+    await monitor.getByLabel('Vibrate on impacts').uncheck()
     await page.getByRole('button', { name: 'Release control' }).click()
     await page.evaluate(() => {
       localStorage.lang = 'tr'
@@ -182,7 +230,7 @@ test('controller badge, local notices and the live diagram work before taking co
     await expect(toast).toContainText('Kumanda bağlandı')
     await expect(chip).toHaveAccessibleName(/DualSense Wireless Controller · Bağlı/)
     await fit(375)
-    await expect(monitor.getByLabel('Sürüş düğmesi')).toHaveValue('5')
+    await expect(monitor.getByLabel('Çarpmalarda titret')).not.toBeChecked()
     await expect(monitor.getByLabel('Yönü ters çevir')).toBeChecked()
     await monitor.getByText('Teknik ayrıntılar').click()
     await monitor.getByText('Canlı tuş değerleri').click()
@@ -210,7 +258,8 @@ test('controller badge, local notices and the live diagram work before taking co
       'Standart dışı',
       'Bildirilmedi',
     ])
-    await expect(monitor).toContainText('Bu kumandada bulunan bir düğme seçin.')
+    await expect(monitor).toContainText('R2 ve L2 tanınmayabilir')
+    await expect(monitor.getByRole('button', { name: 'Titreşimi dene' })).toBeDisabled()
     await expect(monitor.locator('.padIdentifiers')).not.toContainText('054C')
     await page.evaluate(() => {
       Object.defineProperty(navigator, 'getGamepads', {

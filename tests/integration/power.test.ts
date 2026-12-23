@@ -53,6 +53,8 @@ it('keeps obstacle braking independent of slow sensor refresh and drops control 
     right: 0,
     distance: expect.any(Number),
     lastHeartbeat: start + 100,
+    // Stopped from 0.1 of the 0.6 m/s ceiling.
+    impact: { kind: 'obstacle', speed: 0.17, strength: 0.17 },
   })
   bot.apply({ obstacle: false, custom: defaultPower })
   expect(bot.lease).toBeNull()
@@ -60,16 +62,33 @@ it('keeps obstacle braking independent of slow sensor refresh and drops control 
 })
 it('preserves output preferences, hides stale estimates and keeps the independent camera running', () => {
   const bot = new SimulatedRobotAdapter()
+  expect(bot.sample(start)).toMatchObject({ eyeLight: 100, lineLight: 'white', impact: null })
   bot.apply({ lights: '#99aa77', display: 'test', volume: 42 })
   const run = bot.sample(start).runtime!
   bot.apply({ mode: 'eco' })
   expect(bot.sample(start).runtime!).toBeGreaterThan(run)
+  // Eco mode turns the lights off but keeps the choice.
+  expect(bot.sample(start)).toMatchObject({ eyeLight: 0, lineLight: 'off' })
+  bot.apply({ eyeLight: 40, lineLight: 'red' })
   bot.apply({ mode: 'standby' })
-  expect(bot.sample(start)).toMatchObject({ lights: '#000000', volume: 0, display: '', speed: 0 })
+  expect(bot.sample(start)).toMatchObject({
+    lights: '#000000',
+    eyeLight: 0,
+    lineLight: 'off',
+    volume: 0,
+    display: '',
+    speed: 0,
+  })
   bot.apply({ mode: 'independent' })
   expect(bot.sample(start)).toMatchObject({ online: false, camera: true, runtime: null })
   bot.apply({ mode: 'balanced' })
-  expect(bot.sample(start)).toMatchObject({ lights: '#99aa77', display: 'test', volume: 42 })
+  expect(bot.sample(start)).toMatchObject({
+    lights: '#99aa77',
+    eyeLight: 40,
+    lineLight: 'red',
+    display: 'test',
+    volume: 42,
+  })
   bot.apply({ stale: true })
   expect(bot.sample(start).runtime).toBeNull()
 })
@@ -117,4 +136,69 @@ it('starts real motion at the power where the mBot2 wheels move and keeps the ca
   expect(motorPower(-0.5, 60)).toBe(-38)
   expect(motorPower(1, 60)).toBe(60)
   expect(motorPower(1, 10)).toBe(10)
+})
+
+it('vibrates harder and longer for faster and harder impacts', async () => {
+  const { rumble } = await import('../../packages/shared')
+  expect(rumble({ speed: 0, strength: 0 })).toEqual({ level: 0.2, duration: 144 })
+  expect(rumble({ speed: 0.5, strength: 0.5 })).toEqual({ level: 0.7, duration: 304 })
+  expect(rumble({ speed: 1, strength: 1 })).toEqual({ level: 1, duration: 400 })
+  expect(rumble({ speed: 2, strength: -1 })).toEqual({ level: 0.6, duration: 272 })
+})
+
+it('turns obstacle stops and knocks of the real robot into one impact each', async () => {
+  const { PhysicalRobotAdapter } = await import('../../apps/api/src/physical')
+  // Fresh telemetry is measured against the real clock.
+  const start = Date.now()
+  const drive: Drive = {
+    protocolVersion: 1,
+    deviceId: 'cyberpi',
+    robotId,
+    messageId: randomUUID(),
+    messageType: 'drive',
+    timestamp: start,
+    commandExpiration: start + TTL,
+    sequence: 1,
+    payload: { left: 0.5, right: 0.5, lease },
+  }
+  const sim = new SimulatedRobotAdapter(start)
+  const session = {
+    closed: false,
+    rtt: 5,
+    hits: [] as { kind: 'obstacle' | 'bump'; power: number; shake: number }[],
+    latest: { time: start, readings: { distance: 80 }, motors: [0, 0], state: 'ok' },
+    drive: () => true,
+    stop: () => true,
+  }
+  const robot = new PhysicalRobotAdapter(() => session as never, {
+    emergency: false,
+    mode: 'balanced',
+    threshold: 20,
+    power: defaultPower,
+    sample: (now) => sim.sample(now),
+  })
+  expect(robot.arm(lease)).toBe(true)
+  expect(robot.drive(drive, start)).toBe(true)
+  session.latest = { ...session.latest, readings: { distance: 15 } }
+  robot.tick(start + 50)
+  // Stopped by the server at 38 % power: 0.63 of the 60 % ceiling.
+  expect(robot.sample(start + 50).impact).toMatchObject({
+    kind: 'obstacle',
+    speed: 0.63,
+    strength: 0.63,
+  })
+  const first = robot.sample(start + 50).impact!.id
+  // The robot's own report of the same stop, soon after and no harder, adds nothing.
+  session.hits.push({ kind: 'obstacle', power: 38, shake: 0 })
+  robot.tick(start + 100)
+  expect(robot.sample(start + 100).impact!.id).toBe(first)
+  // A harder knock does.
+  session.hits.push({ kind: 'bump', power: 38, shake: 90 })
+  robot.tick(start + 150)
+  expect(robot.sample(start + 150).impact).toMatchObject({ kind: 'bump', speed: 0.63, strength: 0.9 })
+  expect(session.hits).toEqual([])
+  // Later, a light one counts again.
+  session.hits.push({ kind: 'bump', power: 15, shake: 30 })
+  robot.tick(start + 700)
+  expect(robot.sample(start + 700).impact).toMatchObject({ kind: 'bump', speed: 0.25, strength: 0.3 })
 })

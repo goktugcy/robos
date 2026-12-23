@@ -3,10 +3,12 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, Navigate } from 'react-router-dom'
 import { get, request, type Endpoints } from '@robos/sdk'
 import {
+  lineLights,
   role,
   sensorView,
   type Action,
   type Change,
+  type LineLight,
   type Measurements,
   type State,
   type User,
@@ -38,6 +40,7 @@ import { Rules } from './Rules'
 import { VisionPanel } from './VisionPanel'
 import { Power } from './Power'
 import { Lines } from './Pilot'
+import { Range } from './Range'
 import i18n, { t } from './i18n'
 import { useLive, attempt, configure, bytes, timeOf, client, download, usable } from './store'
 type Props = { s: State; user: User; page: string }
@@ -268,6 +271,63 @@ function Accounts() {
     </div>
   )
 }
+// Swatches for the quad RGB sensor's fill light under the mBot2.
+const lineSwatch: Record<LineLight, string> = {
+  off: '#273444',
+  white: '#f8fafc',
+  red: '#ef4444',
+  green: '#22c55e',
+  blue: '#3b82f6',
+  yellow: '#facc15',
+  cyan: '#22d3ee',
+  purple: '#a855f7',
+}
+function RobotLights({ s, disabled }: { s: State; disabled: boolean }) {
+  const [eyes, setEyes] = useState(s.eyeLight),
+    [line, setLine] = useState(s.lineLight)
+  return (
+    <fieldset className="panel form" disabled={disabled} aria-labelledby="robot-lights">
+      <h2 id="robot-lights">
+        <Lightbulb />
+        {t('robotLights')}
+      </h2>
+      <p>{t('robotLightsHelp')}</p>
+      <div className="robotLights" aria-hidden="true">
+        <span className="robotEyes">
+          {[0, 1].map((i) => (
+            <i key={i} style={{ opacity: 0.12 + (0.88 * s.eyeLight) / 100 }} />
+          ))}
+        </span>
+        <span
+          className="underglow"
+          style={{
+            background: lineSwatch[s.lineLight],
+            boxShadow: s.lineLight === 'off' ? 'none' : '0 0 16px ' + lineSwatch[s.lineLight],
+          }}
+        />
+      </div>
+      <Range label={t('eyeLight')} value={eyes} update={setEyes} />
+      <div role="radiogroup" aria-label={t('lineLight')} className="swatches">
+        <span>{t('lineLight')}</span>
+        {lineLights.map((c) => (
+          <button
+            key={c}
+            type="button"
+            role="radio"
+            aria-checked={line === c}
+            onClick={() => setLine(c)}
+          >
+            <i style={{ background: lineSwatch[c] }} />
+            {t('line' + c[0].toUpperCase() + c.slice(1))}
+          </button>
+        ))}
+      </div>
+      <Button variant="primary" onClick={() => void configure({ eyeLight: eyes, lineLight: line })}>
+        {t('save')}
+      </Button>
+    </fieldset>
+  )
+}
 function Devices({ page, s, user }: Props) {
   const [color, setColor] = useState(s.lights),
     [text, setText] = useState(s.display)
@@ -368,6 +428,7 @@ function Devices({ page, s, user }: Props) {
           </>
         )}
       </fieldset>
+      {page === 'lighting' && <RobotLights s={s} disabled={disabled} />}
       <Health s={s} />
     </div>
   )

@@ -283,6 +283,11 @@ export async function createServer(
     control.publish()
     return { ok: true }
   })
+  // The mBot2's eyes and fill light follow the saved settings and the power mode.
+  function robotLights() {
+    const on = bot.power.lighting
+    link?.session?.lights(on ? bot.eyeLight : 0, on ? bot.lineLight : 'off')
+  }
   function configure(change: Change) {
     if (
       change.mode ||
@@ -310,10 +315,13 @@ export async function createServer(
     if (change.stale !== undefined)
       log(change.stale ? 'stale' : 'restored', change.stale ? 'warning' : 'ok')
     if (change.lights) log('lighting', 'info', bot.lights)
+    robotLights()
     settings = {
       mode: bot.mode,
       custom: bot.custom,
       lights: bot.lights,
+      eyeLight: bot.eyeLight,
+      lineLight: bot.lineLight,
       display: bot.display,
       volume: bot.volume,
       threshold: bot.threshold,
@@ -443,7 +451,7 @@ export async function createServer(
         control.release()
         break
       case 'lightsOff':
-        void configure({ lights: '#000000' })
+        void configure({ lights: '#000000', eyeLight: 0, lineLight: 'off' })
         break
       case 'notify':
         log('notification', 'info')
@@ -650,7 +658,7 @@ export async function createServer(
         if (ended) {
           robotDrop = { time: Date.now(), reason: ended.summary() }
           robotInfo = ended.info ?? robotInfo
-        }
+        } else robotLights()
         void refreshRobot()
           .then(() => control.publish())
           .catch((err) => app.log.error(err))

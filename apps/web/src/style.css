@@ -2790,3 +2790,57 @@ header:has(.padPopover) .estop {
   background: #2a2010;
   border-color: #5c451b;
 }
+.robotLights {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 14px 0 6px;
+}
+.robotEyes {
+  display: flex;
+  gap: 18px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: #0b1018;
+}
+.robotEyes i {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #4aa8ff;
+  box-shadow: 0 0 14px #4aa8ff;
+}
+.underglow {
+  width: 150px;
+  height: 10px;
+  border-radius: 6px;
+}
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.swatches > span {
+  flex-basis: 100%;
+}
+.swatches button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.swatches button[aria-checked='true'] {
+  border-color: var(--blue);
+  color: white;
+}
+.swatches i {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1px solid #0006;
+}

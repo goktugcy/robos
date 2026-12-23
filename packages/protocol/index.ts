@@ -9,6 +9,9 @@ export const robotId = 'mbot2-01'
 export const WATCHDOG = 300
 export const TTL = 230
 export const role = z.enum(['admin', 'pilot', 'viewer'])
+// Colours of the fill light under the mBot2, on its quad RGB line sensor.
+export const lineLights = ['off', 'white', 'red', 'green', 'blue', 'yellow', 'cyan', 'purple'] as const
+export type LineLight = (typeof lineLights)[number]
 export type Role = z.infer<typeof role>
 export type User = { name: string; role: Role }
 export const credentials = z
@@ -32,6 +35,9 @@ export const deviceChange = z
     mode: z.enum(modes),
     custom: powerProfile,
     lights: z.string().regex(/^#[a-fA-F0-9]{6}$/),
+    // Brightness of the ultrasonic sensor's eyes and the fill light colour, on the mBot2.
+    eyeLight: z.number().int().min(0).max(100),
+    lineLight: z.enum(lineLights),
     display: z.string().max(80),
     volume: z.number().int().min(0).max(100),
     low: z.number().int().min(6).max(50),
@@ -163,6 +169,9 @@ export type Sample = {
   light: number | null
   latency: number | null
 }
+// A stop in front of an obstacle or a knock the robot felt, for the driver's controller.
+// Speed is the wheel power at the time and strength how hard it was, both from 0 to 1.
+export type Impact = { id: number; kind: 'obstacle' | 'bump'; speed: number; strength: number }
 export type Telemetry = Sample & {
   battery: number
   simulated: boolean
@@ -176,6 +185,9 @@ export type Telemetry = Sample & {
   custom: PowerProfile
   power: EffectivePower
   lights: string
+  eyeLight: number
+  lineLight: LineLight
+  impact: Impact | null
   display: string
   volume: number
   emergency: boolean

@@ -52,7 +52,7 @@ except ImportError:
 
 LINK = "2"
 KEY_FILE = "/flash/robos_link.txt"
-VERSION = "14"
+VERSION = "15"
 # The robot stops on its own when commands stop, the link goes quiet or button A is pressed.
 WATCHDOG_MS = 300
 SILENCE_MS = 3000
@@ -76,6 +76,14 @@ DRIVING_SWEEP_MS = 240
 COLLECT_EVERY_MS = 20000
 MAX_POWER = 60
 STOP_CM = 12
+# While the wheels turn, and for a moment after, the CyberPi's shake strength (0 to 100) is
+# read. Makeblock counts 20 as shaken; a knock of BUMP_SHAKE or more is reported as a hit.
+SHAKE_MS = 120
+SHAKE_AFTER_MS = 800
+BUMP_SHAKE = 30
+BUMP_GAP_MS = 400
+# Fill light colours of the quad RGB sensor under the robot, as the server names them.
+LINE_LIGHTS = ("off", "white", "red", "green", "blue", "yellow", "cyan", "purple")
 # Makeblock documents that a positive power turns each output shaft counterclockwise,
 # so the right wheel needs the opposite sign to roll forward. Confirm with lifted wheels.
 LEFT_SIGN = 1
@@ -192,6 +200,29 @@ def why(error):
 
 def pressed(key):
     return read(cyberpi.controller.is_press, key) is True
+
+
+# Ultrasonic Sensor 2 has eight blue LEDs, four in each eye. "all" sets both eyes; a number
+# from 1 to 8 would set a single LED.
+def eyes(level):
+    mbuild.ultrasonic2.set_bri(level, "all", 1)
+
+
+def line_light(color):
+    if color == "off":
+        mbuild.quad_rgb_sensor.off_led(1)
+    else:
+        mbuild.quad_rgb_sensor.set_led(color, 1)
+
+
+def whole_number(text, low, high):
+    try:
+        value = int(text)
+    except ValueError:
+        raise Closed("frame")
+    if not low <= value <= high:
+        raise Closed("frame")
+    return value
 
 
 # Redrawing the console takes seconds on the CyberPi and holds up the other CyberPi calls,
@@ -459,6 +490,14 @@ class Driver:
         self.button = now - 2 * BUTTON_MS
         self.ranged = now - IDLE_RANGE_MS
         self.swept = now
+        self.shaken = now
+        # Light calls still to make, one per turn.
+        self.todo = []
+        # When the wheels last turned and with what power, for the hits.
+        self.moved = now - SHAKE_AFTER_MS
+        self.power = 0
+        self.bumped = now - BUMP_GAP_MS
+        self.peak = 0
         self.calls = 0
         self.slowest = 0
         self.turns = 0
@@ -466,6 +505,9 @@ class Driver:
         self.collected = now
 
     def halt(self, state):
+        # Stopping in front of an obstacle while driving forward is a hit for the panel.
+        if state == "obstacle" and self.wheels.left + self.wheels.right > 0:
+            self.hit("obstacle", max(abs(self.wheels.left), abs(self.wheels.right)), 0)
         self.wheels.stop(False)
         self.deadline = None
         self.forward = False
@@ -491,6 +533,9 @@ class Driver:
         elif kind == "P" and len(parts) == 2:
             # Answer at once so the server can measure the round trip.
             self.report = now
+        elif kind == "L" and len(parts) == 4 and parts[3] in LINE_LIGHTS:
+            level, color = whole_number(parts[2], 0, 100), parts[3]
+            self.todo = [lambda: eyes(level), lambda: line_light(color)]
         else:
             raise Closed("frame")
 
@@ -524,6 +569,9 @@ class Driver:
             ]
         )
 
+    def hit(self, kind, power, shake):
+        self.frame(["H", kind, str(min(100, int(power))), str(min(100, max(0, int(shake))))])
+
     def frame(self, parts):
         self.outbound += 1
         self.link.send("|".join([parts[0], str(self.outbound)] + parts[1:]))
@@ -543,6 +591,9 @@ class Driver:
         self.gap = max(self.gap, ticks_diff(now, self.last))
         self.last = now
         self.apply(now)
+        if self.wheels.left or self.wheels.right:
+            self.moved = now
+            self.power = max(abs(self.wheels.left), abs(self.wheels.right))
         if self.deadline is not None and ticks_diff(now, self.deadline) >= 0:
             self.halt("watchdog")
         if ticks_diff(now, self.heard) > SILENCE_MS:
@@ -557,15 +608,21 @@ class Driver:
             return
         self.chore(now)
 
-    # The task furthest behind its period, measured in periods. The range ahead counts
-    # more while driving forward and the sweep less while the wheels turn.
+    # Light calls come first, except while driving forward, when the range ahead must not
+    # wait. Otherwise the task furthest behind its period, measured in periods. The range
+    # ahead counts more while driving forward and the sweep less while the wheels turn. The
+    # shake strength is read only around motion.
     def next_chore(self, now):
+        if self.todo and not self.forward:
+            return "lights"
         driving = self.deadline is not None
-        tasks = (
+        tasks = [
             ("button", self.button, BUTTON_MS),
             ("range", self.ranged, RANGE_MS if self.forward else IDLE_RANGE_MS),
             ("sweep", self.swept, DRIVING_SWEEP_MS if driving else SWEEP_MS),
-        )
+        ]
+        if driving or ticks_diff(now, self.moved) < SHAKE_AFTER_MS:
+            tasks.append(("shake", self.shaken, SHAKE_MS))
         best, most = "sweep", -1.0
         for name, last, period in tasks:
             behind = ticks_diff(now, last) / period
@@ -585,12 +642,32 @@ class Driver:
             self.sensors.range()
             if self.forward and self.sensors.near():
                 self.halt("obstacle")
+        elif name == "lights":
+            job = self.todo.pop(0)
+            try:
+                job()
+            except Exception as error:
+                print("RobOS light", why(error))
+        elif name == "shake":
+            self.shaken = now
+            self.shake(now)
         else:
             self.swept = now
             self.sensors.tick()
         took = ticks_diff(ticks_ms(), start)
         self.calls += took
         self.slowest = max(self.slowest, took)
+
+    # A knock while driving or just after: hitting something, or something hitting the robot.
+    def shake(self, now):
+        # Inside a lambda, so a firmware without the call only loses the hits.
+        value = read(lambda: cyberpi.get_shakeval())
+        if type(value) not in (int, float):
+            return
+        self.peak = max(self.peak, int(value))
+        if value >= BUMP_SHAKE and ticks_diff(now, self.bumped) >= BUMP_GAP_MS:
+            self.bumped = now
+            self.hit("bump", self.power, value)
 
     def buttons(self):
         if not self.latched and pressed("a"):
@@ -602,17 +679,18 @@ class Driver:
             led(0, 40, 0)
 
     # A note for the panel, about the window since the previous one: seconds since the
-    # program started, why the previous session ended, loop turns, the longest turn, the
-    # window's length, and the milliseconds spent reading the link, sending, in CyberPi calls
-    # (and the slowest one) and in motor calls. The rest of the window went to this program's
-    # own work or to other threads and tasks.
+    # program started, why the previous session ended, loop turns, the strongest shake, the
+    # longest turn, the window's length, and the milliseconds spent reading the link,
+    # sending, in CyberPi calls (and the slowest one) and in motor calls. The rest of the
+    # window went to this program's own work or to other threads and tasks.
     def send_info(self, now):
         self.info = now + INFO_MS
-        note = "v%s up=%d last=%s n=%d gap=%d win=%d rx=%d tx=%d io=%d max=%d mo=%d" % (
+        note = "v%s up=%d last=%s n=%d sh=%d gap=%d win=%d rx=%d tx=%d io=%d max=%d mo=%d" % (
             VERSION,
             ticks_diff(now, STARTED) // 1000,
             last[:16],
             self.turns,
+            self.peak,
             self.gap,
             ticks_diff(now, self.window),
             self.link.rx,
@@ -626,6 +704,7 @@ class Driver:
         self.frame(["I", note[:96]])
         self.window = ticks_ms()
         self.gap = 0
+        self.peak = 0
         self.turns = 0
         self.calls = 0
         self.slowest = 0
@@ -739,8 +818,9 @@ def run():
     wheels = Wheels()
     wheels.stop()
     memory()
-    # The ultrasonic sensor's eyes light up when the CyberPi reaches the sensor.
-    read(lambda: mbuild.ultrasonic2.set_bri(100, 1))
+    # Both of the ultrasonic sensor's eyes light up when the CyberPi reaches the sensor. The
+    # server then sends the brightness and fill light saved in RobOS.
+    read(eyes, 100)
     sensors = Sensors()
     firmware = version()
     delay = 1000

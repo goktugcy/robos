@@ -6,6 +6,7 @@ import { Feed } from './Dashboard'
 import { Range } from './Range'
 import { TargetSwitch } from './RobotLink'
 import { samplePad, usePad } from './gamepad'
+import { vibrate } from './haptics'
 import { t } from './i18n'
 import { link, useLive } from './store'
 
@@ -26,8 +27,17 @@ const keys: Record<string, string> = {
   d: 'right',
   arrowright: 'right',
 }
-const defaults = { speed: 50, precision: false, dead: 15, sensitivity: 85, invert: false, button: 4 }
-const load = (): typeof defaults => ({ ...defaults, ...JSON.parse(localStorage.pad || '{}') })
+const defaults = { speed: 50, precision: false, dead: 15, sensitivity: 85, invert: false, vibrate: true }
+const load = (): typeof defaults => {
+  const saved = JSON.parse(localStorage.pad || '{}')
+  // The drive button of earlier versions is no longer used.
+  delete saved.button
+  return { ...defaults, ...saved }
+}
+// Trigger travel below this counts as released, so a resting trigger never drives.
+const triggerDead = 0.04
+// The share of the stick's turn that still turns the robot on the spot without throttle.
+const pivot = 0.5
 const GamepadCard = lazy(() => import('./GamepadCard'))
 export function Lines({ s }: { s: State }) {
   return (
@@ -51,8 +61,15 @@ export default function Pilot({ s }: { s: State }) {
     stop: () => {},
   })
   const lease = s.lease
+  // A new impact vibrates the driver's controller. One seen before this page opened does not.
+  const impact = s.impact
+  const felt = useRef(impact?.id ?? 0)
+  useEffect(() => {
+    if (!impact || impact.id === felt.current) return
+    felt.current = impact.id
+    if (lease && config.current.vibrate) vibrate(samplePad(), impact)
+  }, [impact, lease])
   function update(change: Partial<typeof profile>) {
-    if (change.button !== undefined && change.button !== config.current.button) actions.current.stop()
     const next = { ...profile, ...change }
     set(next)
     config.current = next
@@ -130,6 +147,9 @@ export default function Pilot({ s }: { s: State }) {
         'keyboard',
       )
     }
+    // R2 drives forward and L2 backward, as far as they are pressed, up to the speed
+    // setting. The left stick steers: the further it leans, the tighter the turn, at the
+    // same arc whatever the speed. Without throttle it turns the robot on the spot.
     const poll = setInterval(() => {
       const gamepad = samplePad()
       if (gamepad && lease) {
@@ -138,20 +158,24 @@ export default function Pilot({ s }: { s: State }) {
           (((Math.sign(n) * Math.max(0, Math.abs(n) - p.dead / 100)) / (1 - p.dead / 100)) *
             p.sensitivity) /
           100
-        const x = axis(gamepad.axes[0] || 0) * (p.invert ? -1 : 1),
-          y = axis(gamepad.axes[1] || 0)
-        const pressed = gamepad.buttons[p.button]?.pressed
-        if (pressed === false) {
+        const trigger = (i: number) =>
+          Math.max(0, ((gamepad.buttons[i]?.value || 0) - triggerDead) / (1 - triggerDead))
+        const forward = trigger(7),
+          back = trigger(6)
+        const throttle = forward - back,
+          steer = axis(gamepad.axes[0] || 0) * (p.invert ? -1 : 1)
+        // Input held from before control, a reconnect or a stop must be let go first.
+        // Letting go stops the wheels and leaves the controller ready at once. Both
+        // triggers pressed together brake.
+        if (!forward && !back && !steer) {
+          if (source === 'pad') stop()
           neutral = true
           arm(true)
+        } else if (neutral && (!source || source === 'pad')) {
+          const speed = Math.abs(throttle)
+          vector = [throttle, steer * (speed + pivot * (1 - speed))]
+          source = 'pad'
         }
-        if (neutral && pressed && (x || y)) {
-          const gain = 0.5 + 0.5 * (gamepad.buttons[7]?.value || 0)
-          if (!source || source === 'pad') {
-            vector = [-y * gain, x * gain]
-            source = 'pad'
-          }
-        } else if (source === 'pad') stop()
       }
       if (performance.now() - last >= 60) send()
     }, 32)

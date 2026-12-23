@@ -1,10 +1,13 @@
 import { createServer, type AddressInfo, type Server, type Socket } from 'node:net'
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import {
+  lineLights,
   linkStates,
   measurements,
+  type Impact,
   type LinkState,
   type Level,
+  type LineLight,
   type Measurements,
   type Registration,
 } from '@robos/protocol'
@@ -79,6 +82,10 @@ export type LinkSample = {
   motors: [number, number]
   state: LinkState
 }
+// An obstacle stop or a knock the robot reported: its wheel power and shake strength at the
+// time, both in percent.
+export type LinkHit = { kind: Impact['kind']; power: number; shake: number }
+const percent = /^(100|[1-9]?[0-9])$/
 
 export class RobotSession {
   private outbound = 0
@@ -96,6 +103,9 @@ export class RobotSession {
   // Why the session ended. The robot closing the connection is the default.
   reason = 'closed'
   closed = false
+  // Hits not yet taken by the drive adapter, newest last.
+  hits: LinkHit[] = []
+  private shown = ''
   constructor(
     readonly id: string,
     readonly firmware: string,
@@ -121,6 +131,19 @@ export class RobotSession {
     this.stopped = true
     return this.frame('S|' + ++this.outbound)
   }
+  // The robot program's version, from a firmware string such as robot15-44.01.011.
+  get program() {
+    return Number(/^robot(\d+)-/.exec(this.firmware)?.[1] ?? 0)
+  }
+  // The eyes' brightness in percent and the fill light under the robot. Each frame costs the
+  // robot two calls, so only a change is sent. Programs before version 15 close the link on
+  // a frame they do not know, so they get none.
+  lights(eyes: number, line: LineLight) {
+    const body = Math.round(Math.min(100, Math.max(0, eyes))) + '|' + line
+    if (this.program < 15 || body === this.shown || !lineLights.includes(line)) return false
+    this.shown = body
+    return this.frame('L|' + ++this.outbound + '|' + body)
+  }
   // The robot answers a ping with an immediate report, which gives the round trip.
   ping() {
     const seq = ++this.outbound
@@ -142,6 +165,19 @@ export class RobotSession {
       this.inbound = seq
       this.lastSeen = Date.now()
       this.info = parts[2]
+      return true
+    }
+    if (
+      parts[0] === 'H' &&
+      parts.length === 5 &&
+      (parts[2] === 'obstacle' || parts[2] === 'bump') &&
+      percent.test(parts[3]) &&
+      percent.test(parts[4])
+    ) {
+      this.inbound = seq
+      this.lastSeen = Date.now()
+      const hit: LinkHit = { kind: parts[2], power: Number(parts[3]), shake: Number(parts[4]) }
+      this.hits = [...this.hits, hit].slice(-8)
       return true
     }
     if (parts[0] !== 'T' || parts.length !== 2 + fields.length + 3) return this.reject('frame')

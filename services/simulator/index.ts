@@ -5,10 +5,12 @@ import {
   type Capability,
   type Change,
   type Drive,
+  type Impact,
+  type LineLight,
   type Mode,
   type Telemetry,
 } from '@robos/protocol'
-import { powerFor, suspended, type RobotAdapter } from '@robos/shared'
+import { impact, powerFor, suspended, type RobotAdapter } from '@robos/shared'
 export { SimulatedCameraAdapter } from './camera'
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
@@ -43,6 +45,9 @@ export class SimulatedRobotAdapter implements RobotAdapter {
     return powerFor(this.mode, this.custom)
   }
   lights = '#00baff'
+  eyeLight = 100
+  lineLight: LineLight = 'white'
+  impact: Impact | null = null
   display = 'RobOS'
   volume = 25
   emergency = false
@@ -91,9 +96,16 @@ export class SimulatedRobotAdapter implements RobotAdapter {
       (Math.abs(this.left) + Math.abs(this.right)) * 0.024
     )
   }
+  // Driving forward into a stop, at up to 0.6 m/s, the 60 % power ceiling. Creeping up to
+  // an obstacle that already stopped the robot, below a tenth of that, is no impact.
+  private strike() {
+    const speed = Math.max(Math.abs(this.left), Math.abs(this.right)) / 0.6
+    if (this.left + this.right > 0 && speed >= 0.1) this.impact = impact('obstacle', speed, speed)
+  }
   apply(change: Change) {
     if (change.mode || (change.custom && this.mode === 'custom')) this.disarm()
     Object.assign(this, change)
+    if (this.obstacle || this.range() <= this.threshold) this.strike()
     // Preserve user preferences while the active profile suppresses their output.
     if (!this.ready || this.obstacle || this.range() <= this.threshold) this.halt()
   }
@@ -155,6 +167,7 @@ export class SimulatedRobotAdapter implements RobotAdapter {
     const distance = ((this.left + this.right) / 2) * dt
     this.yaw += ((this.left - this.right) / 0.16) * dt
     if (distance > 0 && this.range() <= this.threshold + Math.ceil(distance * 100)) {
+      this.strike()
       this.halt()
       return
     }
@@ -180,6 +193,9 @@ export class SimulatedRobotAdapter implements RobotAdapter {
       display: power.brightness ? this.display : '',
       volume: power.sound ? this.volume : 0,
       lights: power.lighting ? this.lights : '#000000',
+      eyeLight: power.lighting ? this.eyeLight : 0,
+      lineLight: power.lighting ? this.lineLight : 'off',
+      impact: this.impact,
       low: this.low,
       threshold: this.threshold,
       obstacle: this.obstacle,

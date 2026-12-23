@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Gamepads drive with R2 forward and L2 backward, scaled by trigger pressure, and steer with the left stick, which turns on the spot without throttle. The drive button is gone. The controller vibrates for obstacle stops and knocks, harder for faster and harder impacts, and can be switched off or tested on the Gamepad card.
+- Robot program version 15 lights both eyes of the ultrasonic sensor, sets their brightness and the fill light under the mBot2 from **Lighting → mBot2 lights**, and reports obstacle stops and knocks over the robot link.
+
 - Added a simulator header badge with the connected controller name, local connect and disconnect alerts and a live diagram for sticks, buttons and triggers. Open it before taking control or view it on Pilot.
 - Grouped gamepad settings, per-button input levels, touch status and device information into one Pilot card. Changing the drive button stops simulator input until the new button is released.
 - Fixed delivery of newly named JavaScript and CSS files after rebuilding the web app while the API is running.
