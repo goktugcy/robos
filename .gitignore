@@ -17,6 +17,7 @@ test-results/
 __pycache__/
 *.pyc
 .pio/
+firmware/cyberpi-native/prebuilt/
 .pytest_cache/
 *.mp4
 *.part

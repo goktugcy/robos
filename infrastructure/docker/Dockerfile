@@ -1,8 +1,10 @@
-# The CyberPi firmware that the panel installs over USB.
+# The CyberPi firmware that the panel installs over USB. The workflows put the built files in
+# prebuilt/; without them it is built here, which can take 15 minutes.
 FROM python:3.12-slim-bookworm AS firmware
-RUN pip install --no-cache-dir platformio==6.2.0
 COPY firmware/cyberpi-native /firmware
-RUN pio run -d /firmware
+WORKDIR /firmware
+RUN if [ -f prebuilt/firmware.bin ]; then mkdir -p .pio/build && cp -r prebuilt .pio/build/cyberpi; \
+  else pip install --no-cache-dir platformio==6.2.0 && pio run; fi
 
 FROM node:24-bookworm-slim AS build
 ARG ROBOS_VERSION=

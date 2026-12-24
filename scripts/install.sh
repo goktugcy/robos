@@ -195,7 +195,7 @@ configure() {
 
 start() {
   if [ "$BUILD" = 1 ] || ! compose pull robos mqtt; then
-    [ "$BUILD" = 1 ] || warn "Pulling the image failed, building it here (10-20 min) / imaj çekilemedi, burada derleniyor (10-20 dk)"
+    [ "$BUILD" = 1 ] || warn "Pulling the image failed, building it here (10-30 min) / imaj çekilemedi, burada derleniyor (10-30 dk)"
     compose build robos
   fi
   say "Starting RobOS / RobOS başlatılıyor"

@@ -31,13 +31,6 @@ jobs:
           retention-days: 7
       - uses: astral-sh/setup-uv@v6
       - run: uv run --directory services/ai --python 3.12 --frozen pytest -q
-      - run: docker compose --profile ai config -q
-      - run: docker compose up -d --build --wait
-      - run: curl -fsS http://127.0.0.1:8080/health
-      # The image holds the CyberPi firmware that the panel installs over USB.
-      - run: docker compose exec -T robos grep -c robot31-rasta firmware/cyberpi-native/.pio/build/cyberpi/firmware.bin
-      - if: always()
-        run: docker compose down
   camera-build:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -50,5 +43,46 @@ jobs:
       - run: .tools/camera/bin/python firmware/cyberpi/test_robot.py
       - run: .tools/camera/bin/python firmware/cams3/test_provision.py
       - run: .tools/camera/bin/pio run -d firmware/cams3 -e u174b
-      - run: .tools/camera/bin/python firmware/cyberpi-native/test_flash.py
-      - run: .tools/camera/bin/pio run -d firmware/cyberpi-native
+  # RobOS Rasta, built once and used by every server image. Apart from the camera's build, whose
+  # PlatformIO tools do not mix with these.
+  firmware:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      # PlatformIO's download servers can take ten minutes.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: platformio-cyberpi-${{ hashFiles('firmware/cyberpi-native/platformio.ini') }}
+      - run: uv run --with esptool==4.9.0 --with pyserial==3.5 python test_flash.py
+        working-directory: firmware/cyberpi-native
+      - run: uvx --python 3.12 platformio@6.2.0 run -d firmware/cyberpi-native
+      - run: |
+          mkdir firmware/cyberpi-native/prebuilt
+          cd firmware/cyberpi-native/.pio/build/cyberpi
+          cp bootloader.bin partitions.bin firmware.bin ../../../prebuilt/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cyberpi-firmware
+          path: firmware/cyberpi-native/prebuilt/
+          if-no-files-found: error
+          retention-days: 7
+  compose:
+    needs: firmware
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: cyberpi-firmware
+          path: firmware/cyberpi-native/prebuilt
+      - run: docker compose --profile ai config -q
+      - run: docker compose up -d --build --wait
+      - run: curl -fsS http://127.0.0.1:8080/health
+      # The image holds the CyberPi firmware that the panel installs over USB.
+      - run: docker compose exec -T robos grep -c robot31-rasta firmware/cyberpi-native/.pio/build/cyberpi/firmware.bin
+      - if: always()
+        run: docker compose down
