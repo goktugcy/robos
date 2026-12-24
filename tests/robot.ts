@@ -23,6 +23,7 @@ export class TestRobot {
   wanted = ''
   spoken = Buffer.alloc(0)
   private sound?: Socket
+  private soundReady = false
   private port = 0
   constructor(
     private invite: Pick<RobotInvitation, 'id' | 'token'>,
@@ -81,6 +82,7 @@ export class TestRobot {
   }
   private openSound() {
     const sound = (this.sound = connect(this.port, '127.0.0.1'))
+    this.soundReady = false
     const dn = randomBytes(16).toString('hex')
     sound.on('error', () => {})
     sound.write(['VOICE', linkVersion, this.invite.id, dn].join('|') + '\n')
@@ -89,14 +91,16 @@ export class TestRobot {
       sound.write('PROOF|' + proof(this.key!, 'voice', sn, dn) + '\n')
       // The server speaks first only after its one-line answer.
       sound.once('data', (answer) => {
+        this.soundReady = true
         this.spoken = answer.subarray(answer.indexOf('\n') + 1)
         sound.on('data', (part) => (this.spoken = Buffer.concat([this.spoken, part])))
       })
     })
   }
-  // Sends a block of the pretend microphone.
+  // Sends a block of the pretend microphone. Like the firmware, only once the server has answered:
+  // it closes a connection that sends sound in the middle of the handshake.
   hear(block: Buffer) {
-    if (this.sound?.writable) this.sound.write(block)
+    if (this.soundReady && this.sound?.writable) this.sound.write(block)
   }
   report(ack = '0') {
     if (!this.socket?.writable) return
