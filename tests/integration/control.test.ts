@@ -27,6 +27,11 @@ async function post(path: string, body: unknown, token = cookie, source = origin
 const session = (r: Response) => r.headers.get('set-cookie')!.split(';')[0]
 const state = () =>
   fetch(origin + api + '/robots', { headers: { cookie } }).then((r) => r.json() as Promise<State>)
+// The speed is the robot's own report, so it follows a command a little later. A stop has to
+// arrive sooner than the robot's own 300 ms watchdog would act.
+const speed = async () => (await state()).speed
+const moving = () => expect.poll(speed, { interval: 5 }).toBeGreaterThan(0)
+const stopped = (timeout = 200) => expect.poll(speed, { interval: 5, timeout }).toBe(0)
 async function start() {
   app = await createServer({ data, quiet: true, camera, robot: { host: '127.0.0.1', port: 0 } })
   origin = await app.listen({ port: 0, host: '127.0.0.1' })
@@ -161,11 +166,10 @@ describe('control and recording lifecycle', () => {
     expect(await b.send('drive', 0, old)).toBe('lease')
     await b.send('acquire')
     expect(await b.send('drive')).toBe('ok')
-    await sleep(60)
-    expect((await state()).speed).toBeGreaterThan(0)
+    await moving()
     b.ws.terminate()
-    await sleep(60)
-    expect(await state()).toMatchObject({ owner: null, speed: 0 })
+    await stopped()
+    expect((await state()).owner).toBeNull()
     a.ws.close()
   })
   it('names why a move was refused and keeps control near an obstacle', async () => {
@@ -185,8 +189,9 @@ describe('control and recording lifecycle', () => {
     const c = await connect()
     await c.send('acquire')
     await c.send('drive')
-    await sleep(350)
-    expect(await state()).toMatchObject({ speed: 0, owner: 'admin' })
+    await moving()
+    await stopped(600)
+    expect((await state()).owner).toBe('admin')
     expect(await c.send('drive')).toBe('ok')
     await sleep(1400)
     expect(await state()).toMatchObject({ speed: 0, owner: null })
@@ -246,12 +251,10 @@ describe('control and recording lifecycle', () => {
     const c = await connect()
     expect(await c.send('acquire')).toBe('ok')
     expect(await c.send('drive')).toBe('ok')
-    const speed = async () => (await state()).speed
-    await expect.poll(speed, { interval: 5 }).toBeGreaterThan(0)
+    await moving()
     expect((await post('/settings', { mode: 'custom', custom, low: 35 })).status).toBe(200)
     expect(await state()).toMatchObject({ owner: null, mode: 'custom', low: 35, power: custom })
-    // The speed is the robot's own report, which follows the stop. Sooner than its 300 ms watchdog.
-    await expect.poll(speed, { interval: 5, timeout: 200 }).toBe(0)
+    await stopped()
     expect(await c.send('acquire')).toBe('ok')
     await post('/settings', { custom: { ...custom, fps: 2 } })
     expect((await state()).owner).toBeNull()

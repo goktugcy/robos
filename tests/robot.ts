@@ -32,6 +32,8 @@ export class TestRobot {
   async connect(port: number) {
     this.port = port
     const socket = (this.socket = connect(port, '127.0.0.1'))
+    // As the firmware does. Otherwise Linux can hold a report back for 40 ms.
+    socket.setNoDelay(true)
     const lines = createInterface({ input: socket })[Symbol.asyncIterator]()
     const next = async () => String((await lines.next()).value).split('|')
     socket.on('error', () => {})
