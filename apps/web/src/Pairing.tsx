@@ -20,7 +20,6 @@ import {
 import {
   deviceSlot,
   models,
-  simulatedSource,
   type DeviceModel,
   type DeviceSlot,
   type Inventory,
@@ -36,7 +35,7 @@ import { attempt, client, download, warn, manualProfile } from './store'
 const registry = '/devices/registry'
 const archive = '/devices/recordings'
 function modelName(m: DeviceModel) {
-  return m === 'cams3' ? 'CamS3 5MP · U174-B' : m === 'cyberpi' ? 'CyberPi · mBot2' : t(m)
+  return m === 'cams3' ? 'CamS3 5MP · U174-B' : 'CyberPi · mBot2'
 }
 function reload() {
   return Promise.all([registry, archive].map((k) => client.invalidateQueries({ queryKey: [k] })))
@@ -76,14 +75,7 @@ function Ticket({ ticket, model }: { ticket: Invitation; model: DeviceModel }) {
           {t(copied ? 'copied' : 'copy')}
         </Button>
       </div>
-      {simulatedSource(model) ? (
-        <>
-          <p>{t('demoHelp')}</p>
-          <code>
-            pnpm device:demo {model} {location.origin}
-          </code>
-        </>
-      ) : model === 'cyberpi' ? (
+      {model === 'cyberpi' ? (
         <>
           <p>{t('bridgeRun')}</p>
           <code>uv run firmware/cyberpi/bridge.py {location.origin}</code>
@@ -96,7 +88,7 @@ function Ticket({ ticket, model }: { ticket: Invitation; model: DeviceModel }) {
 }
 function Slot({ slot, device, now }: { slot: DeviceSlot; device?: PairedDevice; now: number }) {
   const options = models.filter((model) => deviceSlot(model) === slot)
-  const [choice, choose] = useState<DeviceModel>(slot === 'camera' ? 'testCamera' : 'testController')
+  const [choice, choose] = useState<DeviceModel>(slot === 'camera' ? 'cams3' : 'cyberpi')
   const [ticket, save] = useState<Invitation>()
   const [busy, setBusy] = useState(false)
   const model = device?.model || choice
@@ -162,16 +154,9 @@ function Slot({ slot, device, now }: { slot: DeviceSlot; device?: PairedDevice; 
       )}
       <div className="flex gap-2 items-center flex-wrap">
         {device && <strong>{modelName(model)}</strong>}
-        <span className={'sourceTag ' + (simulatedSource(model) ? 'sky' : 'amber')}>
-          {t(simulatedSource(model) ? 'simulation' : 'untested')}
-        </span>
+        <span className="sourceTag amber">{t('untested')}</span>
       </div>
-      {!device &&
-        (model === 'cyberpi' ? (
-          <CyberPiSetup />
-        ) : (
-          <p>{t(simulatedSource(model) ? 'demoInfo' : 'camInfo')}</p>
-        ))}
+      {!device && (model === 'cyberpi' ? <CyberPiSetup /> : <p>{t('camInfo')}</p>)}
       {device?.expires &&
         (ticket?.id === device.id ? (
           <Ticket ticket={ticket} model={model} />
@@ -285,7 +270,7 @@ function Preview({ camera, data }: { camera: PairedDevice; data: Inventory }) {
           <>
             <img src={image} alt={t('pairedFeed')} />
             <span>
-              {t(simulatedSource(camera.model) ? 'simulation' : 'untested')} · {camera.frame?.fps} FPS
+              {t('untested')} · {camera.frame?.fps} FPS
             </span>
           </>
         ) : (

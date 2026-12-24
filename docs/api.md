@@ -11,8 +11,8 @@ Use the same origin as the browser. All paths below are relative to `/api/v1`. S
 | GET /robots, /devices, /sensors, /events | Snapshot, capabilities, sampled history and recent events |
 | GET /control | WebSocket upgrade, exact Origin and session required |
 | POST /control/emergency, /control/reset | Pilot or admin stop, admin reset. No automatic motion after reset |
-| PATCH /settings | Admin partial simulator profile or fault flags. See deviceChange in packages/protocol. Power, lighting, display and volume use this route |
-| GET /camera/frame | JPEG, no cache. Used for snapshots and the test feed |
+| PATCH /settings | Admin partial robot settings. See deviceChange in packages/protocol. Power, lighting, display and volume use this route |
+| GET /camera/frame | JPEG of the main camera, no cache. 503 without one |
 | GET or POST /recordings | Library or admin recording toggle with a boolean start field |
 | GET or DELETE /recordings/{id} | Authorized byte-range MP4 or admin deletion |
 | GET or POST /automations | Read rules or replace up to 50 as admin. Each has a unique UUID, trigger, integer value, optional mode, actions, cooldown and delay in seconds, and enabled flag. Time value is minutes from midnight. Only the object trigger requires and accepts a label |
@@ -20,13 +20,12 @@ Use the same origin as the browser. All paths below are relative to `/api/v1`. S
 | GET or POST /ai | Status, toggle via enabled, or send question and language to configured Ollama |
 | POST /ai/confirm | Confirm a JSON action string as admin |
 | POST /ai/vision | Update camera analysis settings or enable status as admin with a configured worker |
-| GET or DELETE /ai/vision/history | Read simulator detection events or clear all as admin |
+| GET or DELETE /ai/vision/history | Read detection events or clear all as admin |
 | GET /diagnostics | Node CPU, RSS, uptime, storage, quota and free space |
 | GET /robot/link | Admin. Whether the robot link listens, its port, the suggested LAN addresses, the name of the saved Wi-Fi `network` and `robotId` once paired, so the panel can build an updated program without pairing again |
 | GET, PUT or DELETE /robot/network | Admin. The robot's Wi-Fi `ssid` and `password`, encrypted in the database. GET returns both for the program builder and is never cached, 404 noNetwork without one. At most 32 bytes and 63 characters |
 | POST /robot/invitations | Admin. Replaces an unused invitation and returns `id`, single-use `token`, `expires`, `port` and `addresses` for the robot program. 409 slotBusy while a robot is paired |
-| DELETE /robot | Admin. Unpairs or cancels, closes the link and returns the target to the simulator |
-| POST /robot/target | Admin. `{"target":"simulator"}` or `{"target":"mbot2"}`. Releases the current lease. 409 robotOffline without fresh robot telemetry |
+| DELETE /robot | Admin. Unpairs or cancels, closes the link and stops driving |
 
 ## Automation timing
 
@@ -52,7 +51,7 @@ POST /automations replaces the complete list. GET /automations returns that list
 - GET /automations/status returns a map from enabled rule UUID to `{last, due, next}`. Times are Unix milliseconds. Zero means absent. The editor shows these timestamps in browser-local time. Audit events identify the rule using the first eight characters of its UUID.
 - The server persists each rule and its timers together. Editing, disabling or removing a rule cancels its pending group. Unchanged rules keep their timers. Future pending actions survive restart. Already expired delays and past intervals are skipped. The server records the attempt before dispatch, so an abrupt shutdown can lose a dispatch. Action groups have no transactional rollback.
 
-## Simulator vision
+## Camera analysis
 
 GET /ai returns `vision` for worker configuration, `analyze` for the saved switch and `settings` for the current filter. POST /ai/vision accepts either or both fields in this example. Supply all three settings when changing the filter.
 
@@ -71,25 +70,25 @@ GET /robots and WebSocket updates contain a nullable `vision` result with captur
 
 ## Recording profiles and paired devices
 
-POST /recordings accepts `{"start":true,"profile":{"seconds":60,"quality":"standard"}}`. The profile is optional. Use an integer from 0 to 86400 seconds. Zero means until stopped or interrupted. Quality choices compact, standard and high use H.264 CRF 28, 22 and 18. The server owns the timer. Stop with `{"start":false}`. An automation may carry the same profile in `recording` for its record action. Automated capture is limited to simulation.
+POST /recordings accepts `{"start":true,"profile":{"seconds":60,"quality":"standard"}}`. The profile is optional. Use an integer from 0 to 86400 seconds. Zero means until stopped or interrupted. Quality choices compact, standard and high use H.264 CRF 28, 22 and 18. The server owns the timer. Stop with `{"start":false}`. An automation may carry the same profile in `recording` for its record action. Automated capture uses the main camera only.
 
 New clip entries include `info` with trigger, quality, interruption status, thumbnail availability and durationMs calculated from frames submitted at the selected encoding rate. Existing files can lack these fields. GET /recordings/{id}/thumbnail reads the authenticated JPEG preview. Filtering uses browser-local start date and time. A time range crossing midnight matches either side of midnight. Scheduled actions use server time.
 
-See [device pairing and ingress](device-pairing.md) for the separate administrator-only archive, device registration and stream protocol. GET /devices alone retains the simulator inventory.
+See [device pairing and ingress](device-pairing.md) for the separate administrator-only archive, device registration and stream protocol. GET /devices alone lists the main robot and its camera.
 
 ## WebSocket
 
 Version 1 envelopes use protocolVersion, messageId (UUID), robotId (`mbot2-01`), deviceId (`cyberpi`), timestamp (Unix ms), sequence (positive, strictly increasing per connection), messageType and payload. Drive also requires commandExpiration in Unix ms. The server sends telemetry and ack/error frames. Responses reference the originating messageId in payload.request. Reasons are stable codes. A refused drive answers `lease` (the lease is from an earlier session and control ends), `notReady`, `blocked` (forward toward an obstacle closer than the stop distance) or `refused`; only `lease` ends control. A late or repeated command answers `expired` and stops the wheels.
 
-Telemetry carries `target`, `ready` (the target accepts a lease) and `robot` (paired, pending, online, firmware, safety state, round trip, last report, `info`, the robot's latest loop timing note, and `drop`, the time and reason of the last disconnect). When the target is `mbot2`, the drive fields come from the robot: `left` and `right` are motor power fractions, `speed` and `signal` are null and `latency` is the link round trip. The robot link wire format is described in [remote driving](robot-link.md).
+Telemetry carries `ready` (the robot accepts a lease), `camera` (the main camera is connected) and `robot` (paired, pending, online, firmware, safety state, round trip, last report, `info`, the robot's latest loop timing note, and `drop`, the time and reason of the last disconnect). `left` and `right` are motor power fractions, `latency` is the link round trip, and `speed` in m/s comes from the wheel encoders from robot program version 28, null before. `volts` is the battery's voltage and `charge` is `idle`, `charging`, `full` or `error`, both from robot program version 29 and null before. Without a connected robot the readings are null. The robot link wire format is described in [remote driving](robot-link.md).
 
 Acquire, stop, release, emergency and heartbeat have empty object payloads. Send lowercase names. Only a telemetry frame on the owning connection contains payload.lease. Drive uses normalized left and right numbers in [-1,1] and this lease UUID. Mint a new message and deadline for each update. Reconnecting creates a new connection without a lease. Never resubmit a buffered action. See [control timing](architecture.md).
 
 ## MQTT
 
-The only publisher topic is `robos/v1/mbot2-01/telemetry`. A JSON object contains time, battery, distance, signal, speed, light and latency with unavailable fields nullable. Units are Unix ms, %, cm, dBm, m/s, % and ms. QoS 0, no retain, no command topic. The bundled ACL grants only this write. No stream, credentials or lease is published. The server continues without the broker.
+The only publisher topic is `robos/v1/mbot2-01/telemetry`. A JSON object contains time, battery, distance, speed, light and latency with unavailable fields nullable. Units are Unix ms, %, cm, m/s, % and ms. QoS 0, no retain, no command topic. The bundled ACL grants only this write. No stream, credentials or lease is published. The server continues without the broker.
 
-## Simulator power
+## Power settings
 
 `PATCH /settings` accepts an optional mode of `custom` and a complete `custom` object. Administrators can send the two together to save and activate a profile. The profile persists in the existing SQLite settings row. Example payload
 
@@ -111,4 +110,4 @@ The only publisher topic is `robos/v1/mbot2-01/telemetry`. A JSON object contain
 
 The [profile schema](../packages/protocol/power.ts) bounds speed to 10–60 cm/s, FPS to 2, 4 or 8, JPEG quality to 50–95, sensor interval to 100, 250, 500 or 1000 ms and brightness to 0–100%. Vision permission still requires the configured worker and its separate enable switch. GET /robots and WebSocket state include the saved custom profile and the effective `power` settings. Changing the active profile releases the drive lease. Preferences for display, sound and lights survive temporary suppression.
 
-GET /power/history returns the final battery reading per minute for the last 24 hours and the 50 latest retained profile events. A missing or stale controller gives a null history reading. The browser combines recent live data with those readings and leaves gaps for missing periods. All figures refer to the simulator. Estimated minutes use current battery divided by the simulated discharge rate, which varies with wheel velocity, camera settings, display, lighting and sensor cadence. No physical power bank, charging state or battery voltage is inferred.
+GET /power/history returns the final battery reading per minute for the last 24 hours and the 50 latest retained profile events. A missing or stale controller gives a null history reading. The browser combines recent live data with those readings and leaves gaps for missing periods. For the mBot2 the percentage is worked out from the battery's voltage, see [battery and charging](robot-link.md#battery-and-charging). Rows from before 24 December 2026 hold CyberOS's own percentage, which reads too high. A bench CyberPi still reports that one. No runtime is estimated.

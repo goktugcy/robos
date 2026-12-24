@@ -80,7 +80,7 @@ export function connect(user: User) {
 export function manualProfile(bench = false) {
   try {
     return recordingProfile.parse(
-      JSON.parse(localStorage.getItem(bench ? 'benchProfile' : 'simProfile') || ''),
+      JSON.parse(localStorage.getItem(bench ? 'benchProfile' : 'clipProfile') || ''),
     )
   } catch {
     return defaultRecording

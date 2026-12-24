@@ -4,7 +4,7 @@ import { modes, powerProfile, type Mode, type PowerProfile, type EffectivePower 
 export * from './power'
 export * from './vision'
 import { detectionLabel, type Analysis } from './vision'
-import type { DriveTarget, Hardware, RobotStatus } from './devices'
+import type { Hardware, RobotStatus } from './devices'
 export const robotId = 'mbot2-01'
 export const WATCHDOG = 300
 export const TTL = 230
@@ -29,12 +29,6 @@ export const credentials = z
   .strict()
 export const deviceChange = z
   .object({
-    online: z.boolean(),
-    camera: z.boolean(),
-    stale: z.boolean(),
-    obstacle: z.boolean(),
-    battery: z.number().min(0).max(100),
-    latency: z.number().int().min(0).max(500),
     threshold: z.number().min(10).max(100),
     mode: z.enum(modes),
     custom: powerProfile,
@@ -146,6 +140,7 @@ export const clipInfo = z
 export type ClipInfo = z.infer<typeof clipInfo>
 export type Clip = {
   info?: ClipInfo
+  // Clips of the former test camera stay playable.
   source?: 'cams3' | 'testCamera'
   id: string
   bytes: number
@@ -159,17 +154,15 @@ export type Capability =
   | 'display'
   | 'audio'
   | 'battery'
-  | 'power'
   | 'camera'
   | 'snapshot'
   | 'record'
 export type Sample = {
   time: number
-  // Absent in rows stored before real sensors and in simulator rows.
+  // Absent while no device is paired, and in rows of the former simulator.
   source?: 'cyberpi' | 'mbot2'
   battery: number | null
   distance: number | null
-  signal: number | null
   speed: number | null
   light: number | null
   latency: number | null
@@ -177,11 +170,12 @@ export type Sample = {
 // A stop in front of an obstacle or a knock the robot felt, for the driver's controller.
 // Speed is the wheel power at the time and strength how hard it was, both from 0 to 1.
 export type Impact = { id: number; kind: 'obstacle' | 'bump'; speed: number; strength: number }
+// What the mBot2's charger does. Null when the robot does not report it.
+export type Charge = 'idle' | 'charging' | 'full' | 'error'
 export type Telemetry = Sample & {
-  battery: number
-  simulated: boolean
+  charge: Charge | null
+  volts: number | null
   online: boolean
-  camera: boolean
   obstacle: boolean
   stale: boolean
   threshold: number
@@ -201,16 +195,14 @@ export type Telemetry = Sample & {
   right: number | null
   heading: number | null
   line: boolean[] | null
-  runtime: number | null
   capabilities: Capability[]
   lastHeartbeat: number | null
   fps: number
-  delay: number
 }
 export type State = Telemetry & {
-  // Whether the drive target accepts a pilot lease now.
+  // Whether the robot accepts a pilot lease now.
   ready: boolean
-  target: DriveTarget
+  camera: boolean
   robot: RobotStatus
   hardware: Hardware | null
   vision: Analysis | null

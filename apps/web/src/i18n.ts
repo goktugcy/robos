@@ -13,7 +13,6 @@ audio|Audio|Ses
 display|Display|Ekran
 hardware|Robot connection|Robot bağlantısı
 outputs|Lights, sound, screen|Işık, ses ve ekran
-simulator|Simulator|Simülatör
 power|Power management|Güç yönetimi
 diagnostics|Diagnostics|Tanılama
 settings|Settings|Ayarlar
@@ -22,7 +21,6 @@ robot|Robot|Robot
 system|System|Sistem
 admin|Administrator|Yönetici
 viewer|Viewer|İzleyici
-simulation|Simulation|Simülasyon
 online|Online|Çevrimiçi
 offline|Robot disconnected|Robot bağlantısı kesildi
 disconnected|Offline|Çevrimdışı
@@ -37,7 +35,6 @@ custom|Custom|Özel
 customProfile|Custom profile|Özel profil
 profileHistory|Profile history|Profil geçmişi
 batteryHistory|Battery history|Pil geçmişi
-estimateHelp|Estimate based on current simulated load.|Tahmin, simülatördeki anlık yüke dayanır.
 noBattery|Battery data unavailable|Pil verisi alınamıyor
 noProfileChanges|No profile changes yet.|Henüz profil değişikliği yok.
 defaults|Defaults|Varsayılanlar
@@ -75,7 +72,7 @@ status|Robot status|Robot durumu
 connected|CyberPi connected|CyberPi bağlandı
 camConnected|Camera connected|Kamera bağlandı
 camStatus|Camera status|Kamera durumu
-camOffline|Camera disconnected|Kamera bağlantısı kesildi
+camOffline|Camera not connected|Kamera bağlı değil
 motors|Motors|Motorlar
 idle|Idle|Boşta
 moving|Moving|Hareketli
@@ -84,7 +81,6 @@ disabled|Disabled|Kapalı
 enabled|Enabled|Açık
 aiService|AI service|YZ hizmeti
 battery|Battery|Pil
-runtime|Estimated runtime|Tahmini süre
 speed|Speed|Hız
 motorPower|Motor power|Motor gücü
 distance|Distance|Mesafe
@@ -96,7 +92,7 @@ activity|Recent activity|Son etkinlikler
 all|View all|Tümünü gör
 events|Activity log|Etkinlik günlüğü
 notifications|Notifications|Bildirimler
-started|Simulator started|Simülatör başlatıldı
+started|Server started|Sunucu başlatıldı
 acquired|Pilot session started|Sürüş oturumu başladı
 released|Pilot session ended|Sürüş oturumu bitti
 connectionLost|Control connection lost|Kontrol bağlantısı kesildi
@@ -160,7 +156,6 @@ compact|Small file|Küçük dosya
 standard|Standard|Standart
 high|High|Yüksek
 showMore|Show more|Daha fazla göster
-testFeed|Fixed test scene · Live simulator clock and heading|Sabit test sahnesi · Canlı simülatör saati ve yönü
 line|Line sensor|Çizgi sensörü
 left|Left|Sol
 right|Right|Sağ
@@ -214,29 +209,22 @@ padBrowserId|Browser device ID|Tarayıcıdaki cihaz kimliği
 padVendor|Vendor ID|Üretici kodu
 padProduct|Product ID|Ürün kodu
 padPrivacy|The timer starts when this tab detects the controller. The Gamepad API does not report battery level or distinguish USB from Bluetooth. These details stay in this tab.|Süre, bu sekme kumandayı algıladığında başlar. Gamepad API pil seviyesini ve USB veya Bluetooth bağlantı türünü bildirmez. Bu bilgiler sekmede kalır.
-simValues|Simulated values|Benzetilen değerler
-simulate|Fault injection|Hata benzetimi
-simulateHelp|Try how the panel reacts to a fault. Switch it off again to carry on.|Panelin bir arızada nasıl davrandığını deneyin. Devam etmek için işareti kaldırın.
-obstacle|Obstacle|Engel
-fault|Camera failure|Kamera arızası
-disconnect|Disconnect CyberPi|CyberPi bağlantısını kes
 threshold|Stop distance|Durma mesafesi
-thresholdHelp|Forward driving stops this far from an obstacle, on the simulator and on the mBot2. A change ends the driving session.|İleri sürüş engele bu kadar kala durur. Simülatörde ve mBot2’de geçerlidir. Değiştirmek sürüş oturumunu bitirir.
+thresholdHelp|Forward driving stops this far from an obstacle. A change ends the driving session.|İleri sürüş engele bu kadar kala durur. Değiştirmek sürüş oturumunu bitirir.
 warning|Battery warning|Pil uyarısı
 history|History|Geçmiş
 current|Current|Anlık
 devices|Devices|Cihazlar
-unverified|These controls change the simulator only.|Bu kontroller yalnızca simülatörü etkiler.
 controller|Controller|Kontrolcü
 readOnly|Monitoring only|Yalnızca izleme
 separateDevices|Bench-01 groups one controller and one camera. Pairing never enables motors or automatic recording.|Bench-01 bir kontrolcü ve bir kamerayı birleştirir. Eşleştirme motorları veya otomatik kaydı etkinleştirmez.
 unpaired|Not paired|Eşleşmedi
+noRobot|No mBot2 is paired yet.|Henüz mBot2 eşleştirilmedi.
+noDevice|No device is paired yet. Pair the mBot2 to see its sensors.|Henüz eşleşmiş cihaz yok. Sensörleri görmek için mBot2’yi eşleştirin.
+noReadings|No readings to show yet.|Henüz gösterilecek ölçüm yok.
 sourceType|Device type|Cihaz türü
-testController|Test controller|Test kontrolcüsü
 testCamera|Test camera|Test kamerası
 untested|Hardware untested|Donanımda denenmedi
-demoInfo|Use the local test client to check the connection without a physical device.|Fiziksel cihaz olmadan bağlantıyı yerel test istemcisiyle deneyin.
-demoHelp|Run this in the repository and enter the code when prompted.|Depo dizininde bu komutu çalıştırın ve istendiğinde kodu girin.
 camInfo|Requires a U174-B revision 0x01, a trusted HTTPS endpoint and RobOS firmware.|U174-B sürüm 0x01, güvenilir HTTPS bağlantısı ve RobOS yazılımı gerekir.
 camProvision|Enter the code in the USB provisioning tool on your computer.|Kodu bilgisayarınızdaki USB yapılandırma aracına girin.
 bridgeHelp|Back up your current program and disconnect the motors. In mBlock Python, choose CyberPi and upload sensors.py in Upload mode. This replaces the selected program. Close mBlock to release USB.|Mevcut programı yedekleyin ve motorları ayırın. mBlock Python’da CyberPi’yi seçip Upload modunda sensors.py dosyasını yükleyin. Seçili programın üzerine yazılır. USB bağlantısını serbest bırakmak için mBlock’u kapatın.
@@ -244,8 +232,14 @@ copyProgram|Copy program|Programı kopyala
 cyberCheck|In the project folder, run this USB check with uv and select the port. Create a code once readings appear.|Proje klasöründe uv ile USB kontrolünü çalıştırın ve portu seçin. Ölçümleri gördükten sonra kod oluşturun.
 bridgeRun|Run this in the project folder. Select the USB port, wait for a sample and paste the code at the hidden prompt. Keep the terminal open.|Proje klasöründe çalıştırın. USB portunu seçin, ilk ölçümü bekleyin ve kodu gizli giriş alanına yapıştırın. Terminali açık tutun.
 outOfRange|Out of range|Menzil dışı
-realBatteryHelp|Reported by the paired CyberPi. No runtime estimate, because the model only covers the simulated load.|Eşleşen CyberPi'nin bildirdiği değer. Model yalnızca simülatör yükünü kapsadığı için süre tahmini gösterilmez.
-realSensorsHelp|Live readings from the paired CyberPi. Overview, battery, rules and history use them. Driving stays on the simulator.|Eşleşen CyberPi'den canlı ölçümler. Genel bakış, pil, kurallar ve geçmiş bunları kullanır. Sürüş simülatörde kalır.
+realBatteryHelp|Worked out from the battery's voltage, so it is approximate. It is not updated while the wheels turn.|Pilin voltajından hesaplanır, bu yüzden yaklaşıktır. Tekerlekler dönerken güncellenmez.
+chargingHelp|The voltage is higher while charging, so the percentage can read too high until the cable is unplugged.|Şarj sırasında voltaj yükselir; kablo çıkana kadar yüzde olduğundan yüksek görünebilir.
+charging|Charging|Şarj oluyor
+charged|Fully charged|Şarj doldu
+chargeStopped|Charging stopped|Şarj durdu
+chargeError|Charging fault|Şarj hatası
+onBattery|Not charging|Şarj olmuyor
+realSensorsHelp|Live readings from the paired CyberPi. Overview, battery, rules and history use them. This connection cannot drive.|Eşleşen CyberPi'den canlı ölçümler. Genel bakış, pil, kurallar ve geçmiş bunları kullanır. Bu bağlantı robotu süremez.
 realSensorsOffline|The paired CyberPi stopped reporting. Values stay empty until the bridge reconnects or the device is unpaired.|Eşleşen CyberPi veri göndermiyor. Köprü yeniden bağlanana veya eşleştirme kaldırılana kadar değerler boş kalır.
 loudness|Sound level|Ses seviyesi
 orientation|Orientation|Yönelim
@@ -297,7 +291,6 @@ lineGreen|Green|Yeşil
 lineBlue|Blue|Mavi
 eyeLight|Distance sensor eyes|Mesafe sensörü gözleri
 volume|Speaker volume|Hoparlör sesi
-tone|Play test tone in browser|Tarayıcıda test sesi çal
 speaker|Speaker|Hoparlör
 robotScreen|CyberPi screen|CyberPi ekranı
 robotSpeakerHelp|Plays on the CyberPi at the volume above, once the wheels stand still.|Yukarıdaki ses seviyesiyle, tekerlekler durunca CyberPi’de çalar.
@@ -314,7 +307,6 @@ screenText|Text|Metin
 screenOff|Nothing|Hiçbir şey
 screenHelp|The mBot2 redraws its screen only while the wheels stand still, and the status at most once a minute. Letters are shown without accents.|mBot2 ekranını yalnızca tekerlekler dururken, durumu da en fazla dakikada bir yeniler. Harfler aksansız gösterilir.
 quiet|Drive, lights, display and sound are disabled in this mode.|Bu modda sürüş, ışıklar, ekran ve ses kapalı.
-offHelp|The simulator disconnects CyberPi. Physical devices cannot be remotely powered on.|Simülatör CyberPi bağlantısını keser. Fiziksel cihazlar uzaktan açılamaz.
 users|Local users|Yerel kullanıcılar
 addUser|Add user|Kullanıcı ekle
 role|Role|Yetki
@@ -338,7 +330,7 @@ ruleDue|Action pending|Bekleyen eylem
 ruleLast|Last attempt|Son deneme
 ruleEdit|Edit rule|Kuralı düzenle
 ruleNew|New rule|Yeni kural
-ruleEmpty|No rules yet. Add a trigger and choose up to five simulator actions.|Henüz kural yok. Bir tetikleyici ve en fazla beş simülatör eylemi seçin.
+ruleEmpty|No rules yet. Add a trigger and choose up to five actions.|Henüz kural yok. Bir tetikleyici ve en fazla beş eylem seçin.
 ruleEmptyViewer|No rules configured.|Henüz kural yok.
 ruleReplace|Changing this rule cancels its pending action and resets its timers.|Kuralı değiştirmek bekleyen eylemi iptal eder ve sayaçları sıfırlar.
 ruleDelete|Delete this rule and cancel its pending action?|Bu kural silinsin ve bekleyen eylemi iptal edilsin mi?
@@ -368,7 +360,7 @@ historyCleared|Detection history cleared|Algılama geçmişi temizlendi
 clearHistory|Clear detection history|Algılama geçmişini temizle
 clearDetectionConfirm|Delete all detection history? Recordings and audit entries will remain.|Tüm algılama geçmişi silinsin mi? Video kayıtları ve işlem günlüğü korunur.
 trackingHelp|Up to 500 events in 24 hours. Each code links boxes across nearby frames. No images are saved here.|Son 24 saatteki en fazla 500 olay gösterilir. Kodlar, yakın karelerdeki kutuları ilişkilendirir. Burada görüntü saklanmaz.
-visionHelp|The local vision service is not configured. Enable the AI profile in Compose to analyze simulator frames. Motion detection works without a model.|Yerel görüntü işleme hizmeti yapılandırılmamış. Simülatör karelerini analiz etmek için Compose ortamında ai profilini açın. Hareket algılama için model gerekmez.
+visionHelp|The local vision service is not configured. Enable the AI profile in Compose to analyze camera frames. Motion detection works without a model.|Yerel görüntü işleme hizmeti yapılandırılmamış. Kamera görüntüsünü analiz etmek için Compose ortamında ai profilini açın. Hareket algılama için model gerekmez.
 motionOnly|Motion detection only. No object model is loaded.|Yalnızca hareket algılanıyor. Nesne modeli yüklenmedi.
 yes|Yes|Evet
 no|No|Hayır
@@ -380,7 +372,7 @@ aiOn|AI online|YZ çevrimiçi
 aiQuery|Assistant consulted|Asistana soruldu
 aiAction|AI action confirmed|YZ eylemi onaylandı
 aiHelp|Set OLLAMA_URL and OLLAMA_MODEL on the server to enable local assistance.|Yerel yardım için sunucuda OLLAMA_URL ve OLLAMA_MODEL ayarlayın.
-ask|Ask about simulated telemetry|Simülasyon verilerini sorun
+ask|Ask about the robot telemetry|Robot verilerini sorun
 send|Send|Gönder
 confirm|Confirm|Onayla
 freeSpace|Free disk space|Boş disk alanı
@@ -424,7 +416,6 @@ programPrivate|The program contains your Wi-Fi password. Keep it private.|Progra
 linkDisabled|The robot link is off on this server (ROBOS_ROBOT_PORT=0).|Bu sunucuda robot bağlantısı kapalı (ROBOS_ROBOT_PORT=0).
 unpairRobot|Unpair robot|Robot eşleşmesini kaldır
 confirmUnpairRobot|Unpair the mBot2? It disconnects at once and needs a new program to pair again.|mBot2 eşleşmesi kaldırılsın mı? Bağlantı hemen kesilir, yeniden eşleşmek için yeni program gerekir.
-driveTarget|Drive target|Sürüş hedefi
 realDriveWarning|Real motors. Test with the wheels lifted first. Button A on the robot stops it at any time.|Gerçek motorlar. Önce tekerlekler havadayken deneyin. Robottaki A tuşu her an durdurur.
 robotOffline|The robot is not online.|Robot çevrimiçi değil.
 robotSensorsHelp|Live readings from the paired mBot2. Overview, battery, rules and history use them.|Eşleşen mBot2'den canlı ölçümler. Genel bakış, pil, kurallar ve geçmiş bunları kullanır.

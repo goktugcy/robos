@@ -79,7 +79,7 @@ h3,
 .btn,
 .mode,
 .tag,
-.sim,
+.origin,
 .logo,
 .flexrow,
 .quality,
@@ -356,7 +356,7 @@ header {
 .indicators,
 .indicators span,
 .indicators a,
-.sim,
+.origin,
 .rec {
   display: flex;
   align-items: center;
@@ -392,7 +392,7 @@ header {
   background: #748399;
   box-shadow: none;
 }
-.sim {
+.origin {
   padding: 4px 9px;
   border-radius: 6px;
   color: #69ceff;
@@ -402,11 +402,11 @@ header {
   font-weight: 550;
   gap: 6px;
 }
-.sim svg {
+.origin svg {
   width: 14px;
   height: 14px;
 }
-.sim.real {
+.origin.live {
   color: #6ee7b7;
   background: #0f2a20;
   border-color: #1d4f3b;
@@ -1413,12 +1413,12 @@ input {
     font-size: 13px;
     gap: 3px;
   }
-  .sim {
+  .origin {
     font-size: 10px;
     padding: 4px 6px;
     gap: 3px;
   }
-  .sim svg,
+  .origin svg,
   .title .mode svg:first-child,
   .title .primary svg,
   .indicators .rec {
@@ -2072,6 +2072,16 @@ input {
 .batteryValues b {
   font: 17px var(--mono);
 }
+.chargeState svg {
+  width: 20px;
+}
+.chargeState.charging,
+.chargeState.full {
+  color: var(--green);
+}
+.chargeState.error {
+  color: var(--amber);
+}
 .batteryGauge {
   display: flex;
   gap: 3px;
@@ -2711,11 +2721,17 @@ header:has(.padPopover) .estop {
   header:has(.padBadge) .robotSelect button svg:last-child {
     display: none;
   }
-  header:has(.padBadge) .sim {
+  header:has(.padBadge) .origin {
     padding-inline: 3px;
   }
 }
-/* Real robot link and drive target */
+.plotEmpty {
+  height: 100%;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+}
+/* Robot link */
 .robotSetup {
   align-items: start;
 }
@@ -2760,24 +2776,6 @@ header:has(.padPopover) .estop {
 }
 .robotProgram > div {
   flex-wrap: wrap;
-}
-.targetSwitch {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  font-size: 13px;
-}
-.targetSwitch button:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-.targetSwitch p {
-  margin: 0;
-}
-.sim.realTarget {
-  color: #fbbf24;
-  background: #2a2010;
-  border-color: #5c451b;
 }
 .robotLights {
   display: grid;

@@ -1,10 +1,10 @@
 import { lazy, Suspense, useState, useEffect } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
+  BatteryCharging,
   BatteryMedium,
   Camera,
   Check,
-  Clock3,
   Gauge,
   History,
   Leaf,
@@ -26,7 +26,7 @@ import {
 import { powerFor } from '@robos/shared'
 import { get } from '@robos/sdk'
 import { configure, client, timeOf } from './store'
-import { SourceTag } from './Dashboard'
+import { SourceTag, chargeText } from './Dashboard'
 import i18n, { t } from './i18n'
 
 const Trend = lazy(() => import('./BatteryTrend'))
@@ -43,11 +43,8 @@ const historyPath = '/power/history'
 function Battery({ s, admin }: { s: State; admin: boolean }) {
   const [warning, set] = useState(s.low)
   const view = sensorView(s)
-  const real = view.source !== 'simulation'
   const battery = view.battery
   const live = battery !== null
-  // The estimate models the simulated load, so a real battery has none.
-  const minutes = real ? null : s.runtime
   return (
     <section className="panel form batterySummary">
       <div className="flex items-center justify-between gap-2">
@@ -62,24 +59,13 @@ function Battery({ s, admin }: { s: State; admin: boolean }) {
           {battery ?? '—'}
           <small>%</small>
         </strong>
-        <div>
-          <p>
-            <Clock3 size={14} />
-            {t('runtime')}
+        {s.charge && (
+          <p className={'chargeState ' + s.charge}>
+            {s.charge === 'charging' || s.charge === 'full' ? <BatteryCharging /> : <BatteryMedium />}
+            {t(chargeText[s.charge])}
           </p>
-          <b>
-            {minutes === null
-              ? '—'
-              : '≈ ' +
-                Math.floor(minutes / 60) +
-                ' ' +
-                t('hours') +
-                ' ' +
-                (minutes % 60) +
-                ' ' +
-                t('minutes')}
-          </b>
-        </div>
+        )}
+        {s.volts !== null && <b>{s.volts.toFixed(2)} V</b>}
       </div>
       <div className={'batteryGauge ' + (live && battery <= s.low ? 'reserve' : '')} aria-hidden>
         {Array.from({ length: 40 }, (_, n) => (
@@ -87,13 +73,7 @@ function Battery({ s, admin }: { s: State; admin: boolean }) {
         ))}
         <span style={{ left: s.low + '%' }} />
       </div>
-      <p>
-        {real
-          ? t(live ? 'realBatteryHelp' : 'noBattery')
-          : live
-            ? t('estimateHelp')
-            : t(s.mode === 'independent' ? 'offHelp' : 'noBattery')}
-      </p>
+      <p>{t(!live ? 'noBattery' : s.charge === 'charging' ? 'chargingHelp' : 'realBatteryHelp')}</p>
       {admin ? (
         <form
           onSubmit={(e) => {

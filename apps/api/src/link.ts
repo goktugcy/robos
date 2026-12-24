@@ -1,3 +1,4 @@
+import { Battery, chargeOfStep, charges } from './battery'
 import { createServer, type AddressInfo, type Server, type Socket } from 'node:net'
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import {
@@ -110,6 +111,7 @@ export class RobotSession {
   closed = false
   // Hits not yet taken by the drive adapter, newest last.
   hits: LinkHit[] = []
+  readonly battery = new Battery()
   private shown = ''
   // The robot's local IP address, without the IPv6 prefix of an IPv4 peer.
   readonly address: string | null
@@ -224,6 +226,15 @@ export class RobotSession {
       this.hits = [...this.hits, hit].slice(-8)
       return true
     }
+    if (parts[0] === 'B' && parts.length === 4 && /^(-|[0-3])$/.test(parts[3])) {
+      const volts = parts[2] === '-' ? null : Number(parts[2])
+      if (volts !== null && (!decimal.test(parts[2]) || volts < 2.5 || volts > 5))
+        return this.reject('battery')
+      this.inbound = seq
+      this.lastSeen = Date.now()
+      this.battery.read(volts, charges[Number(parts[3])] ?? null, this.lastSeen)
+      return true
+    }
     if (parts[0] !== 'T' || parts.length !== 2 + fields.length + 3) return this.reject('frame')
     const motors = parts[2 + fields.length].split(',').map(Number)
     const state = parts[3 + fields.length] as LinkState
@@ -256,6 +267,9 @@ export class RobotSession {
     // measure how long the server's system delays that acknowledgement, which commands,
     // flowing the other way, never wait for.
     if (now - this.lastPing >= 1000) this.ping()
+    this.battery.motion(motors, now)
+    if (this.battery.percent !== null) values.battery = this.battery.percent
+    else if (values.battery !== undefined) values.battery = chargeOfStep(values.battery)
     const allowed = Object.fromEntries(
       Object.entries(values).filter(([k]) => this.capabilities.includes(k as keyof Measurements)),
     )

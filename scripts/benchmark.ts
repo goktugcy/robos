@@ -7,11 +7,13 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { WebSocket } from 'ws'
 import type { ServerFrame } from '@robos/protocol'
 import { createServer } from '@robos/api'
-// Isolated loopback benchmark. Never connects to a deployed instance or hardware.
+import { pairRobot } from '../tests/robot'
+// Isolated loopback benchmark with the test robot. Never connects to a deployed instance or hardware.
 for (const key of ['MQTT_URL', 'OLLAMA_URL', 'ROBOS_VISION_URL', 'VISION_SECRET_FILE'])
   delete process.env[key]
 const data = mkdtempSync(join(tmpdir(), 'robos-bench-'))
-const app = await createServer({ data, quiet: true })
+const app = await createServer({ data, quiet: true, robot: { host: '127.0.0.1', port: 0 } })
+let robot: Awaited<ReturnType<typeof pairRobot>> | undefined
 try {
   const origin = await app.listen({ port: 0, host: '127.0.0.1' })
   const r = await fetch(origin + '/api/v1/auth/register', {
@@ -20,6 +22,13 @@ try {
     body: JSON.stringify({ name: 'Bench', password: randomUUID() }),
   })
   const cookie = r.headers.get('set-cookie')!.split(';')[0]
+  robot = await pairRobot((path, body) =>
+    fetch(origin + '/api/v1' + path, {
+      method: body ? 'POST' : 'GET',
+      headers: { origin, cookie, ...(body ? { 'content-type': 'application/json' } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    }).then((r) => r.json()),
+  )
   const ws = new WebSocket(origin.replace('http', 'ws') + '/api/v1/control', {
     headers: { origin, cookie },
   })
@@ -82,6 +91,7 @@ try {
     cpuPercent: (d.user + d.system) / elapsed / 10,
   })
 } finally {
+  robot?.close()
   await app.close()
   rmSync(data, { recursive: true, force: true })
 }

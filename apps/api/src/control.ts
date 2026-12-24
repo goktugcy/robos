@@ -123,7 +123,6 @@ export class Control {
           messageType: reason ? 'error' : 'ack',
           payload: { request: msg.messageId, reason },
         })
-      const respond = () => setTimeout(() => reply(), Math.max(0, this.bot.sample(now).latency || 0))
       if (msg.messageType === 'emergency' && user.role !== 'viewer') {
         this.emergency()
         reply()
@@ -142,7 +141,7 @@ export class Control {
       seq = msg.sequence
       if (this.owner === ws) this.last = now
       if (msg.messageType === 'heartbeat') {
-        respond()
+        reply()
         return
       }
       if (user.role === 'viewer') {
@@ -182,7 +181,7 @@ export class Control {
           )
           return
         }
-        respond()
+        reply()
         return
       }
       reply()

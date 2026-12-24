@@ -1,3 +1,4 @@
+import { Battery } from '../../apps/api/src/battery'
 import { it, expect } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -5,7 +6,7 @@ import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { groundSpeed, PhysicalRobotAdapter } from '../../apps/api/src/physical'
 import { database } from '../../packages/database'
-import { SimulatedRobotAdapter, SimulatedCameraAdapter } from '@robos/simulator'
+import { RobotSettings } from '../../apps/api/src/settings'
 import { defaultPower, TTL, robotId, type Drive, type PowerProfile } from '@robos/protocol'
 
 const profile: PowerProfile = {
@@ -21,85 +22,31 @@ const profile: PowerProfile = {
 }
 const start = 2058 * 60000
 const lease = randomUUID()
-const drive: Drive = {
-  protocolVersion: 1,
-  deviceId: 'cyberpi',
-  robotId,
-  messageId: randomUUID(),
-  messageType: 'drive',
-  timestamp: start,
-  commandExpiration: start + TTL,
-  sequence: 1,
-  payload: { left: 1, right: 1, lease },
-}
 
-it('keeps obstacle braking independent of slow sensor refresh and drops control on profile edits', () => {
-  const bot = new SimulatedRobotAdapter(start)
-  bot.apply({ mode: 'custom', custom: profile })
-  expect(bot.arm(lease)).toBe(true)
-  expect(bot.drive(drive, start)).toBe(true)
-  bot.tick(start + 100)
-  expect(bot.sample(start + 100)).toMatchObject({
-    left: 0.1,
-    right: 0.1,
-    lights: '#000000',
-    display: '',
-    volume: 0,
-    fps: 2,
-  })
-  bot.obstacle = true
-  bot.tick(start + 125)
-  expect(bot.sample(start + 125)).toMatchObject({
-    left: 0,
-    right: 0,
-    distance: expect.any(Number),
-    lastHeartbeat: start + 100,
-    // Stopped from 0.1 of the 0.6 m/s ceiling.
-    impact: { kind: 'obstacle', speed: 0.17, strength: 0.17 },
-  })
-  bot.apply({ obstacle: false, custom: defaultPower })
-  expect(bot.lease).toBeNull()
-  expect(bot.drive({ ...drive, sequence: 2 }, start + 150)).toBe(false)
-})
-it('preserves output preferences, hides stale estimates and keeps the independent camera running', () => {
-  const bot = new SimulatedRobotAdapter()
-  expect(bot.sample(start)).toMatchObject({ eyeLight: 100, impact: null })
-  bot.apply({ lights: '#99aa77', display: 'test', volume: 42 })
-  const run = bot.sample(start).runtime!
-  bot.apply({ mode: 'eco' })
-  expect(bot.sample(start).runtime!).toBeGreaterThan(run)
-  // Eco mode turns the lights off but keeps the choice.
-  expect(bot.sample(start)).toMatchObject({ eyeLight: 0 })
-  bot.apply({ eyeLight: 40 })
-  bot.apply({ mode: 'standby' })
-  expect(bot.sample(start)).toMatchObject({
-    lights: '#000000',
-    eyeLight: 0,
-    volume: 0,
-    display: '',
-    speed: 0,
-  })
-  bot.apply({ mode: 'independent' })
-  expect(bot.sample(start)).toMatchObject({ online: false, camera: true, runtime: null })
-  bot.apply({ mode: 'balanced' })
-  expect(bot.sample(start)).toMatchObject({
+it('keeps the chosen outputs while a power mode holds them back, and stores the choices', () => {
+  const settings = new RobotSettings()
+  const robot = new PhysicalRobotAdapter(() => null, settings)
+  expect(robot.sample(start)).toMatchObject({ eyeLight: 100, lights: '#00baff', impact: null })
+  settings.apply({ lights: '#99aa77', eyeLight: 40, lineLight: 'red', display: 'test', volume: 42 })
+  settings.apply({ mode: 'standby' })
+  const held = { lights: '#000000', eyeLight: 0, lineLight: 'off', display: '', volume: 0 }
+  expect(robot.sample(start)).toMatchObject(held)
+  settings.apply({ mode: 'custom', custom: profile })
+  expect(robot.sample(start)).toMatchObject({ ...held, fps: 2, power: profile })
+  const restored = new RobotSettings({ ...settings.stored })
+  restored.apply({ mode: 'balanced' })
+  expect(new PhysicalRobotAdapter(() => null, restored).sample(start)).toMatchObject({
     lights: '#99aa77',
     eyeLight: 40,
+    lineLight: 'red',
     display: 'test',
     volume: 42,
   })
-  bot.apply({ stale: true })
-  expect(bot.sample(start).runtime).toBeNull()
 })
-it('re-encodes simulated frames at profile quality and observes its cache interval', async () => {
-  const camera = new SimulatedCameraAdapter(),
-    bot = new SimulatedRobotAdapter(start)
-  const normal = await camera.frame(bot.sample(start))
-  bot.apply({ mode: 'custom', custom: profile })
-  const compressed = await camera.frame(bot.sample(start))
-  expect(compressed.length).toBeLessThan(normal.length)
-  expect(await camera.frame(bot.sample(start + 499))).toBe(compressed)
-  expect(await camera.frame(bot.sample(start + 500))).not.toBe(compressed)
+it('loads profiles of earlier versions without the values that no longer exist', () => {
+  const settings = new RobotSettings({ mode: 'eco', battery: 40, obstacle: true, lineLight: 'white' })
+  expect(settings).toMatchObject({ mode: 'eco', lineLight: 'off' })
+  expect(settings).not.toHaveProperty('battery')
 })
 it('selects the last reading per minute, keeps offline gaps and bounds power history to one day', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'power-history-'))
@@ -159,22 +106,16 @@ it('turns obstacle stops and knocks of the real robot into one impact each', asy
     sequence: 1,
     payload: { left: 0.5, right: 0.5, lease },
   }
-  const sim = new SimulatedRobotAdapter(start)
   const session = {
     closed: false,
+    battery: new Battery(),
     rtt: 5,
     hits: [] as { kind: 'obstacle' | 'bump'; power: number; shake: number }[],
     latest: { time: start, readings: { distance: 80 }, motors: [0, 0], state: 'ok' },
     drive: () => true,
     stop: () => true,
   }
-  const robot = new PhysicalRobotAdapter(() => session as never, {
-    emergency: false,
-    mode: 'balanced',
-    threshold: 20,
-    power: defaultPower,
-    sample: (now) => sim.sample(now),
-  })
+  const robot = new PhysicalRobotAdapter(() => session as never, new RobotSettings())
   expect(robot.arm(lease)).toBe(true)
   expect(robot.drive(drive, start)).toBe(true)
   session.latest = { ...session.latest, readings: { distance: 15 } }
@@ -214,15 +155,10 @@ it('turns encoder readings into ground speed only for programs that read them li
         ({
           closed: false,
           program,
+          battery: new Battery(),
           latest: { time: 1000, readings: { encoderSpeeds }, motors: [30, 30], state: 'ok' },
         }) as never,
-      {
-        emergency: false,
-        mode: 'balanced',
-        threshold: 20,
-        power: defaultPower,
-        sample: (now) => new SimulatedRobotAdapter().sample(now),
-      },
+      new RobotSettings(),
     ).sample(1000).speed
   expect(speed(28, [60, -60])).toBe(0.2)
   // Older programs read a wheel only every few seconds, too old to show as live.

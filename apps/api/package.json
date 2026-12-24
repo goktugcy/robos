@@ -16,7 +16,6 @@
     "@robos/protocol": "workspace:*",
     "@robos/recorder": "workspace:*",
     "@robos/shared": "workspace:*",
-    "@robos/simulator": "workspace:*",
     "fastify": "^5",
     "mqtt": "^5",
     "sharp": "^0.35.6",

@@ -29,15 +29,15 @@ test('publishes only authenticated non-retained telemetry over MQTT', async () =
     await app.ready()
     const actual = await packet
     expect(actual).toMatchObject({ topic: 'robos/v1/mbot2-01/telemetry', retain: false, qos: 0 })
-    expect(Object.keys(JSON.parse(actual.payload.toString())).sort()).toEqual([
-      'battery',
-      'distance',
-      'latency',
-      'light',
-      'signal',
-      'speed',
-      'time',
-    ])
+    // Nothing is paired, so nothing is reported in its place.
+    expect(JSON.parse(actual.payload.toString())).toEqual({
+      time: expect.any(Number),
+      battery: null,
+      distance: null,
+      latency: null,
+      light: null,
+      speed: null,
+    })
   } finally {
     await app.close()
     net.close()

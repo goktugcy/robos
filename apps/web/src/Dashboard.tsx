@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, lazy, Suspense, type ReactNode } from 'rea
 import {
   Activity,
   ArrowUpRight,
+  BatteryCharging,
   BatteryMedium,
   Camera,
   ChevronDown,
@@ -15,7 +16,6 @@ import {
   Radio,
   Square,
   Video,
-  Wifi,
   VideoOff,
   CircuitBoard,
   ScanLine,
@@ -28,7 +28,15 @@ import {
   ShieldCheck,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { modes, sampleSource, sensorView, type Mode, type State, type Event } from '@robos/protocol'
+import {
+  fromSource,
+  modes,
+  sampleSource,
+  sensorView,
+  type Mode,
+  type State,
+  type Event,
+} from '@robos/protocol'
 import { t } from './i18n'
 import { useLive, configure, record, usable, download, timeOf } from './store'
 const Plot = lazy(() => import('./Plot'))
@@ -46,12 +54,12 @@ export function Tag({ children, on }: { children: ReactNode; on: boolean }) {
 // Names the origin of the sensor values next to them.
 export function SourceTag({ s }: { s: State }) {
   const { source, live } = sensorView(s)
-  return source !== 'simulation' ? (
-    <span className="sim real">
+  return source ? (
+    <span className={'origin' + (live ? ' live' : '')}>
       {source === 'mbot2' ? 'mBot2' : 'CyberPi'} · {t(live ? 'online' : 'disconnected')}
     </span>
   ) : (
-    <span className="sim">{t('simulation')}</span>
+    <span className="origin">{t('unpaired')}</span>
   )
 }
 export function ModeSelect({ s }: { s: State }) {
@@ -262,7 +270,7 @@ export function Health({ s }: { s: State }) {
       <div className="health">
         <div>
           <span>
-            <CircuitBoard /> {s.target === 'mbot2' ? 'mBot2' : 'CyberPi'}
+            <CircuitBoard /> mBot2
           </span>
           <Tag on={usable(s)}>{t(!s.online ? 'disconnected' : s.stale ? 'stale' : 'ready')}</Tag>
         </div>
@@ -322,7 +330,7 @@ function Spark({ values, min, max }: { values: number[]; min: number; max: numbe
     </svg>
   )
 }
-// How fast the drive target moves, as a share of its top speed. A robot program that does not
+// How fast the robot moves, as a share of its top speed. A robot program that does not
 // report its speed live shows the power its motors are given instead.
 function pace(s: State) {
   if (s.speed !== null)
@@ -336,15 +344,19 @@ function pace(s: State) {
     share: power / 0.6,
   }
 }
+// What the mBot2's charger does, as shown in the panel.
+export const chargeText = {
+  idle: 'onBattery',
+  charging: 'charging',
+  full: 'charged',
+  error: 'chargeError',
+} as const
 export function Metrics({ s }: { s: State }) {
   const history = useLive((x) => x.history)
   const view = sensorView(s)
-  const real = view.source !== 'simulation'
-  const source = sampleSource(s)
+  const own = history.filter(fromSource(sampleSource(s)))
   const speed = pace(s),
     share = Math.min(1, speed.share)
-  // The runtime estimate models the simulated load, so it is hidden for a real battery.
-  const minutes = s.runtime
   return (
     <div className="metrics">
       <Link
@@ -354,8 +366,8 @@ export function Metrics({ s }: { s: State }) {
         }
       >
         <h3>
-          <BatteryMedium />
-          {t('battery')}
+          {s.charge === 'charging' || s.charge === 'full' ? <BatteryCharging /> : <BatteryMedium />}
+          {t(s.charge && s.charge !== 'idle' ? chargeText[s.charge] : 'battery')}
         </h3>
         <strong>
           {view.battery ?? '—'}
@@ -366,24 +378,9 @@ export function Metrics({ s }: { s: State }) {
             <i key={i} className={i < (view.battery ?? 0) * 0.24 ? 'filled' : ''} />
           ))}
         </div>
-        {real ? (
-          <p>
-            <SourceTag s={s} />
-          </p>
-        ) : (
-          <p title={t('runtime')}>
-            {minutes === null
-              ? '—'
-              : '≈ ' +
-                Math.floor(minutes / 60) +
-                ' ' +
-                t('hours') +
-                ' ' +
-                (minutes % 60) +
-                ' ' +
-                t('minutes')}
-          </p>
-        )}
+        <p>
+          <SourceTag s={s} />
+        </p>
       </Link>
       <Link to="/pilot" className="panel metric sky">
         <h3>
@@ -422,11 +419,13 @@ export function Metrics({ s }: { s: State }) {
           {!view.outOfRange && <small>cm</small>}
         </strong>
         <Spark
-          values={history.flatMap((p) => (p.source === source && p.distance) || [])}
+          values={own.flatMap((p) => p.distance ?? [])}
           min={(view.distance ?? 0) - 4}
           max={(view.distance ?? 0) + 4}
         />
-        <p>{real ? <SourceTag s={s} /> : t('range')}</p>
+        <p>
+          <SourceTag s={s} />
+        </p>
       </Link>
       <Link to="/diagnostics" className="panel metric violet">
         <h3>
@@ -437,14 +436,11 @@ export function Metrics({ s }: { s: State }) {
           {view.latency ?? '—'} <small>ms</small>
         </strong>
         <Spark
-          values={history.flatMap((p) => p.latency ?? [])}
-          min={(view.latency ?? s.delay) - 10}
-          max={(view.latency ?? s.delay) + 10}
+          values={own.flatMap((p) => p.latency ?? [])}
+          min={(view.latency ?? 0) - 10}
+          max={(view.latency ?? 0) + 10}
         />
-        <p>
-          <Wifi size={14} />
-          {view.signal ?? '—'} dBm
-        </p>
+        <p>{t('rtt')}</p>
       </Link>
     </div>
   )
@@ -492,7 +488,7 @@ export function Telemetry() {
   const source = useLive((x) => sampleSource(x.state))
   return (
     <Suspense fallback={<div className="panel" />}>
-      <Plot samples={history.filter((row) => row.source === source)} />
+      <Plot samples={history.filter(fromSource(source))} />
     </Suspense>
   )
 }

@@ -161,7 +161,7 @@ export function Clips({ admin, bench = false }: { admin: boolean; bench?: boolea
             <CaptureOptions
               value={profile}
               change={(v) => {
-                localStorage.setItem(bench ? 'benchProfile' : 'simProfile', JSON.stringify(v))
+                localStorage.setItem(bench ? 'benchProfile' : 'clipProfile', JSON.stringify(v))
                 set(v)
               }}
             />

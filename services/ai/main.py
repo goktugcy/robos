@@ -70,9 +70,6 @@ async def inference(request: Request, authorization: str = Header(default=""), c
     if frame is None or frame.shape[:2] != (720, 1280):
         raise HTTPException(400)
     gray = cv2.cvtColor(cv2.resize(frame, (160, 90)), cv2.COLOR_BGR2GRAY)
-    # Ignore clock and heading burn-in regions of the simulator test camera.
-    gray[:9, 125:] = 0
-    gray[46:54, 74:87] = 0
     gray = cv2.GaussianBlur(gray, (5, 5), 0)
     motion = previous is not None and np.mean(cv2.absdiff(previous, gray) > 25) > 0.015
     previous = gray

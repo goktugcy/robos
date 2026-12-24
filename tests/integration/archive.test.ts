@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Recorder } from '@robos/recorder'
-import { SimulatedCameraAdapter, SimulatedRobotAdapter } from '@robos/simulator'
+import { TestCamera } from '../camera'
 
 it('ends a timed recording, reloads its thumbnail index and applies retention to all clip files', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'robos-archive-'))
@@ -11,9 +11,7 @@ it('ends a timed recording, reloads its thumbnail index and applies retention to
   const open = () => new Recorder(dir, 10 * 1024 ** 2, (event) => events.push(event))
   const recorder = open()
   try {
-    const camera = new SimulatedCameraAdapter()
-    const robot = new SimulatedRobotAdapter()
-    const frame = await camera.frame(robot.sample(Date.now()))
+    const frame = await new TestCamera().frame()
     expect(
       recorder.start(async () => frame, 4, {
         trigger: 'motion',

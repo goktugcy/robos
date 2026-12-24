@@ -7,9 +7,20 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createServer } from '@robos/api'
-import { SimulatedRobotAdapter } from '@robos/simulator'
+import { pairRobot } from '../robot'
 import { Rules, savedRules } from '../../apps/api/src/rules'
-import type { State, Action, RuleStatus } from '@robos/protocol'
+import type { State, Action, Measurements, RuleStatus } from '@robos/protocol'
+
+// The part of the state the rules read, with a paired mBot2 reporting these values.
+const robot = (time: number, readings: Measurements = {}, online = true) =>
+  ({
+    time,
+    mode: 'balanced',
+    recording: null,
+    vision: null,
+    robot: { rtt: null },
+    hardware: { source: 'mbot2', online, lastSeen: time, capabilities: [], readings },
+  }) as unknown as State
 
 test('edge triggers, multiple actions, mode condition, delay and cooldown', async () => {
   const applied: Action[] = []
@@ -32,9 +43,10 @@ test('edge triggers, multiple actions, mode condition, delay and cooldown', asyn
     },
     () => {},
   )
-  const state = new SimulatedRobotAdapter().sample(Date.now()) as State
+  const start = Date.now()
+  let mode: State['mode'] = 'balanced'
   const tick = (t: number, battery: number) =>
-    rules.tick({ ...state, time: state.time + t * 1000, battery })
+    rules.tick({ ...robot(start + t * 1000, { battery }), mode })
   await tick(0, 19)
   await tick(1, 18)
   expect(applied).toEqual([])
@@ -46,7 +58,7 @@ test('edge triggers, multiple actions, mode condition, delay and cooldown', asyn
   expect(applied).toEqual(['notify', 'stop'])
   await tick(66, 100)
   await tick(67, 10)
-  state.mode = 'eco'
+  mode = 'eco'
   await tick(69, 10)
   expect(applied).toEqual(['notify', 'stop'])
 })
@@ -86,9 +98,9 @@ test('Ollama-compatible stub cannot issue motion and a suggestion requires confi
     suggestion = 'eco'
     expect((await post('ai', query)).status).toBe(200)
     const status = () => fetch(origin + '/api/v1/robots', { headers: { cookie } }).then((r) => r.json())
-    expect(await status()).toMatchObject({ mode: 'balanced', speed: 0 })
+    expect(await status()).toMatchObject({ mode: 'balanced', owner: null })
     expect((await post('ai/confirm', suggestion)).status).toBe(200)
-    expect(await status()).toMatchObject({ mode: 'eco', speed: 0 })
+    expect(await status()).toMatchObject({ mode: 'eco', owner: null })
   } finally {
     await app.close()
     fixture.close()
@@ -111,9 +123,8 @@ test('a recording rule passes its trigger, timer and quality to the recorder', a
     enabled: true,
   }
   const rules = new Rules([rule], perform, () => {})
-  const state = new SimulatedRobotAdapter().sample(Date.now()) as State
-  await rules.tick({ ...state, distance: 25 })
-  await rules.tick({ ...state, distance: 23 })
+  await rules.tick(robot(Date.now(), { distance: 25 }))
+  await rules.tick(robot(Date.now(), { distance: 23 }))
   expect(perform).toHaveBeenCalledExactlyOnceWith('record', 'distance', recording)
 })
 
@@ -127,10 +138,8 @@ const intervalRule = {
   delay: 2,
 }
 const initialTime = 1780000000000
-function sample(sec: number) {
-  const now = initialTime + sec * 1000
-  return { ...new SimulatedRobotAdapter().sample(now), recording: null, vision: null } as State
-}
+const sample = (sec: number, readings?: Measurements, online?: boolean) =>
+  robot(initialTime + sec * 1000, readings, online)
 
 test('schedules intervals without drift or catch-up and restores cooldowns and future jobs', async () => {
   const dispatch = vi.fn(() => true)
@@ -198,24 +207,26 @@ test('ambient light requires fresh readings and a failed clock write prevents di
   const save = vi.fn(async () => {})
   const engine = new Rules([rule], dispatch, () => {}, save)
   await engine.restore({}, initialTime)
-  await engine.tick({ ...sample(1), light: null })
-  await engine.tick({ ...sample(2), light: 10, stale: true })
-  await engine.tick({ ...sample(3), light: 10, online: false })
-  await engine.tick({ ...sample(4), light: 80 })
+  await engine.tick(sample(1))
+  await engine.tick({ ...sample(2, { light: 10 }), hardware: null })
+  await engine.tick(sample(3, { light: 10 }, false))
+  await engine.tick(sample(4, { light: 80 }))
   save.mockRejectedValueOnce(Error('write failed'))
-  await expect(engine.tick({ ...sample(5), light: 40 })).rejects.toThrow('write failed')
+  await expect(engine.tick(sample(5, { light: 40 }))).rejects.toThrow('write failed')
   expect(dispatch).not.toHaveBeenCalled()
   expect(engine.status()[rule.id].last).toBe(0)
-  await engine.tick({ ...sample(6), light: 40 })
-  await engine.tick({ ...sample(27), light: 40 })
+  await engine.tick(sample(6, { light: 40 }))
+  await engine.tick(sample(27, { light: 40 }))
   expect(dispatch).toHaveBeenCalledTimes(1)
 })
 
 test('authenticated schedule status survives a real API restart and disabling clears the pending job', async () => {
   const data = mkdtempSync(join(tmpdir(), 'robos-schedule-'))
-  let app = await createServer({ data, quiet: true })
+  const options = { data, quiet: true, robot: { host: '127.0.0.1', port: 0 } }
+  let app = await createServer(options)
   let origin = await app.listen({ port: 0, host: '127.0.0.1' })
   let cookie = ''
+  let device: Awaited<ReturnType<typeof pairRobot>> | undefined
   const api = (path: string, body?: unknown) =>
     fetch(origin + '/api/v1/' + path, {
       method: body ? 'POST' : 'GET',
@@ -236,22 +247,24 @@ test('authenticated schedule status survives a real API restart and disabling cl
       [{ ...intervalRule, trigger: 'time', value: 1440 }],
     ])
       expect((await api('automations', invalid)).status).toBe(400)
+    device = await pairRobot((path, body) => api(path.slice(1), body).then((r) => r.json()))
     const rule = { ...intervalRule, trigger: 'light', value: 100, delay: 120 }
     expect((await api('automations', [rule])).status).toBe(200)
     await expect.poll(async () => (await status())[id]?.due, { timeout: 4000 }).toBeGreaterThan(0)
     const pending = await status()
     await app.close()
-    app = await createServer({ data, quiet: true })
+    app = await createServer(options)
     origin = await app.listen({ port: 0, host: '127.0.0.1' })
     expect(await status()).toEqual(pending)
     expect((await api('automations', [{ ...rule, enabled: false }])).status).toBe(200)
     expect(await status()).toEqual({})
   } finally {
+    device?.close()
     await app.close()
     rmSync(data, { recursive: true, force: true })
   }
 })
-test('sensor rules follow a paired CyberPi and its loss instead of the simulator', async () => {
+test('sensor rules follow a paired CyberPi and its loss, and rest while nothing is paired', async () => {
   const near = { ...intervalRule, id: randomUUID(), trigger: 'distance' as const, delay: 0, value: 20 }
   const lost = {
     ...intervalRule,
@@ -269,10 +282,10 @@ test('sensor rules follow a paired CyberPi and its loss instead of the simulator
     vi.fn(async () => {}),
   )
   await engine.restore({}, initialTime)
-  // The simulated obstacle at 5 cm must not count while CyberPi reports its own range.
+  // Without a device there is no range and no connection to lose.
+  await engine.tick({ ...sample(0), hardware: null })
   const cyberpi = (sec: number, online: boolean, distance?: number): State => ({
     ...sample(sec),
-    distance: 5,
     hardware: {
       source: 'cyberpi',
       online,

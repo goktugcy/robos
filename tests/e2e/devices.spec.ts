@@ -6,18 +6,15 @@ import { mkdtempSync, rmSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { spawn, type ChildProcess } from 'node:child_process'
+import { spawn } from 'node:child_process'
+import { BenchDevice } from '../bench'
 
-test('admin pairs a synthetic camera and controller, monitors both and revokes them', async ({
-  page,
-}) => {
+test('admin pairs a camera and a controller, monitors both and revokes them', async ({ page }) => {
   const root = mkdtempSync(join(tmpdir(), 'robos-pair-ui-'))
   const app = await createServer({ quiet: true, data: root })
   const origin = await app.listen({ host: '127.0.0.1', port: 0 })
-  const children: ChildProcess[] = []
+  const devices: BenchDevice[] = []
   const errors: string[] = []
-  const env = { ...process.env }
-  delete env.FORCE_COLOR
   page.on('pageerror', (e) => errors.push(e.message))
   try {
     await page.goto(origin)
@@ -26,21 +23,16 @@ test('admin pairs a synthetic camera and controller, monitors both and revokes t
     await page.getByRole('button', { name: 'Create administrator' }).click()
     await page.locator('nav a[href="/devices"]').click()
     await expect(page.getByText('Bench-01 · Monitoring only')).toBeVisible()
-    for (const model of ['testController', 'testCamera']) {
+    for (const model of ['cyberpi', 'cams3'] as const) {
       const slot = page.getByRole('region', {
-        name: model === 'testCamera' ? 'Camera' : 'Controller',
+        name: model === 'cams3' ? 'Camera' : 'Controller',
         exact: true,
       })
       await slot.getByRole('button', { name: 'Create pairing code' }).click()
       const ticket = await slot.getByLabel('Pairing code', { exact: true }).inputValue()
-      const child = spawn(
-        process.execPath,
-        ['--import', 'tsx', 'scripts/device-demo.ts', model, origin],
-        { stdio: 'pipe', env },
-      )
-      children.push(child)
-      child.stderr.on('data', (e) => errors.push(String(e)))
-      child.stdin.end(ticket + '\n')
+      const device = new BenchDevice(origin, model, ticket)
+      devices.push(device)
+      void device.start().catch((e) => errors.push(String(e)))
       await expect(slot.getByText('Online', { exact: true })).toBeVisible({ timeout: 12000 })
       await expect(slot.getByLabel('Pairing code', { exact: true })).toHaveCount(0)
     }
@@ -93,10 +85,10 @@ test('admin pairs a synthetic camera and controller, monitors both and revokes t
     await expect(page.getByRole('heading', { name: 'Cihazlar', exact: true })).toBeVisible()
     await expect(page.getByText('Yalnızca izleme', { exact: true }).first()).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375)
-    await expect.poll(() => children.map((c) => c.exitCode)).toEqual([0, 0])
+    await expect.poll(() => devices.map((d) => d.revoked)).toEqual([true, true])
     expect(errors).toEqual([])
   } finally {
-    for (const child of children) child.kill()
+    for (const device of devices) device.stop()
     await closeTestServer(page, app)
     rmSync(root, { recursive: true, force: true })
   }
@@ -163,7 +155,7 @@ test('CyberPi upload file and read-only bridge reach the admin panel with emulat
     await expect(page.getByText('0 / 11')).toBeVisible({ timeout: 11000 })
     await expect(page.getByText('31%')).toHaveCount(0)
     await expect(page.locator('[data-on=true]')).toHaveCount(0)
-    // A silent CyberPi leaves the overview empty instead of showing simulated values.
+    // A silent CyberPi leaves the overview empty.
     await page.goto(origin + '/')
     const battery = page.locator('.metrics .metric').first()
     await expect(battery.getByText('CyberPi · Çevrimdışı')).toBeVisible()

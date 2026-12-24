@@ -2,23 +2,31 @@ import '../setup'
 import { test, expect } from '@playwright/test'
 import { createServer } from '@robos/api'
 import { closeTestServer } from './closeTestServer'
+import { pair } from './pair'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 
-test('administrator schedules, edits, suspends and deletes simulator rules', async ({ page }) => {
+test('administrator schedules, edits, suspends and deletes rules', async ({ page }) => {
   const dir = mkdtempSync(join(tmpdir(), 'robos-rules-'))
-  const app = await createServer({ data: dir, quiet: true })
+  const app = await createServer({
+    data: dir,
+    quiet: true,
+    robot: { host: '127.0.0.1', port: 0 },
+  })
   const origin = await app.listen({ host: '127.0.0.1', port: 0 })
   const errors: string[] = []
+  let robot: Awaited<ReturnType<typeof pair>> | undefined
   page.on('pageerror', (e) => errors.push(e.message))
   try {
     await page.goto(origin)
-    await page.getByLabel('Username').fill('Simulator')
+    await page.getByLabel('Username').fill('Lab')
     await page.getByLabel('Password').fill(randomUUID())
     const button = (name: string) => page.getByRole('button', { name, exact: true })
     await button('Create administrator').click()
+    await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible()
+    robot = await pair(page)
     await page.locator('nav a[href="/automations"]').click()
     const trigger = page.getByRole('combobox', { name: 'When' })
     const rows = page.locator('.ruleRow')
@@ -71,6 +79,7 @@ test('administrator schedules, edits, suspends and deletes simulator rules', asy
     await expect(rows).toHaveCount(1)
     expect(errors).toEqual([])
   } finally {
+    robot?.close()
     await closeTestServer(page, app)
     rmSync(dir, { recursive: true, force: true })
   }

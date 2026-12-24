@@ -36,8 +36,6 @@ Package | Versions | Reported license
 @libsql/hrana-client | 0.10.0 | MIT
 @libsql/isomorphic-ws | 0.1.5 | MIT
 @lukeed/ms | 2.0.2 | MIT
-@napi-rs/canvas | 0.1.100 | MIT
-@napi-rs/canvas-darwin-arm64 | 0.1.100 | MIT
 @neon-rs/load | 0.0.4 | MIT
 @pinojs/redact | 0.4.0 | MIT
 @radix-ui/react-compose-refs | 1.1.7 | MIT

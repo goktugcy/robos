@@ -2,17 +2,14 @@ import {
   WATCHDOG,
   validTime,
   type Capability,
-  type Change,
   type Drive,
-  type DriveTarget,
-  type EffectivePower,
   type Impact,
-  type Mode,
   type Telemetry,
   speedFrom,
 } from '@robos/protocol'
 import { impact, rumble, suspended, type RobotAdapter } from '@robos/shared'
 import type { RobotSession } from './link'
+import type { RobotSettings } from './settings'
 
 // Telemetry older than this does not count as a live robot. The robot aims to report every
 // 200 ms, but CyberPi calls can hold its loop for hundreds of milliseconds, so this follows
@@ -27,6 +24,8 @@ export const maxPower = 60
 // precision mode and gamepad trigger can scale a full stick down to a few percent, so any
 // requested motion starts here and the rest of the range rises to the cap.
 export const minPower = 15
+// At or below this charge, about 3.34 V, the robot no longer drives.
+const emptyPercent = 1
 
 // Motor power in percent for a wheel value from -1 to 1. Tiny values, such as the slow
 // wheel of a wide turn, stay zero.
@@ -34,14 +33,6 @@ export function motorPower(value: number, cap: number) {
   if (Math.abs(value) < 0.02) return 0
   const floor = Math.min(minPower, cap)
   return Math.sign(value) * Math.round(floor + (cap - floor) * Math.min(1, Math.abs(value)))
-}
-
-type Settings = {
-  emergency: boolean
-  mode: Mode
-  threshold: number
-  power: EffectivePower
-  sample(now: number): Telemetry
 }
 
 // The mBot2's tyre in metres, from a parts list that names it 64 × 16 mm. EM_get_speed is
@@ -60,7 +51,6 @@ export function groundSpeed([left, right]: readonly number[], motors: readonly [
 // sequence and the deadline. The robot runs its own watchdog, obstacle stop and button
 // latch, so losing this process or the network also stops the wheels.
 export class PhysicalRobotAdapter implements RobotAdapter {
-  readonly capabilities: Capability[] = ['drive', 'range', 'line', 'battery']
   lease: string | null = null
   impact: Impact | null = null
   private seq = 0
@@ -71,8 +61,12 @@ export class PhysicalRobotAdapter implements RobotAdapter {
   private struck = 0
   constructor(
     private link: () => RobotSession | null,
-    private settings: Settings,
+    private settings: RobotSettings,
   ) {}
+  // What the panel can use now: nothing while no robot is connected.
+  get capabilities(): Capability[] {
+    return this.session ? ['drive', 'range', 'line', 'battery', 'lights', 'display', 'audio'] : []
+  }
   get threshold() {
     return this.settings.threshold
   }
@@ -93,7 +87,7 @@ export class PhysicalRobotAdapter implements RobotAdapter {
       !this.settings.emergency &&
       !suspended(this.settings.mode) &&
       this.settings.power.maxSpeedCm > 0 &&
-      (battery === undefined || battery > 5)
+      (battery === undefined || battery > emptyPercent)
     )
   }
   get moving() {
@@ -113,10 +107,6 @@ export class PhysicalRobotAdapter implements RobotAdapter {
     this.until = 0
     this.forward = false
     this.session?.stop()
-  }
-  // Settings live in the shared simulator object. Stop if they make the robot unready.
-  apply() {
-    if (!this.ready) this.halt()
   }
   // The server and the robot can both stop for the same obstacle, so a hit soon after
   // another counts only if it is harder.
@@ -177,21 +167,38 @@ export class PhysicalRobotAdapter implements RobotAdapter {
     if (now >= this.until || !this.ready || (this.forward && this.blocked(now))) this.halt()
   }
   sample(now: number): Telemetry {
-    const base = this.settings.sample(now)
+    const set = this.settings,
+      power = set.power
     const session = this.session
     const latest = this.latest(now)
     const r = latest?.readings ?? {}
     return {
-      ...base,
+      time: now,
       capabilities: this.capabilities,
-      simulated: false,
+      mode: set.mode,
+      custom: set.custom,
+      power,
+      fps: power.fps,
+      threshold: set.threshold,
+      low: set.low,
+      emergency: set.emergency,
+      // A power mode can hold an output back without changing the choice.
+      display: power.brightness ? set.display : '',
+      screen: set.screen,
+      volume: power.sound ? set.volume : 0,
+      lights: power.lighting ? set.lights : '#000000',
+      eyeLight: power.lighting ? set.eyeLight : 0,
+      lineLight: power.lighting ? set.lineLight : 'off',
       online: !!session,
       stale: !!session && !latest,
       obstacle: latest?.state === 'obstacle',
-      battery: r.battery ?? 0,
-      runtime: null,
+      battery: r.battery ?? null,
+      charge: (latest && session!.battery.charge) ?? null,
+      volts:
+        latest && session!.battery.volts !== null
+          ? Math.round(session!.battery.volts * 100) / 100
+          : null,
       lastHeartbeat: session?.latest?.time ?? null,
-      signal: null,
       speed:
         latest && r.encoderSpeeds && session!.program >= speedFrom
           ? groundSpeed(r.encoderSpeeds, latest.motors)
@@ -204,60 +211,6 @@ export class PhysicalRobotAdapter implements RobotAdapter {
       line: r.line ?? null,
       impact: this.impact,
       latency: latest ? session!.rtt : null,
-      delay: 0,
     }
-  }
-}
-
-// Control talks to one adapter. This one forwards to the selected target and stops both.
-// The simulator is the target at every start, and changing it releases the lease.
-export class DriveSwitch implements RobotAdapter {
-  target: DriveTarget = 'simulator'
-  constructor(
-    private simulator: RobotAdapter,
-    private robot: PhysicalRobotAdapter,
-  ) {}
-  private get current() {
-    return this.target === 'mbot2' ? this.robot : this.simulator
-  }
-  get capabilities() {
-    return this.current.capabilities
-  }
-  get ready() {
-    return this.current.ready
-  }
-  get moving() {
-    return this.current.moving
-  }
-  get lease() {
-    return this.current.lease
-  }
-  get threshold() {
-    return this.current.threshold
-  }
-  arm(lease: string) {
-    return this.current.arm(lease)
-  }
-  disarm() {
-    this.simulator.disarm()
-    this.robot.disarm()
-  }
-  halt() {
-    this.simulator.halt()
-    this.robot.halt()
-  }
-  tick(now: number) {
-    this.simulator.tick(now)
-    this.robot.tick(now)
-  }
-  apply(change: Change) {
-    this.simulator.apply(change)
-    this.robot.apply()
-  }
-  drive(command: Drive, now: number) {
-    return this.current.drive(command, now)
-  }
-  sample(now: number) {
-    return this.current.sample(now)
   }
 }

@@ -2,13 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Bot, Check, Copy, Download, FileCode2, Pencil, Trash2, Unlink, Wifi } from 'lucide-react'
 import { get, request } from '@robos/sdk'
-import {
-  driveTargets,
-  type RobotInvitation,
-  type RobotLinkInfo,
-  type RobotNetwork,
-  type State,
-} from '@robos/protocol'
+import { type RobotInvitation, type RobotLinkInfo, type RobotNetwork, type State } from '@robos/protocol'
 import { Button } from '@robos/ui'
 import { Tag } from './Dashboard'
 import { t } from './i18n'
@@ -343,7 +337,6 @@ export function RobotLink({ s }: { s: State }) {
           {t('robotLink')}
         </h2>
         <Status s={s} />
-        <TargetSwitch s={s} />
         {admin && s.robot.paired && (
           <div className="robotActions">
             <Button onClick={unpair}>
@@ -354,30 +347,6 @@ export function RobotLink({ s }: { s: State }) {
         )}
       </section>
       {admin && <Setup s={s} />}
-    </div>
-  )
-}
-
-// The real robot is chosen here only by an administrator. Every server start uses the simulator.
-export function TargetSwitch({ s }: { s: State }) {
-  const admin = useLive((x) => x.user.role === 'admin')
-  if (!s.robot.paired && s.target === 'simulator') return null
-  return (
-    <div className="targetSwitch">
-      <span>{t('driveTarget')}</span>
-      <div className="tabs">
-        {driveTargets.map((target) => (
-          <button
-            key={target}
-            aria-pressed={s.target === target}
-            disabled={!admin || (target === 'mbot2' && s.target !== 'mbot2' && !s.robot.online)}
-            onClick={() => void attempt(request('/robot/target', { target }))}
-          >
-            {target === 'mbot2' ? 'mBot2' : t('simulation')}
-          </button>
-        ))}
-      </div>
-      {s.target === 'mbot2' && <p className="amber">{t('realDriveWarning')}</p>}
     </div>
   )
 }

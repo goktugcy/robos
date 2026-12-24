@@ -11,7 +11,7 @@ There are two independent CyberPi programs. Upload one at a time.
 
 [sensors.py](sensors.py) is a candidate **mBlock Python Upload** program for the stock CyberPi environment. [bridge.py](bridge.py) is its USB reader for a Mac or Linux host running Python 3.10+ with pySerial 3.5. The two files run on different machines. Only the host knows the RobOS pairing code. Neither program contains a motion command, a serial command receiver on the robot, or a Wi-Fi configuration.
 
-**Hardware status** — The program passed a generic MicroPython syntax build. A mock CyberPi ran the script, and a simulated USB source and local gateway exercised the host code. On 22 December 2026 one board with CyberOS firmware 44.01.011 ran the uploaded program. The bridge decoded all eleven groups from its USB output on macOS. Whether each channel responds correctly to physical changes is not yet verified. Check the [evidence and limits](../../docs/hardware-compatibility.md) and [bench gates](../../tests/hardware/README.md) first.
+**Hardware status** — The program passed a generic MicroPython syntax build. A mock CyberPi ran the script, and an emulated USB source and local gateway exercised the host code. On 22 December 2026 one board with CyberOS firmware 44.01.011 ran the uploaded program. The bridge decoded all eleven groups from its USB output on macOS. Whether each channel responds correctly to physical changes is not yet verified. Check the [evidence and limits](../../docs/hardware-compatibility.md) and [bench gates](../../tests/hardware/README.md) first.
 
 ## Türkçe · İlk deneme
 
@@ -27,7 +27,7 @@ uv run firmware/cyberpi/bridge.py http://127.0.0.1:5173
 
 Portu açıkça belirtmek için komutun sonuna örneğin `--port /dev/cu.usbserial-110` ekleyebilirsiniz. Port adı değişebilir. İlk komut sunucuya bağlanmaz. 25 saniyede veri gelmezse kartta doğru programın çalıştığını, portu ve mBlock seri monitöründe `ROBOS1|` ile başlayan satırların bulunup bulunmadığını kontrol edin. Monitörü kapatıp tekrar deneyin. Ekranda değer görmeniz USB aktarımının çalıştığını tek başına doğrulamaz.
 
-**Ctrl+C** köprüyü kapatır. USB kesilirse veya program yeniden başlarsa eski eşleştirmeyi kaldırın ve yeni kodla tekrar eşleştirin. Eşleşme sonrasında CyberPi ölçümleri **Cihazlar** sayfasında ve ana ekranlarda görünür: genel bakış, Sensörler, pil görünümleri, sensör kuralları ve geçmiş. Hepsi *CyberPi* etiketini taşır. Köprü durursa bu ekranlar CyberPi'yi çevrimdışı ve boş gösterir. Sürüş simülatörde kalır.
+**Ctrl+C** köprüyü kapatır. USB kesilirse veya program yeniden başlarsa eski eşleştirmeyi kaldırın ve yeni kodla tekrar eşleştirin. Eşleşme sonrasında CyberPi ölçümleri **Cihazlar** sayfasında ve ana ekranlarda görünür: genel bakış, Sensörler, pil görünümleri, sensör kuralları ve geçmiş. Hepsi *CyberPi* etiketini taşır. Köprü durursa bu ekranlar CyberPi'yi çevrimdışı ve boş gösterir. Bir mBot2 eşleşmişse ana ekranlar onun ölçümlerini kullanır. Bu program robotu sürmez.
 
 ## English · Setup
 

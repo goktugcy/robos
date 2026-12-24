@@ -17,12 +17,11 @@ import {
   Settings,
   PanelLeft,
   ChevronDown,
+  BatteryCharging,
   BatteryFull,
-  Wifi,
   Bell,
   OctagonX,
   Menu,
-  Box,
   Bot,
   LogOut,
   ChevronRight,
@@ -38,11 +37,10 @@ import { useTranslation } from 'react-i18next'
 import { suspended } from '@robos/shared'
 import i18n, { t } from './i18n'
 import { client, useLive, connect, emergency, attempt, warn, usable } from './store'
-import { ModeSelect, Overview, Tag, ActivityLog } from './Dashboard'
+import { ModeSelect, Overview, Tag, ActivityLog, chargeText } from './Dashboard'
 import { DriveDock, EndDriving, StartDriving } from './DriveControls'
 import { useDriver } from './driver'
 import Pilot from './Pilot'
-import { TargetSwitch } from './RobotLink'
 import { PadBadge, PadDetails, PadToast } from './GamepadStatus'
 import { usePad, watchPads } from './gamepad'
 import '@fontsource-variable/inter'
@@ -67,10 +65,10 @@ const groups = [
   },
   {
     name: 'system',
-    sections: { devices: Cpu, simulator: Box, diagnostics: Activity, settings: Settings },
+    sections: { devices: Cpu, diagnostics: Activity, settings: Settings },
   },
 ]
-const adminOnly = ['devices', 'simulator']
+const adminOnly = ['devices']
 function Logo() {
   return (
     <span className="logo">
@@ -248,7 +246,6 @@ function Top({ s, user, toggle }: { s: State; user: User; toggle: () => void }) 
             <span>
               {t(s.mode)} · {t(s.camera ? 'camConnected' : 'camOffline')}
             </span>
-            <TargetSwitch s={s} />
             <Link to="/hardware">
               <Bot size={15} />
               {t('hardware')}
@@ -259,15 +256,6 @@ function Top({ s, user, toggle }: { s: State; user: User; toggle: () => void }) 
       <div className="connection">
         <Tag on={usable(s)}>{t(usable(s) ? 'online' : 'disconnected')}</Tag>
       </div>
-      <button
-        className={'sim' + (s.target === 'mbot2' ? ' realTarget' : '')}
-        title={t('driveTarget')}
-        aria-expanded={popup === 'robot'}
-        onClick={() => set('robot')}
-      >
-        {s.target === 'mbot2' ? <Bot /> : <Box />}
-        {s.target === 'mbot2' ? 'mBot2' : t('simulation')}
-      </button>
       <PadBadge open={popup === 'pad'} toggle={() => set(popup === 'pad' ? '' : 'pad')} />
       {popup === 'pad' && (
         <section className="popover padPopover" aria-label={t('padDrawing')}>
@@ -291,10 +279,6 @@ function Top({ s, user, toggle }: { s: State; user: User; toggle: () => void }) 
             {s.owner}
           </span>
         )}
-        <span title={t('signal')}>
-          <Wifi />
-          {battery.signal ?? '—'} dBm
-        </span>
         <span title={t('latency')}>
           <Activity />
           {battery.latency ?? '—'} ms
@@ -303,16 +287,17 @@ function Top({ s, user, toggle }: { s: State; user: User; toggle: () => void }) 
           title={
             t('battery') +
             ' · ' +
-            (battery.source === 'simulation'
-              ? t('simulation')
-              : battery.source === 'mbot2'
-                ? 'mBot2'
-                : 'CyberPi')
+            (!battery.source ? t('unpaired') : battery.source === 'mbot2' ? 'mBot2' : 'CyberPi') +
+            (s.charge ? ' · ' + t(chargeText[s.charge]) : '')
           }
         >
-          <BatteryFull
-            className={battery.battery !== null && battery.battery <= s.low ? 'amber' : 'green'}
-          />
+          {s.charge === 'charging' || s.charge === 'full' ? (
+            <BatteryCharging className="green" />
+          ) : (
+            <BatteryFull
+              className={battery.battery !== null && battery.battery <= s.low ? 'amber' : 'green'}
+            />
+          )}
           {battery.battery ?? '—'}%
         </span>
       </div>
@@ -370,7 +355,7 @@ function Shell({ user }: { user: User }) {
   if (!s) return <Loading />
   // A battery the robot has not read yet is unknown, not empty.
   const charge = sensorView(s).battery
-  const low = charge !== null && charge <= s.low
+  const low = charge !== null && charge <= s.low && s.charge !== 'charging'
   const docked = !!s.lease && page !== 'pilot'
   return (
     <div
@@ -393,9 +378,21 @@ function Shell({ user }: { user: User }) {
                 </Button>
               )}
             </div>
+          ) : !s.robot.paired ? (
+            !['devices', 'hardware'].includes(page) && (
+              <div className="banner">
+                <AlertTriangle size={18} />
+                {t('noRobot')}
+                {user.role === 'admin' && (
+                  <Link className="textlink" to="/hardware">
+                    {t('hardware')}
+                  </Link>
+                )}
+              </div>
+            )
           ) : (
             page !== 'devices' &&
-            (!usable(s) || low || !s.camera || suspended(s.mode) || s.obstacle) && (
+            (!usable(s) || low || suspended(s.mode) || s.obstacle) && (
               <div className="banner">
                 <AlertTriangle size={18} />
                 {t(
@@ -407,11 +404,9 @@ function Shell({ user }: { user: User }) {
                         ? 'critical'
                         : low
                           ? 'low'
-                          : !s.camera
-                            ? 'camOffline'
-                            : s.obstacle
-                              ? 'blocked'
-                              : 'quiet',
+                          : s.obstacle
+                            ? 'blocked'
+                            : 'quiet',
                 )}
               </div>
             )
@@ -419,7 +414,7 @@ function Shell({ user }: { user: User }) {
           <div className="title">
             <h1>{t(page)}</h1>
             <div>
-              {page === 'devices' && <span className="sim">Bench-01 · {t('readOnly')}</span>}
+              {page === 'devices' && <span className="origin">Bench-01 · {t('readOnly')}</span>}
               {['overview', 'pilot', 'camera', 'outputs'].includes(page) && <ModeSelect s={s} />}
               {!s.lease ? <StartDriving s={s} /> : page === 'pilot' && <EndDriving />}
             </div>

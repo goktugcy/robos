@@ -17,24 +17,26 @@ import { Button } from '@robos/ui'
 import { NumberBox } from './Fields'
 import { Range } from './Range'
 import { t } from './i18n'
-import { attempt, configure, usable } from './store'
+import { attempt, configure } from './store'
 
 type CardProps = { s: State; admin: boolean }
+// The settings are saved while the robot is away too. It takes them when it connects.
 function Card({
   id,
   title,
   icon,
   off,
-  s,
   admin,
   children,
-}: CardProps & { id: string; title: string; icon: ReactNode; off: boolean; children: ReactNode }) {
+}: Pick<CardProps, 'admin'> & {
+  id: string
+  title: string
+  icon: ReactNode
+  off: boolean
+  children: ReactNode
+}) {
   return (
-    <fieldset
-      className="panel form"
-      disabled={!admin || off || !usable(s)}
-      aria-labelledby={'output-' + id}
-    >
+    <fieldset className="panel form" disabled={!admin || off} aria-labelledby={'output-' + id}>
       <h2 id={'output-' + id}>
         {icon}
         {title}
@@ -135,19 +137,8 @@ function RobotLights(props: CardProps) {
     </Card>
   )
 }
-function browserTone(volume: number) {
-  const audio = new AudioContext(),
-    tone = audio.createOscillator(),
-    gain = audio.createGain()
-  gain.gain.value = volume / 800
-  tone.connect(gain)
-  gain.connect(audio.destination)
-  tone.start()
-  tone.stop(audio.currentTime + 0.24)
-  tone.onended = () => void audio.close()
-}
-// A paired mBot2 plays on the CyberPi's speaker, from robot program version 23, once the
-// wheels stand still. The simulator plays a test tone in the browser.
+// The mBot2 plays on the CyberPi's speaker, from robot program version 23, once the wheels
+// stand still.
 function Speaker(props: CardProps) {
   const { s } = props
   const [sound, setSound] = useState<(typeof robotSounds)[number]>('hello')
@@ -171,39 +162,26 @@ function Speaker(props: CardProps) {
         value={s.volume}
         save={(volume) => void configure({ volume })}
       />
-      {s.robot.paired ? (
-        <>
-          <label>
-            {t('robotSound')}
-            <select
-              value={sound}
-              onChange={(e) => setSound(e.target.value as (typeof robotSounds)[number])}
-            >
-              {robotSounds.map((name) => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <div className="robotActions">
-            <Button variant="primary" disabled={!ready} onClick={() => play({ sound })}>
-              <Volume2 size={16} />
-              {t('playOnRobot')}
-            </Button>
-            <Button disabled={!ready} onClick={() => play({ tone: 880 })}>
-              {t('toneOnRobot')}
-            </Button>
-          </div>
-          <p>{t(help)}</p>
-        </>
-      ) : (
-        <div className="robotActions">
-          <Button disabled={!s.volume} onClick={() => browserTone(s.volume)}>
-            {t('tone')}
-          </Button>
-        </div>
-      )}
+      <label>
+        {t('robotSound')}
+        <select value={sound} onChange={(e) => setSound(e.target.value as (typeof robotSounds)[number])}>
+          {robotSounds.map((name) => (
+            <option key={name} value={name}>
+              {name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="robotActions">
+        <Button variant="primary" disabled={!ready} onClick={() => play({ sound })}>
+          <Volume2 size={16} />
+          {t('playOnRobot')}
+        </Button>
+        <Button disabled={!ready} onClick={() => play({ tone: 880 })}>
+          {t('toneOnRobot')}
+        </Button>
+      </div>
+      <p>{t(help)}</p>
     </Card>
   )
 }
@@ -216,7 +194,11 @@ function Screen(props: CardProps) {
       <p>{t('screenHelp')}</p>
       <div className="screen" style={{ filter: 'brightness(' + s.power.brightness + '%)' }}>
         <div>
-          {screenLines(screen, text, { battery: sensorView(s).battery, mode: s.mode }).map((line, i) => (
+          {screenLines(screen, text, {
+            battery: sensorView(s).battery,
+            charging: s.charge === 'charging',
+            mode: s.mode,
+          }).map((line, i) => (
             <div key={i}>{line}</div>
           ))}
         </div>

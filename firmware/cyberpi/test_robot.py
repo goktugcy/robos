@@ -16,6 +16,9 @@ from unittest.mock import patch
 
 class Hardware:
     def __init__(self, distance=80, knock=None):
+        # 76 % on the server's curve, on the charger.
+        self.volts = 3.988
+        self.charge = 1
         self.distance = distance
         self.keys = set()
         self.calls = []
@@ -54,7 +57,7 @@ class Hardware:
             get_firmware_version=lambda: "44.01.011",
             get_bri=lambda: 31,
             get_loudness=lambda mode: 42,
-            get_battery=lambda: 76,
+            get_battery=lambda mode="percentage": hw.volts if mode == "voltage" else 30,
             get_pitch=lambda: 7,
             get_roll=lambda: -12,
             get_yaw=lambda: 91.5,
@@ -80,7 +83,14 @@ class Hardware:
             EM_get_angle=lambda port: 1234567 * port,
             EM_get_speed=lambda port: hw.speeds[port - 1],
         )
-        return {"cyberpi": board, "mbuild": sensors, "mbot2": motors}
+        shield = Module(power_get_charge_state=lambda: hw.charge)
+        return {
+            "cyberpi": board,
+            "mbuild": sensors,
+            "mbot2": motors,
+            "mbuild_modules": Module(starter_shield=shield),
+            "mbuild_modules.starter_shield": shield,
+        }
 
 
 def load(hardware, path=Path(__file__).with_name("robot.py")):
@@ -278,7 +288,7 @@ class TestRobot(unittest.TestCase):
         parts = self.wire.sent[-1].split("|")
         self.assertEqual(len(parts), 16)
         self.assertEqual(parts[:2], ["T", "1"])
-        self.assertEqual(parts[2:7], ["31", "42", "76", "80", "0110"])
+        self.assertEqual(parts[2:7], ["31", "42", "-", "80", "0110"])
         self.assertEqual(parts[7:11], ["7,-12,91.5", "0,0,-9.81", "0,0,0", "0000000"])
         self.assertEqual(parts[11], "1234567,2469134")
         self.assertEqual(parts[13:], ["0,0", "ok", "7"])
@@ -295,21 +305,25 @@ class TestRobot(unittest.TestCase):
         # The buttons were read on the first turn; then one sensor value per turn, the
         # battery first.
         self.driver.step(1001)
-        self.assertEqual(sensors.battery(), "76")
+        self.assertEqual(sensors.volts, "3.988")
         self.driver.step(1002)
-        self.assertEqual(sensors.turn, 2)
-        self.assertEqual(sensors.values()[:3], ["31", "-", "76"])
+        self.assertEqual(sensors.charge, "1")
+        # The next turn sends both in one frame and goes on with the sweep.
         self.driver.step(1003)
-        self.assertEqual(sensors.values()[:3], ["31", "42", "76"])
+        self.assertEqual(self.wire.sent[-1], "B|2|3.988|1")
+        self.assertEqual(sensors.turn, 3)
+        self.assertEqual(sensors.values()[:3], ["31", "-", "-"])
+        self.driver.step(1004)
+        self.assertEqual(sensors.values()[:3], ["31", "42", "-"])
         # A group is sent only once all of its values were read.
-        for t in range(1004, 1011):
+        for t in range(1005, 1012):
             self.driver.step(t)
         self.assertEqual(sensors.parts[5], ["7", "-12", "-"])
         self.assertEqual(sensors.values()[5], "-")
-        self.driver.step(1011)
+        self.driver.step(1012)
         self.assertEqual(sensors.values()[5], "7,-12,91.5")
         self.driver.step(1200)
-        self.assertEqual(self.wire.sent[-1].split("|")[4], "76")
+        self.assertEqual(self.wire.sent[-1].split("|")[4], "-")
         self.driver.report = 10000
         self.driver.heard = 6000
         self.robot.STARTED = 0
@@ -318,7 +332,7 @@ class TestRobot(unittest.TestCase):
         body = self.wire.sent[-1]
         self.assertRegex(
             body,
-            r"^I\|3\|v28 up=6 last=silent-3012ms n=13 sh=0 gap=\d+ win=5001 rx=0 tx=0 io=\d+ max=\d+ mo=0$",
+            r"^I\|4\|v29 up=6 last=silent-3012ms n=14 sh=0 gap=\d+ win=5001 rx=0 tx=0 io=\d+ max=\d+ mo=0$",
         )
         self.assertLessEqual(len(body.split("|")[2]), 96)
 
@@ -352,8 +366,26 @@ class TestRobot(unittest.TestCase):
             self.driver.heard = 1000 + 357 * turn
         self.assertEqual(set(names), {"button", "range", "sweep"})
         self.assertGreaterEqual(names.count("sweep"), 6)
-        self.assertEqual(self.driver.sensors.battery(), "76")
+        self.assertEqual(self.driver.sensors.volts, "3.988")
         self.assertEqual(self.driver.sensors.values()[3], "80")
+
+    def test_the_battery_falls_back_to_the_percentage_without_a_voltage(self):
+        sensors = self.driver.sensors
+        lines = []
+        self.robot.print = lambda *parts: lines.append(" ".join(parts))
+        sensors.cell()
+        sensors.charging()
+        self.assertEqual((sensors.volts, sensors.parts[2], sensors.charge), ("3.988", ["-"], "1"))
+        # The console names each change, for checking the states against the charging cable.
+        sensors.charging()
+        self.assertEqual(lines, ["RobOS power volts=3.988 charge=1"])
+        self.hw.volts, self.hw.charge = 0, 7
+        sensors.cell()
+        sensors.charging()
+        self.assertEqual((sensors.volts, sensors.parts[2], sensors.charge), ("-", ["30"], "-"))
+        self.robot.shield = None
+        sensors.charging()
+        self.assertEqual(sensors.charge, "-")
 
     def test_driving_reads_the_wheel_speeds_every_other_sweep_turn(self):
         sensors = self.driver.sensors
@@ -428,7 +460,7 @@ class TestRobot(unittest.TestCase):
             robot.check()
         self.assertEqual(len(lines), 1)
         self.assertRegex(
-            lines[0], r"^RobOS check v28 mhz=\S+ free=\S+ lost=3 spin=100 sha=\d+us hmac=\d+us lock=\d+us$"
+            lines[0], r"^RobOS check v29 mhz=\S+ free=\S+ lost=3 spin=100 sha=\d+us hmac=\d+us lock=\d+us$"
         )
 
     def sent(self, kind):

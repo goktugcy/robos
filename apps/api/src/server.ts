@@ -18,14 +18,11 @@ import mqtt from 'mqtt'
 import { database } from '@robos/database'
 import {
   deviceChange,
-  driveTargets,
   expiryMs,
   robotId,
   robotModel,
   robotNetwork,
   robotSounds,
-  lineLights,
-  type LineLight,
   ruleSet,
   action,
   type Action,
@@ -38,13 +35,13 @@ import {
   type RecordingProfile,
   type RecordingTrigger,
   type Change,
+  type Charge,
   type Event,
   type Hardware,
   type Level,
   type RobotStatus,
   type State,
 } from '@robos/protocol'
-import { SimulatedCameraAdapter, SimulatedRobotAdapter } from '@robos/simulator'
 import { Recorder } from '@robos/recorder'
 import { auth, v } from './auth'
 import { mediaRoutes } from './media'
@@ -54,10 +51,17 @@ import { Vision } from './vision'
 import { Rules, savedRules } from './rules'
 import { robotLink, type RobotLink } from './link'
 import { secrets } from './secrets'
-import { DriveSwitch, PhysicalRobotAdapter } from './physical'
-import { screenLines, suspended } from '@robos/shared'
+import { PhysicalRobotAdapter } from './physical'
+import { RobotSettings } from './settings'
+import { screenLines, suspended, type CameraAdapter } from '@robos/shared'
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 const web = join(root, 'apps/web/dist')
+const chargeEvents = {
+  idle: 'chargeStopped',
+  charging: 'charging',
+  full: 'charged',
+  error: 'chargeError',
+} as const
 export async function createServer(
   options: {
     data?: string
@@ -65,8 +69,10 @@ export async function createServer(
     key?: string
     quiet?: boolean
     media?: string
-    // The robot link listener. Without it the real robot cannot connect.
+    // The robot link listener. Without it no robot can connect.
     robot?: { host: string; port: number }
+    // The front camera. The panel says so when there is none.
+    camera?: CameraAdapter
   } = {},
 ) {
   const data = resolve(options.data || join(root, 'data-' + (process.getuid?.() ?? 'local')))
@@ -102,19 +108,13 @@ export async function createServer(
     resReq.log.error(err)
     return res.code(500).send({ error: 'failed' })
   })
-  const bot = new SimulatedRobotAdapter(),
-    cam = new SimulatedCameraAdapter()
-  // The simulator also keeps the shared settings: mode, power, thresholds and the latch.
+  const settings = new RobotSettings(await store.get<Record<string, unknown>>('profile', {}))
+  const { camera } = options
+  const frame = () => (camera ? camera.frame(settings.power) : Promise.reject(new Error('camera')))
   let link: RobotLink | null = null
-  const physical = new PhysicalRobotAdapter(() => link?.session ?? null, bot)
-  const drive = new DriveSwitch(bot, physical)
+  const robot = new PhysicalRobotAdapter(() => link?.session ?? null, settings)
   const latch = join(data, 'emergency')
-  bot.emergency = existsSync(latch)
-  // Profiles saved by robot programs 15 to 18 may hold a fill light colour the sensor lacks.
-  const profile = await store.get<Record<string, unknown>>('profile', {})
-  if (!lineLights.includes(profile.lineLight as LineLight)) delete profile.lineLight
-  let settings = deviceChange.parse(profile)
-  bot.apply(settings)
+  settings.emergency = existsSync(latch)
   let events = (await store.recent()) as Event[]
   function log(event: string, level: Level = 'info', detail = '') {
     void store
@@ -170,7 +170,7 @@ export async function createServer(
   const ollama = process.env.OLLAMA_URL
   const model = process.env.OLLAMA_MODEL
   async function checkAI() {
-    if (!aiEnabled || !ollama || !model || suspended(bot.mode)) {
+    if (!aiEnabled || !ollama || !model || suspended(settings.mode)) {
       ai = false
       return
     }
@@ -194,7 +194,7 @@ export async function createServer(
   await refreshRobot()
   function robotStatus(now: number): RobotStatus {
     const session = link?.session ?? null,
-      latest = physical.latest(now)
+      latest = robot.latest(now)
     if (session?.latest) robotSeen = session.latest.time
     if (session?.address) robotAddress = session.address
     return {
@@ -210,10 +210,10 @@ export async function createServer(
       drop: robotDrop,
     }
   }
-  // A paired mBot2 is the real sensor source, also while the simulator is the drive target.
+  // A paired mBot2 is the sensor source of the main views, before a bench CyberPi.
   function robotHardware(now: number): Hardware | null {
     if (!robotRow?.pairedAt) return null
-    const latest = physical.latest(now)
+    const latest = robot.latest(now)
     return {
       source: 'mbot2',
       online: !!latest,
@@ -225,12 +225,16 @@ export async function createServer(
   function snapshot(): State {
     const now = Date.now()
     return {
-      ...drive.sample(now),
-      ready: drive.ready,
-      target: drive.target,
+      ...robot.sample(now),
+      capabilities: [
+        ...robot.capabilities,
+        ...(camera ? (['camera', 'snapshot', 'record'] as const) : []),
+      ],
+      ready: robot.ready,
+      camera: !!camera?.online,
       robot: robotStatus(now),
       hardware: robotHardware(now) ?? bench.hardware(),
-      ai: ai && aiEnabled && !suspended(bot.mode),
+      ai: ai && aiEnabled && !suspended(settings.mode),
       vision: vision.read(),
       recorder: recorder.available,
       broker: !!broker?.connected,
@@ -243,14 +247,14 @@ export async function createServer(
   }
   let latchWork = Promise.resolve()
   function emergency() {
-    if (bot.emergency) return
-    bot.emergency = true
-    drive.disarm()
+    if (settings.emergency) return
+    settings.emergency = true
+    robot.disarm()
     control.release()
     log('emergency', 'critical')
     latchWork = latchWork.then(() => writeFile(latch, '1')).catch((err) => app.log.error(err))
   }
-  const control = new Control(drive, snapshot, log, emergency)
+  const control = new Control(robot, snapshot, log, emergency)
   await auth(app, store, (id) => control.revoke(id), options.origin, options.key)
   await app.register(swaggerUI, { routePrefix: v + '/docs' })
   app.get('/health', () => ({ ok: true }))
@@ -259,15 +263,17 @@ export async function createServer(
   app.get(v + '/events', () => store.recent())
   app.get(v + '/power/history', () => store.powerHistory(Date.now()))
   app.get(v + '/sensors', () => store.history())
-  app.get(v + '/devices', () => ({
-    id: 'mbot2-01',
-    simulated: true,
-    devices: [
-      { id: 'cyberpi', online: bot.active },
-      { id: 'cams3', online: bot.camera },
-    ],
-    capabilities: bot.capabilities,
-  }))
+  app.get(v + '/devices', () => {
+    const { online, camera, capabilities } = snapshot()
+    return {
+      id: robotId,
+      devices: [
+        { id: 'cyberpi', online },
+        { id: 'cams3', online: camera },
+      ],
+      capabilities,
+    }
+  })
   app.post(v + '/control/emergency', async (req, res) => {
     if (req.account.role === 'viewer') return res.code(403).send({ error: 'denied' })
     emergency()
@@ -280,12 +286,12 @@ export async function createServer(
     const pending = latchWork
     await pending
     if (pending !== latchWork) return res.code(409).send({ error: 'busy' })
-    bot.emergency = false
+    settings.emergency = false
     latchWork = latchWork
       .then(() => unlink(latch))
       .catch((err) => {
         if (err.code !== 'ENOENT') {
-          bot.emergency = true
+          settings.emergency = true
           app.log.error(err)
         }
       })
@@ -297,62 +303,48 @@ export async function createServer(
   // The mBot2's eyes and the CyberPi's LEDs follow the saved settings and the
   // power mode.
   function robotLights() {
-    const on = bot.power.lighting
-    link?.session?.lights(on ? bot.eyeLight : 0, on ? bot.lights : '#000000', on ? bot.lineLight : 'off')
+    const on = settings.power.lighting
+    link?.session?.lights(
+      on ? settings.eyeLight : 0,
+      on ? settings.lights : '#000000',
+      on ? settings.lineLight : 'off',
+    )
   }
   // The CyberPi's screen: the link and battery state, the display text or nothing. Power modes
   // without screen brightness leave it blank.
   function robotScreen() {
     const session = link?.session
     if (!session) return
-    const screen = bot.power.brightness ? bot.screen : 'off',
+    const screen = settings.power.brightness ? settings.screen : 'off',
       battery = session.latest?.readings.battery ?? null
     // The robot reports its battery first. Waiting for it saves a redraw a minute later.
     if (screen === 'status' && battery === null && Date.now() - session.opened < 10000) return
-    session.screen(screen, screenLines(screen, bot.display, { battery, mode: bot.mode }))
+    session.screen(
+      screen,
+      screenLines(screen, settings.display, {
+        battery,
+        charging: session.battery.charge === 'charging',
+        mode: settings.mode,
+      }),
+    )
   }
   function configure(change: Change) {
-    if (
-      change.mode ||
-      (change.custom && bot.mode === 'custom') ||
-      change.stale ||
-      change.online === false ||
-      change.obstacle ||
-      change.battery !== undefined ||
-      change.threshold
-    )
+    if (change.mode || (change.custom && settings.mode === 'custom') || change.threshold)
       control.release()
-    const previous = bot.mode
-    drive.apply(change)
-    if (!bot.camera || !bot.power.vision) vision.clear()
-    if (change.camera === false) void recorder.stop(true)
+    const previous = settings.mode
+    settings.apply(change)
+    // Stop at once if the change leaves the robot unready.
+    if (!robot.ready) robot.halt()
+    if (!settings.power.vision) vision.clear()
     if (change.mode) {
       if (previous !== change.mode || change.custom) log('mode', 'info', change.mode)
       void checkAI()
     }
-    if (change.custom && !change.mode && bot.mode === 'custom') log('mode', 'info', bot.mode)
-    if (change.online !== undefined)
-      log(change.online ? 'connected' : 'offline', change.online ? 'ok' : 'warning')
-    if (change.camera !== undefined)
-      log(change.camera ? 'camConnected' : 'camOffline', change.camera ? 'ok' : 'warning')
-    if (change.stale !== undefined)
-      log(change.stale ? 'stale' : 'restored', change.stale ? 'warning' : 'ok')
-    if (change.lights) log('lighting', 'info', bot.lights)
+    if (change.custom && !change.mode && settings.mode === 'custom') log('mode', 'info', settings.mode)
+    if (change.lights) log('lighting', 'info', settings.lights)
     robotLights()
     robotScreen()
-    settings = {
-      mode: bot.mode,
-      custom: bot.custom,
-      lights: bot.lights,
-      eyeLight: bot.eyeLight,
-      lineLight: bot.lineLight,
-      display: bot.display,
-      screen: bot.screen,
-      volume: bot.volume,
-      threshold: bot.threshold,
-      low: bot.low,
-    }
-    return store.set('profile', settings)
+    return store.set('profile', settings.stored)
   }
   app.patch(
     v + '/settings',
@@ -365,8 +357,8 @@ export async function createServer(
     },
   )
   app.get(v + '/camera/frame', async (_, res) => {
-    if (!bot.camera) return res.code(503).send({ error: 'camOffline' })
-    return res.type('image/jpeg').send(await cam.frame(bot.sample(Date.now())))
+    if (!camera?.online) return res.code(503).send({ error: 'camOffline' })
+    return res.type('image/jpeg').send(await frame())
   })
   const clips = recorder.dir
   await app.register(staticFiles, { root: clips, serve: false })
@@ -458,9 +450,8 @@ export async function createServer(
     await refreshRobot()
     const row = robotRow
     if (!row) return res.code(404).send({ error: 'missingDevice' })
-    if (drive.target === robotModel) control.release('targetChanged')
-    drive.target = 'simulator'
-    physical.disarm()
+    control.release()
+    robot.disarm()
     await store.devices.remove(row.id, robotId)
     link?.drop(row.id)
     await refreshRobot()
@@ -482,35 +473,16 @@ export async function createServer(
         .parse(req.body)
       const session = link?.session
       if (!session || session.closed) return res.code(409).send({ error: 'robotOffline' })
-      if (!bot.power.sound || !bot.volume) return res.code(409).send({ error: 'muted' })
-      if (!session.play(sound, bot.volume)) return res.code(409).send({ error: 'soundUnsupported' })
+      if (!settings.power.sound || !settings.volume) return res.code(409).send({ error: 'muted' })
+      if (!session.play(sound, settings.volume)) return res.code(409).send({ error: 'soundUnsupported' })
       return res.code(202).send({ ok: true })
     },
   )
-  app.post(v + '/robot/target', robotAdmin, async (req, res) => {
-    if (req.account.role !== 'admin') return res.code(403).send({ error: 'denied' })
-    const { target } = z
-      .object({ target: z.enum(driveTargets) })
-      .strict()
-      .parse(req.body)
-    if (target === drive.target) return { target }
-    if (target === robotModel && !physical.latest()) return res.code(409).send({ error: 'robotOffline' })
-    control.release('targetChanged')
-    drive.halt()
-    drive.target = target
-    log('target', target === robotModel ? 'warning' : 'info', target + ' · ' + req.account.name)
-    control.publish()
-    return { target }
-  })
   function perform(code: Action, trigger: RecordingTrigger = 'manual', profile?: RecordingProfile) {
     switch (code) {
       case 'record': {
         const success =
-          bot.camera &&
-          recorder.start(() => cam.frame(bot.sample(Date.now())), bot.sample(Date.now()).fps, {
-            trigger,
-            profile,
-          })
+          !!camera?.online && recorder.start(frame, settings.power.fps, { trigger, profile })
         if (success) log('recordStart', 'ok')
         return success
       }
@@ -518,7 +490,7 @@ export async function createServer(
         void recorder.stop()
         break
       case 'stop':
-        drive.halt()
+        robot.halt()
         control.release()
         break
       case 'lightsOff':
@@ -608,7 +580,7 @@ export async function createServer(
     ai,
   }))
   app.post(v + '/ai', async (req, res) => {
-    if (req.account.role !== 'admin' || !ollama || !model || suspended(bot.mode))
+    if (req.account.role !== 'admin' || !ollama || !model || suspended(settings.mode))
       return res.code(403).send({ error: 'denied' })
     const input = z
       .union([
@@ -625,7 +597,7 @@ export async function createServer(
     }
     if (!ai || !aiEnabled) return res.code(503).send({ error: 'aiOff' })
     const output = z.object({ answer: z.string().max(3000), suggest: action.nullable() }).strict()
-    const state = bot.sample(Date.now())
+    const state = robot.sample(Date.now())
     const response = await fetch(ollama + '/api/chat', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -638,7 +610,7 @@ export async function createServer(
           {
             role: 'system',
             content:
-              'Explain simulated telemetry in ' +
+              'Explain the robot telemetry in ' +
               input.language +
               '. You cannot move or execute anything. Suggest a listed operation only when requested, otherwise null. Data: ' +
               JSON.stringify(state),
@@ -654,7 +626,7 @@ export async function createServer(
     return result
   })
   app.post(v + '/ai/confirm', async (req, res) => {
-    if (req.account.role !== 'admin' || !aiEnabled || suspended(bot.mode))
+    if (req.account.role !== 'admin' || !aiEnabled || suspended(settings.mode))
       return res.code(403).send({ error: 'denied' })
     const code = action.parse(req.body)
     log('aiAction', 'info', req.account.name + ' · ' + code)
@@ -681,7 +653,8 @@ export async function createServer(
     )
   }
   let warning = '',
-    obstacle = false
+    obstacle = false,
+    charge: Charge | null = null
   const timers = [
     setInterval(() => control.tick(Date.now()), 25),
     setInterval(() => control.publish(), 200),
@@ -690,9 +663,21 @@ export async function createServer(
       const { live, battery } = sensorView(s)
       robotScreen()
       const status =
-        !live || battery === null ? '' : battery <= 5 ? 'critical' : battery <= s.low ? 'low' : ''
+        !live || battery === null || s.charge === 'charging'
+          ? ''
+          : battery <= 5
+            ? 'critical'
+            : battery <= s.low
+              ? 'low'
+              : ''
       if (status && warning !== status) log(status, status === 'critical' ? 'critical' : 'warning')
       warning = status
+      // The state survives a lost connection, so reconnecting while charging logs nothing.
+      if (s.charge && s.charge !== charge) {
+        if (charge || s.charge !== 'idle')
+          log(chargeEvents[s.charge], s.charge === 'error' ? 'warning' : 'info')
+        charge = s.charge
+      }
       const near = s.distance !== null && s.distance <= s.threshold
       if (!obstacle && near) log('blocked', 'warning')
       obstacle = near
@@ -704,7 +689,8 @@ export async function createServer(
     }, 1000),
     setInterval(() => {
       const point = samplePoint(snapshot())
-      void store.sample(point.time, point).catch((err) => app.log.error(err))
+      // Without a paired device there is nothing to keep.
+      if (point.source) void store.sample(point.time, point).catch((err) => app.log.error(err))
       if (broker?.connected)
         broker.publish('robos/v1/mbot2-01/telemetry', JSON.stringify(point), { qos: 0, retain: false })
     }, 5000),
@@ -712,10 +698,7 @@ export async function createServer(
       void store.prune()
       recorder.cleanup(retention)
     }, 3600000),
-    setInterval(
-      () => void vision.tick(bot.camera && bot.power.vision, () => cam.frame(bot.sample(Date.now()))),
-      125,
-    ),
+    setInterval(() => void vision.tick(!!camera?.online && settings.power.vision, frame), 125),
     setInterval(checkAI, 30000),
   ]
   await store.prune()
@@ -741,8 +724,6 @@ export async function createServer(
     })
   void checkAI()
   log('started')
-  log('camConnected', 'ok')
-  if (bot.active) log('connected', 'ok')
   app.addHook('preClose', async () => {
     timers.forEach(clearInterval)
     control.shutdown()

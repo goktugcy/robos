@@ -132,14 +132,7 @@ test('administrator creates the robot program, the robot pairs and drives from P
     await expect(live.getByText('76%')).toBeVisible()
 
     await page.locator('nav a[href="/pilot"]').click()
-    const target = page.locator('article .targetSwitch')
-    await expect(target.getByRole('button', { name: 'Simulation' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    )
-    await target.getByRole('button', { name: 'mBot2' }).click()
-    await expect(target.getByText(/Real motors/)).toBeVisible()
-    await expect(page.locator('.sim.realTarget')).toHaveText('mBot2')
+    await expect(page.locator('article').getByText(/Real motors/)).toBeVisible()
     await page.getByRole('button', { name: 'Start driving' }).click()
     await expect(page.getByText('You', { exact: true })).toBeVisible()
     await page.keyboard.down('w')
@@ -149,7 +142,7 @@ test('administrator creates the robot program, the robot pairs and drives from P
       .toBe(true)
     // The real robot drives on while the page changes, and stops when the key is let go.
     await page.locator('nav a[href="/outputs"]').click()
-    await expect(page.locator('.driveDock .realTarget')).toHaveText('mBot2')
+    await expect(page.locator('.driveDock .origin')).toHaveText('mBot2')
     // The overview shows the speed from the wheel encoders, and zero again after the stop.
     await page.locator('nav a[href="/"]').click()
     const speed = page.locator('.metric', { hasText: 'Speed' }).locator('strong')
@@ -161,8 +154,7 @@ test('administrator creates the robot program, the robot pairs and drives from P
     await page.locator('nav a[href="/pilot"]').click()
     await expect(page.getByText('You', { exact: true })).toBeVisible()
     await page.screenshot({ path: test.info().outputPath('robot-pilot.png'), fullPage: true })
-    await target.getByRole('button', { name: 'Simulation' }).click()
-    await expect(page.locator('.sim.realTarget')).toHaveCount(0)
+    await page.getByRole('button', { name: 'End driving' }).click()
 
     await page.locator('nav a[href="/hardware"]').click()
     // A new program version keeps the pairing: the same identity and no invitation.

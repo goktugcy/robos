@@ -10,7 +10,7 @@ import {
   YAxis,
 } from 'recharts'
 import { ChartSpline } from 'lucide-react'
-import { sampleSource, type PowerHistory } from '@robos/protocol'
+import { fromSource, sampleSource, type PowerHistory } from '@robos/protocol'
 import { t } from './i18n'
 import { useLive, timeOf } from './store'
 
@@ -42,9 +42,9 @@ export default function BatteryTrend({
   const source = useLive((x) => sampleSource(x.state))
   const now = live.at(-1)?.time || Date.now()
   const from = now - minutes * 60000
-  // Show one battery at a time: the paired robot, the bench CyberPi or the simulator.
+  // Show one battery at a time: the paired robot or the bench CyberPi.
   const data = useMemo(() => {
-    const own = (p: Points[number]) => p.source === source
+    const own = fromSource(source)
     return series((stored || []).filter(own), live.filter(own), from)
   }, [stored, live, from, source])
   const hasValue = data.some((p) => p.battery !== null)

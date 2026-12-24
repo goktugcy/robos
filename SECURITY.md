@@ -4,17 +4,17 @@ This development preview is intended for trusted operators on an isolated host o
 
 | Permission | Viewer | Pilot | Administrator |
 | --- | --- | --- | --- |
-| View simulator telemetry, diagnostics, live camera, clips and detection history | Yes | Yes | Yes |
-| Drive simulator and emergency stop | No | Yes | Yes |
+| View telemetry, diagnostics, live camera, clips and detection history | Yes | Yes | Yes |
+| Drive the paired mBot2 and emergency stop | No | Yes | Yes |
 | Reset, modify devices, manage recordings, AI, rules and users | No | No | Yes |
 | Pair devices, view bench data, snapshots, clips and thumbnails | No | No | Yes |
-| Physical motion or autonomy | No | No | No |
+| Autonomous motion | No | No | No |
 
-A viewer can download simulator recordings. Finer-grained camera and archive permissions are outstanding. First registration is local-only by default. Non-loopback binds also require a server-side setup key. Never reuse passwords. User registration beyond the first account requires an administrator. Session tokens are random, stored as digests and sent via HttpOnly SameSite=Strict cookies. The Secure flag depends on the configured HTTPS origin. Sessions expire after 12 hours. Browser state changes and WebSocket upgrades check Origin. Input limits and rate limits apply. Password hashing uses per-user random salts and scrypt with N=131072, r=8, p=1. See the [OWASP password storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html) and [WebSocket security](https://cheatsheetseries.owasp.org/cheatsheets/WebSocket_Security_Cheat_Sheet.html) guidance.
+A viewer can download camera recordings. Finer-grained camera and archive permissions are outstanding. First registration is local-only by default. Non-loopback binds also require a server-side setup key. Never reuse passwords. User registration beyond the first account requires an administrator. Session tokens are random, stored as digests and sent via HttpOnly SameSite=Strict cookies. The Secure flag depends on the configured HTTPS origin. Sessions expire after 12 hours. Browser state changes and WebSocket upgrades check Origin. Input limits and rate limits apply. Password hashing uses per-user random salts and scrypt with N=131072, r=8, p=1. See the [OWASP password storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html) and [WebSocket security](https://cheatsheetseries.owasp.org/cheatsheets/WebSocket_Security_Cheat_Sheet.html) guidance.
 
 ## Detection privacy
 
-Only the simulator can send frames to the configured private worker. That worker keeps a reduced grayscale frame in memory for motion detection. Detection history stores timestamps, event types, temporary IDs, object labels and scores. All signed-in users can read the last 24 hours, capped at 500 events. Expired rows are pruned on startup and hourly. Only administrators can change the settings or clear history. The audit log, saved recordings and backups have separate retention. Keep the worker secret and model files private.
+Only the main camera's frames go to the configured private worker, never those of the bench group. That worker keeps a reduced grayscale frame in memory for motion detection. Detection history stores timestamps, event types, temporary IDs, object labels and scores. All signed-in users can read the last 24 hours, capped at 500 events. Expired rows are pruned on startup and hourly. Only administrators can change the settings or clear history. The audit log, saved recordings and backups have separate retention. Keep the worker secret and model files private.
 
 ## Device credentials and media
 
@@ -24,4 +24,4 @@ Use private HTTPS with a restricted reverse proxy. The origin setting does not c
 
 Protect the data directory and volume backups. Treat model responses, ONNX files, recordings and telemetry as sensitive. Run trusted models only. Use authenticated service endpoints on isolated networks. There is no user recovery workflow. In a suspected compromise, isolate the host, preserve evidence, stop the service, invalidate sessions and rotate affected credentials before recovery.
 
-Report security problems privately to the repository owner or via private security advisories when available. Include the revision and a minimal simulation-only reproduction. Do not include tokens, personal data, camera frames or real motor tests in public reports.
+Report security problems privately to the repository owner or via private security advisories when available. Include the revision and a minimal reproduction with the test robot. Do not include tokens, personal data, camera frames or real motor tests in public reports.

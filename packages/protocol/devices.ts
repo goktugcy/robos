@@ -1,14 +1,11 @@
 import { z } from 'zod'
 
-// Ingress only. These identities are outside the simulated pilot namespace.
+// Ingress only. These identities are outside the drive robot's namespace.
 export const benchId = 'bench-01'
-export const models = ['cyberpi', 'cams3', 'testController', 'testCamera'] as const
+export const models = ['cyberpi', 'cams3'] as const
 export const deviceModel = z.enum(models)
 export type DeviceModel = z.infer<typeof deviceModel>
-export const deviceSlot = (model: DeviceModel) =>
-  model === 'cams3' || model === 'testCamera' ? 'camera' : 'controller'
-export const simulatedSource = (model: DeviceModel) =>
-  model === 'testController' || model === 'testCamera'
+export const deviceSlot = (model: DeviceModel) => (model === 'cams3' ? 'camera' : 'controller')
 const bounded = (limit: number) => z.number().min(-limit).max(limit)
 const triple = (limit: number) => z.tuple([bounded(limit), bounded(limit), bounded(limit)])
 const button = z.boolean()
@@ -64,8 +61,6 @@ export type PairedDevice = {
 }
 // The physical drive robot is enrolled in the main robot group, never in the bench.
 export const robotModel = 'mbot2'
-export const driveTargets = ['simulator', 'mbot2'] as const
-export type DriveTarget = (typeof driveTargets)[number]
 // What the robot reports about its own safety loop.
 export const linkStates = ['ok', 'watchdog', 'obstacle', 'latch'] as const
 export type LinkState = (typeof linkStates)[number]
@@ -143,7 +138,7 @@ export type RobotStatus = {
   drop: { time: number; reason: string } | null
 }
 // The real sensor source of the main views: the paired mBot2 on the robot link, otherwise
-// a paired bench CyberPi. The bench CyberPi never becomes a drive target.
+// a paired bench CyberPi. The bench CyberPi never drives.
 export type Hardware = Pick<PairedDevice, 'online' | 'lastSeen' | 'readings' | 'capabilities'> & {
   source: 'cyberpi' | typeof robotModel
 }

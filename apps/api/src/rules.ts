@@ -33,7 +33,7 @@ function advance(next: number, now: number, period: number) {
   return next + (Math.floor((now - next) / period) + 1) * period
 }
 
-// Sensor triggers follow the active source: the paired robot or bench CyberPi, otherwise the simulator.
+// Sensor triggers follow the paired robot, or otherwise the bench CyberPi.
 function matches(rule: Rule, s: State) {
   const { live, battery, distance, light, source } = sensorView(s)
   switch (rule.trigger) {
@@ -44,7 +44,8 @@ function matches(rule: Rule, s: State) {
     case 'light':
       return live && light !== null && light <= rule.value
     case 'offline':
-      return source !== 'simulation' ? !live : !s.online
+      // Without a paired device there is no connection to lose.
+      return source !== null && !live
     case 'time': {
       const date = new Date(s.time)
       return date.getHours() * 60 + date.getMinutes() === rule.value

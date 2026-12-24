@@ -7,10 +7,14 @@ import { on, once } from 'node:events'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { WebSocket } from 'ws'
 import { createServer } from '@robos/api'
+import { pairRobot, until, type TestRobot } from '../robot'
+import { TestCamera } from '../camera'
 import { defaultPower, robotId, TTL, type Kind, type ServerFrame, type State } from '@robos/protocol'
 const data = mkdtempSync(join(tmpdir(), 'robos-api-'))
 let app: Awaited<ReturnType<typeof createServer>>
 let origin: string, cookie: string, viewer: string
+let robot: TestRobot
+const camera = new TestCamera()
 const password = randomUUID()
 const api = '/api/v1'
 async function post(path: string, body: unknown, token = cookie, source = origin) {
@@ -24,16 +28,33 @@ const session = (r: Response) => r.headers.get('set-cookie')!.split(';')[0]
 const state = () =>
   fetch(origin + api + '/robots', { headers: { cookie } }).then((r) => r.json() as Promise<State>)
 async function start() {
-  app = await createServer({ data, quiet: true })
+  app = await createServer({ data, quiet: true, camera, robot: { host: '127.0.0.1', port: 0 } })
   origin = await app.listen({ port: 0, host: '127.0.0.1' })
+}
+const call = (path: string, body?: unknown) =>
+  (body ? post(path, body) : fetch(origin + api + path, { headers: { cookie } })).then((r) => r.json())
+// The server has taken the robot's current readings.
+async function reported() {
+  robot.report()
+  await until(async () => {
+    const { battery, distance } = (await state()).hardware?.readings ?? {}
+    return battery === robot.readings.battery && distance === robot.readings.distance
+  })
+}
+async function restart() {
+  await app.close()
+  await start()
+  await robot.connect((await call('/robot/link')).port)
 }
 beforeAll(async () => {
   await start()
   cookie = session(await post('/auth/register', { name: 'admin', password }, ''))
   await post('/auth/users', { name: 'viewer', password, role: 'viewer' })
   viewer = session(await post('/auth/login', { name: 'viewer', password }, ''))
+  robot = await pairRobot(call)
 })
 afterAll(async () => {
+  robot.close()
   await app.close()
   rmSync(data, { recursive: true, force: true })
 })
@@ -94,7 +115,10 @@ describe('access boundary', () => {
       expect((await fetch(origin + api + path)).status, path).toBe(401)
     }
     expect((await fetch(origin + api + '/docs/json', { headers: { cookie } })).status).toBe(200)
-    expect((await post('/settings', { battery: -2 })).status).toBe(400)
+    expect((await post('/settings', { threshold: 5 })).status).toBe(400)
+    // Readings and faults come from the robot. Nothing sets them.
+    for (const fault of [{ battery: 50 }, { obstacle: true }, { online: false }])
+      expect((await post('/settings', fault)).status).toBe(400)
     expect((await post('/settings', { mode: 'eco' }, cookie, 'https://unrelated.invalid')).status).toBe(
       403,
     )
@@ -145,13 +169,14 @@ describe('control and recording lifecycle', () => {
     a.ws.close()
   })
   it('names why a move was refused and keeps control near an obstacle', async () => {
-    // Injecting the fault ends control, so take it with the obstacle already there.
-    await post('/settings', { obstacle: true })
+    robot.readings.distance = 8
+    await reported()
     const c = await connect()
     expect(await c.send('acquire')).toBe('ok')
     expect(await c.send('drive')).toBe('blocked')
     expect((await state()).owner).toBe('admin')
-    await post('/settings', { obstacle: false })
+    robot.readings.distance = 120
+    await reported()
     expect(await c.send('drive')).toBe('ok')
     await c.send('release')
     c.ws.close()
@@ -167,28 +192,35 @@ describe('control and recording lifecycle', () => {
     expect(await state()).toMatchObject({ speed: 0, owner: null })
     c.ws.close()
   })
-  it('stops on a simulated fault and blocks until cleared', async () => {
+  it('ends control when the robot becomes unavailable and blocks until it is back', async () => {
     const c = await connect()
-    for (const [key, bad, good] of [
-      ['stale', true, false],
-      ['online', false, true],
-      ['battery', 4, 90],
-      ['mode', 'cameraOnly', 'balanced'],
-    ] as const) {
+    const link = await call('/robot/link')
+    const faults: [() => unknown, () => unknown][] = [
+      [() => robot.close(), () => robot.connect(link.port)],
+      [() => (robot.readings.battery = 1), () => (robot.readings.battery = 84)],
+      // Button A on the robot.
+      [() => (robot.state = 'latch'), () => (robot.state = 'ok')],
+      [() => post('/settings', { mode: 'cameraOnly' }), () => post('/settings', { mode: 'balanced' })],
+    ]
+    for (const [fail, restore] of faults) {
       expect(await c.send('acquire')).toBe('ok')
       await c.send('drive')
-      await post('/settings', { [key]: bad })
-      expect((await state()).owner).toBeNull()
+      await fail()
+      await until(async () => (await state()).owner === null)
       expect(await c.send('acquire')).toBe('busy')
-      await post('/settings', { [key]: good })
+      await restore()
+      await until(async () => (await state()).ready)
     }
+    expect(robot.motors).toEqual([0, 0])
     c.ws.close()
   })
   it('finalizes a clip after camera loss and retains authenticated range playback', async () => {
     expect((await post('/recordings', { start: true })).status).toBe(200)
     await sleep(1250)
-    await post('/settings', { camera: false })
-    await sleep(550)
+    camera.online = false
+    await until(async () => (await state()).recording === null, 8000)
+    expect((await state()).camera).toBe(false)
+    expect((await post('/recordings', { start: true })).status).toBe(409)
     const clips = (await fetch(origin + api + '/recordings', { headers: { cookie } }).then((r) =>
       r.json(),
     )) as { id: string }[]
@@ -198,7 +230,7 @@ describe('control and recording lifecycle', () => {
     })
     expect(res.status).toBe(206)
     expect((await res.arrayBuffer()).byteLength).toBe(128)
-    await post('/settings', { camera: true })
+    camera.online = true
   })
   it('validates custom power settings, revokes the running lease and keeps recording through standby', async () => {
     const custom = { ...defaultPower, maxSpeedCm: 22, lighting: false }
@@ -229,17 +261,11 @@ describe('control and recording lifecycle', () => {
     const started = (await state()).recording
     expect(started).toBeTruthy()
     await post('/settings', { mode: 'independent' })
-    expect(await state()).toMatchObject({
-      online: false,
-      camera: true,
-      runtime: null,
-      recording: started,
-    })
+    expect(await state()).toMatchObject({ ready: false, camera: true, recording: started })
     await post('/settings', { mode: 'custom' })
     await post('/recordings', { start: false })
     c.ws.close()
-    await app.close()
-    await start()
+    await restart()
     expect(await state()).toMatchObject({
       mode: 'custom',
       custom: { ...custom, fps: 2 },
@@ -253,11 +279,12 @@ describe('control and recording lifecycle', () => {
     expect(history).toMatchObject({
       changes: expect.arrayContaining([expect.objectContaining({ mode: 'custom' })]),
     })
-    await post('/settings', { battery: 30 })
+    robot.readings.battery = 31
     await expect
       .poll(async () => (await state()).events.some((event) => event.event === 'low'), { timeout: 3500 })
       .toBe(true)
-    await post('/settings', { mode: 'balanced', battery: 84, low: 20 })
+    robot.readings.battery = 84
+    await post('/settings', { mode: 'balanced', low: 20 })
   })
   it('keeps the stop latch and automation rules across restart, requires admin reset', async () => {
     const rules = [
@@ -273,8 +300,7 @@ describe('control and recording lifecycle', () => {
     ]
     expect((await post('/automations', rules)).status).toBe(200)
     await post('/control/emergency', {})
-    await app.close()
-    await start()
+    await restart()
     const s = await connect()
     expect(s.state().emergency).toBe(true)
     expect(await s.send('acquire')).toBe('busy')

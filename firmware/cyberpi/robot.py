@@ -21,6 +21,12 @@ try:
     import mbot2
 except ImportError:
     mbot2 = getattr(cyberpi, "mbot2", None)
+# The mBot2 Shield's own calls, which Makeblock does not document. Its mBlock blocks import the
+# module the same way. Here it only tells whether the battery is charging.
+try:
+    import mbuild_modules.starter_shield as shield
+except ImportError:
+    shield = None
 try:
     import usocket as socket
 except ImportError:
@@ -52,7 +58,7 @@ except ImportError:
 
 LINK = "2"
 KEY_FILE = "/flash/robos_link.txt"
-VERSION = "28"
+VERSION = "29"
 # What the Wi-Fi updates of versions 22 to 26 left behind. Version 27 dropped them: a version
 # installed that way kept restarting the CyberPi, or did not start.
 LEFTOVERS = ("robos_app.py", "robos_app.new", "robos_app.txt", "robos_main.txt")
@@ -74,6 +80,9 @@ DRIVING_SWEEP_MS = 240
 # While the wheels turn, and for a moment after, every other value of the sweep is a wheel's speed, for the panel's
 # speed display. In the plain sweep each came round only every six seconds or so.
 SPEED_GROUP = 10
+# The battery's place among the groups, and the charge state's in the sweep, which is no group.
+BATTERY = 2
+CHARGE = -1
 # The loop never sleeps or waits for the link: on MicroPython 1.11 a wait hands the
 # interpreter lock to the firmware's prompt, which holds it while it waits for USB input,
 # and getting it back takes tens of milliseconds. Sending blocks briefly, which lets the
@@ -367,8 +376,8 @@ class Wheels:
 GROUPS = (
     ("light", "", (lambda: number(cyberpi.get_bri(), 0, 100),)),
     ("loudness", "", (lambda: number(cyberpi.get_loudness("maximum"), 0, 100),)),
-    # The battery API can also return zero without a shield.
-    ("battery", "", (lambda: number(cyberpi.get_battery(), 1, 100),)),
+    # Sent in volts in a frame of its own; see Sensors.cell.
+    ("battery", "", (None,)),
     ("distance", "", (None,)),
     ("line", "", tuple([(lambda c=c: flag(mbuild.quad_rgb_sensor.is_line(c, 1))) for c in ("L2", "L1", "R1", "R2")])),
     (
@@ -401,7 +410,10 @@ class Sensors:
     def __init__(self):
         self.parts = [["-"] * len(group[2]) for group in GROUPS]
         # The battery first, so the panel knows it soon after the start.
-        self.jobs = [(2, 0)] + [(g, p) for g in range(len(GROUPS)) for p in range(len(GROUPS[g][2])) if g != 2]
+        self.jobs = [(BATTERY, 0), (CHARGE, 0)] + [(g, p) for g in range(len(GROUPS)) for p in range(len(GROUPS[g][2])) if g != BATTERY]
+        self.volts = self.charge = "-"
+        # Whether the battery was read since its last frame.
+        self.fresh = False
         self.turn = 0
         self.wheel = 0
         self.spin = False
@@ -433,18 +445,40 @@ class Sensors:
         while True:
             g, p = self.jobs[self.turn]
             self.turn = (self.turn + 1) % len(self.jobs)
+            if g == CHARGE:
+                self.charging()
+                return "charge"
             if self.lined or GROUPS[g][0] != "line":
                 break
             self.parts[g][p] = "-"
         reader = GROUPS[g][2][p]
         if reader:
             self.parts[g][p] = read(reader)
+        elif g == BATTERY:
+            self.cell()
         else:
             self.range()
         return GROUPS[g][0]
 
-    def battery(self):
-        return self.parts[2][0]
+    # CyberOS's own percentage reads far too high near the end: it calls 3.51 V 30 %. The
+    # server works the charge out from the voltage. The percentage is sent only if the
+    # firmware gives no voltage. Both are zero without a shield.
+    def cell(self):
+        value = read(lambda: cyberpi.get_battery("voltage"))
+        if type(value) in (float, int) and 2.5 <= value <= 5:
+            self.volts, self.parts[BATTERY][0] = str(round(value, 3)), "-"
+        else:
+            self.volts = "-"
+            self.parts[BATTERY][0] = number(read(lambda: cyberpi.get_battery()), 1, 100)
+
+    # 0 not charging, 1 charging, 2 full, 3 error, by the names in the firmware. A failed
+    # reading also gives 0.
+    def charging(self):
+        state = whole(read(lambda: shield.power_get_charge_state()), 0, 3)
+        if state != self.charge:
+            print("RobOS power volts=" + self.volts, "charge=" + state)
+        self.charge = state
+        self.fresh = True
 
 
 # Time spent reading and sending is added up for the note.
@@ -723,6 +757,9 @@ class Driver:
             self.send_report(now)
         elif ticks_diff(now, self.info) >= 0:
             self.send_info(now)
+        elif self.sensors.fresh:
+            self.sensors.fresh = False
+            self.frame(["B", self.sensors.volts, self.sensors.charge])
         elif self.deadline is None and ticks_diff(now, self.collected) >= COLLECT_EVERY_MS:
             collect()
             self.collected = ticks_ms()

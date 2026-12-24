@@ -1,0 +1,109 @@
+import { createHash, randomBytes } from 'node:crypto'
+import { connect, type Socket } from 'node:net'
+import { createInterface } from 'node:readline'
+import { setTimeout as sleep } from 'node:timers/promises'
+import type { RobotInvitation, State } from '@robos/protocol'
+import { deriveKey, linkVersion, proof } from '../apps/api/src/link'
+
+// Stands in for the mBot2 in tests: a client that speaks the robot link and reports the
+// readings a test sets. It is no part of the product. link.test.ts and robot.spec.ts run the
+// real robot program instead.
+export class TestRobot {
+  readings = { light: 40, battery: 84, distance: 120 }
+  // Volts and the charger's state, as programs from 29 send them. Null leaves the percentage.
+  cell: [number, number] | null = null
+  state = 'ok'
+  motors: [number, number] = [0, 0]
+  private socket?: Socket
+  private key?: Buffer
+  private sequence = 0
+  private timers: NodeJS.Timeout[] = []
+  private watchdog?: NodeJS.Timeout
+  constructor(private invite: Pick<RobotInvitation, 'id' | 'token'>) {}
+  // Pairs the first time and proves the stored key afterwards.
+  async connect(port: number) {
+    const socket = (this.socket = connect(port, '127.0.0.1'))
+    const lines = createInterface({ input: socket })[Symbol.asyncIterator]()
+    const next = async () => String((await lines.next()).value).split('|')
+    socket.on('error', () => {})
+    const { id, token } = this.invite
+    const dn = randomBytes(16).toString('hex')
+    const secret = this.key ?? createHash('sha256').update(token).digest()
+    const capabilities = 'light,battery,distance,encoderSpeeds'
+    socket.write(
+      [this.key ? 'HELLO' : 'ENROLL', linkVersion, id, dn, 'robot28-test', capabilities].join('|') +
+        '\n',
+    )
+    const [kind, sn] = await next()
+    if (kind !== 'CHAL') throw Error('Refused: ' + sn)
+    socket.write('PROOF|' + proof(secret, this.key ? 'auth' : 'enroll', sn, dn) + '\n')
+    const [answer] = await next()
+    if (answer !== 'OK') throw Error('Refused')
+    this.key ??= deriveKey(secret, sn, dn)
+    this.sequence = 0
+    this.motors = [0, 0]
+    void (async () => {
+      for await (const line of { [Symbol.asyncIterator]: () => lines }) this.receive(line)
+      // A reset connection also ends the reading.
+    })().catch(() => {})
+    this.report()
+    const timer = setInterval(() => this.report(), 100)
+    this.timers.push(timer)
+    socket.on('close', () => clearInterval(timer))
+  }
+  private receive(line: string) {
+    const [kind, sequence, left, right, ttl] = line.split('|')
+    if (kind === 'P') this.report(sequence)
+    if (kind !== 'D' && kind !== 'S') return
+    clearTimeout(this.watchdog)
+    this.motors = kind === 'D' ? [Number(left), Number(right)] : [0, 0]
+    if (kind === 'D')
+      this.watchdog = setTimeout(() => {
+        this.motors = [0, 0]
+        this.report()
+      }, Number(ttl))
+    this.report()
+  }
+  report(ack = '0') {
+    if (!this.socket?.writable) return
+    const { light, battery, distance } = this.readings
+    // Two revolutions a minute for each percent of power, as on the fake board.
+    const speeds = this.motors.map((power) => power * 2).join(',')
+    const values = [
+      light,
+      '-',
+      this.cell ? '-' : battery,
+      distance,
+      '-',
+      '-',
+      '-',
+      '-',
+      '-',
+      '-',
+      speeds,
+    ]
+    if (this.cell) this.socket.write(['B', ++this.sequence, ...this.cell].join('|') + '\n')
+    this.socket.write(
+      ['T', ++this.sequence, ...values, this.motors.join(','), this.state, ack].join('|') + '\n',
+    )
+  }
+  close() {
+    this.timers.forEach(clearInterval)
+    clearTimeout(this.watchdog)
+    this.socket?.destroy()
+  }
+}
+
+// A request to the server as an administrator.
+type Call = (path: string, body?: unknown) => Promise<unknown>
+export async function until(check: () => Promise<boolean>, ms = 5000) {
+  for (const end = Date.now() + ms; !(await check()); await sleep(25))
+    if (Date.now() > end) throw Error('Timed out')
+}
+export async function pairRobot(call: Call) {
+  const invite = (await call('/robot/invitations', {})) as RobotInvitation
+  const robot = new TestRobot(invite)
+  await robot.connect(invite.port)
+  await until(async () => ((await call('/robots')) as State).ready)
+  return robot
+}

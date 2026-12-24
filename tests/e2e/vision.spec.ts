@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { fixture } from '../vision-fixture'
+import { TestCamera } from '../camera'
 
 test('vision settings filter overlays, archive and object rules', async ({ page }) => {
   const worker = await fixture()
@@ -14,7 +15,7 @@ test('vision settings filter overlays, archive and object rules', async ({ page 
   process.env.ROBOS_VISION_URL = worker.url
   process.env.VISION_SECRET = worker.secret
   const dir = mkdtempSync(join(tmpdir(), 'robos-vision-'))
-  const app = await createServer({ data: dir, quiet: true })
+  const app = await createServer({ data: dir, quiet: true, camera: new TestCamera() })
   const origin = await app.listen({ host: '127.0.0.1', port: 0 })
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))

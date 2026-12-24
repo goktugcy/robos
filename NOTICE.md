@@ -8,4 +8,4 @@ The [Python lock](services/ai/uv.lock) pins optional packages including FastAPI 
 
 Eclipse Mosquitto has EPL/EDL licensing. FFmpeg build options determine applicable licenses, including GPL when built with libx264. Native use of the installer and container use of distribution builds can differ. Check the distributed binary's license output, source obligations and platform-specific notices before redistribution.
 
-The [simulator art](docs/visual-assets.md) was generated for this project. Device names and trademarks belong to their respective owners. RobOS is independent of Makeblock and M5Stack.
+The [robot illustration](docs/visual-assets.md) was generated for this project. Device names and trademarks belong to their respective owners. RobOS is independent of Makeblock and M5Stack.

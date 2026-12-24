@@ -14,9 +14,7 @@ import {
   Plus,
   Radio,
   Server,
-  SlidersHorizontal,
   Sparkles,
-  TriangleAlert,
   UserPlus,
   Users,
   Video,
@@ -24,16 +22,15 @@ import {
 import { Feed, Telemetry, ActivityLog, Tag, SourceTag } from './Dashboard'
 import { Reading } from './CyberPi'
 import { Pairing } from './Pairing'
-import { Flag, NumberBox, Pair } from './Fields'
+import { Flag, Pair } from './Fields'
 import { Outputs } from './Outputs'
 import { RobotLink } from './RobotLink'
 import { Clips } from './Library'
 import { Rules } from './Rules'
 import { VisionPanel } from './VisionPanel'
 import { Power } from './Power'
-import { Lines } from './Pilot'
 import i18n, { t } from './i18n'
-import { useLive, attempt, configure, bytes, timeOf, client, download, usable } from './store'
+import { useLive, attempt, bytes, timeOf, client, download } from './store'
 type Props = { s: State; user: User; page: string }
 // The wire order of sensors.py.
 const sensorOrder: (keyof Measurements)[] = [
@@ -55,54 +52,6 @@ function useData<K extends keyof Endpoints>(key: K, interval = 10000) {
 function update(key: string, p: Promise<unknown>) {
   return attempt(p.then(() => client.invalidateQueries({ queryKey: [key] })))
 }
-// Values and faults of the simulator. The stop distance also applies to the mBot2, so it is a
-// drive setting on Pilot.
-function Simulator({ s }: { s: State }) {
-  return (
-    <div className="cards">
-      <section className="panel form">
-        <h2>
-          <SlidersHorizontal />
-          {t('simValues')}
-        </h2>
-        <p>{t('unverified')}</p>
-        <NumberBox
-          label="battery"
-          value={s.battery}
-          min={0}
-          max={100}
-          unit="%"
-          save={(battery) => void configure({ battery })}
-        />
-        <NumberBox
-          label="latency"
-          value={s.delay}
-          min={0}
-          max={500}
-          unit="ms"
-          save={(latency) => void configure({ latency })}
-        />
-      </section>
-      <section className="panel form">
-        <h2>
-          <TriangleAlert />
-          {t('simulate')}
-        </h2>
-        <p>{t('simulateHelp')}</p>
-        {s.mode !== 'independent' && (
-          <Flag
-            label="disconnect"
-            value={!s.online}
-            toggle={(value) => void configure({ online: !value })}
-          />
-        )}
-        <Flag label="fault" value={!s.camera} toggle={(value) => void configure({ camera: !value })} />
-        <Flag label="obstacle" value={s.obstacle} toggle={(obstacle) => void configure({ obstacle })} />
-        <Flag label="stale" value={s.stale} toggle={(stale) => void configure({ stale })} />
-      </section>
-    </div>
-  )
-}
 // The picture beside the state of everything that works on it, with the recordings below.
 function CameraPage({ s, admin }: { s: State; admin: boolean }) {
   const states: Record<string, boolean> = {
@@ -113,10 +62,7 @@ function CameraPage({ s, admin }: { s: State; admin: boolean }) {
   return (
     <>
       <div className="dashboard drive">
-        <div>
-          <Feed s={s} pilot />
-          <p className="help">{t('testFeed')}</p>
-        </div>
+        <Feed s={s} pilot />
         <section className="panel rows">
           <h2>
             <Video />
@@ -124,7 +70,7 @@ function CameraPage({ s, admin }: { s: State; admin: boolean }) {
           </h2>
           {Object.entries(states).map(([label, on]) => (
             <Pair key={label} label={label}>
-              <Tag on={on}>{t(on ? 'ready' : 'disabled')}</Tag>
+              <Tag on={on}>{t(on ? 'ready' : label === 'camera' ? 'disconnected' : 'disabled')}</Tag>
             </Pair>
           ))}
           <Pair label="frameRate">{s.fps} FPS</Pair>
@@ -268,8 +214,8 @@ function Report({ s }: { s: State }) {
             {t('status')}
           </h2>
           {Object.entries({
-            simulation: usable(s),
-            ...(s.hardware && { CyberPi: s.hardware.online }),
+            mBot2: s.robot.online,
+            ...(s.hardware?.source === 'cyberpi' && { CyberPi: s.hardware.online }),
             CamS3: s.camera,
             MQTT: s.broker,
             recorder: s.recorder,
@@ -392,8 +338,6 @@ export default function Pages(props: Props) {
   switch (page) {
     case 'hardware':
       return <RobotLink s={s} />
-    case 'simulator':
-      return admin ? <Simulator s={s} /> : <Navigate to="/" replace />
     case 'devices':
       return admin ? (
         <>
@@ -446,13 +390,12 @@ export default function Pages(props: Props) {
             <section className="panel rows">
               <h2>
                 <Radio />
-                {t('sensors')} · {t('simulation')}
+                {t('sensors')}
               </h2>
-              <Lines s={s} />
-              <Pair label="distance">{s.distance ?? '—'} cm</Pair>
-              <Pair label="light">{s.light ?? '—'}%</Pair>
-              <Pair label="heading">{s.heading ?? '—'}°</Pair>
-              <Pair label="signal">{s.signal ?? '—'} dBm</Pair>
+              <p className="help">{t('noDevice')}</p>
+              <Link to="/hardware" className="textlink">
+                {t('hardware')}
+              </Link>
             </section>
           )}
           <Telemetry />
@@ -468,7 +411,9 @@ export default function Pages(props: Props) {
           user={user}
         />
       )
-    // Addresses from before the pages were merged.
+    // Addresses from before the pages were merged or removed.
+    case 'simulator':
+      return <Navigate to="/hardware" replace />
     case 'recordings':
       return <Navigate to="/camera" replace />
     case 'events':

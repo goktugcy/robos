@@ -162,10 +162,11 @@ export function SpeedControls() {
   )
 }
 
+// The power of one wheel's motor.
 export const wheel = (s: State, side: 'left' | 'right') => {
   const value = s[side]
   if (value === null) return '—'
-  return s.simulated ? value.toFixed(2) + ' m/s' : Math.round(value * 100) + '%'
+  return Math.round(value * 100) + '%'
 }
 
 // The controls that stay with the driver on every page but Pilot, which has its own.
@@ -178,9 +179,9 @@ export function DriveDock({ s }: { s: State }) {
   return (
     <section className="panel driveDock" aria-label={t('controls')}>
       <div className="dockHead">
-        <span className={'sim' + (s.target === 'mbot2' ? ' realTarget' : '')}>
+        <span className="origin live">
           <Gamepad2 />
-          {s.target === 'mbot2' ? 'mBot2' : t('simulation')}
+          mBot2
         </span>
         <EndDriving />
         <button

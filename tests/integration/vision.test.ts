@@ -8,6 +8,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { createServer } from '@robos/api'
 import { visionDefaults, type State, type DetectionEvent } from '@robos/protocol'
 import { fixture } from '../vision-fixture'
+import { TestCamera } from '../camera'
 import { database } from '../../packages/database'
 
 it('matches only overlapping same-class detections one to one and expires tracks', () => {
@@ -88,7 +89,7 @@ it('filters worker labels and confidence, triggers a rule and persists only even
   vi.stubEnv('VISION_SECRET', worker.secret)
   const data = mkdtempSync(join(tmpdir(), 'vision-history-'))
   const start = async () => {
-    const app = await createServer({ quiet: true, data })
+    const app = await createServer({ quiet: true, data, camera: new TestCamera() })
     const origin = await app.listen({ host: '127.0.0.1', port: 0 })
     return { app, origin }
   }

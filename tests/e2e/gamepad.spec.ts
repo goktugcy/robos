@@ -2,6 +2,7 @@ import '../setup'
 import { test, expect } from '@playwright/test'
 import { createServer } from '@robos/api'
 import { closeTestServer } from './closeTestServer'
+import { pair } from './pair'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -11,9 +12,14 @@ test('controller badge, local notices and the live diagram work before taking co
   page,
 }) => {
   const dir = mkdtempSync(join(tmpdir(), 'robos-pad-'))
-  const app = await createServer({ data: dir, quiet: true })
+  const app = await createServer({
+    data: dir,
+    quiet: true,
+    robot: { host: '127.0.0.1', port: 0 },
+  })
   const origin = await app.listen({ host: '127.0.0.1', port: 0 })
   const errors: string[] = []
+  let robot: Awaited<ReturnType<typeof pair>> | undefined
   page.on('pageerror', (e) => errors.push(e.message))
   try {
     await page.addInitScript(() => {
@@ -65,9 +71,11 @@ test('controller badge, local notices and the live diagram work before taking co
     const missing = await page.request.get(origin + '/assets/removed-build.js')
     expect(missing.status()).toBe(404)
     await page.goto(origin)
-    await page.getByLabel('Username').fill('Simulator')
+    await page.getByLabel('Username').fill('Lab')
     await page.getByLabel('Password').fill(randomUUID())
     await page.getByRole('button', { name: 'Create administrator' }).click()
+    await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible()
+    robot = await pair(page)
     const chip = page.locator('header .padBadge')
     const popup = page.locator('.padPopover')
     const toast = page.locator('.padToast')
@@ -157,7 +165,7 @@ test('controller badge, local notices and the live diagram work before taking co
     }
     await fit(1440)
     await expect(page.getByRole('button', { name: 'Start driving' })).toBeVisible()
-    await expect(page.getByTestId('left')).toHaveText('0.00 m/s')
+    await expect(page.getByTestId('left')).toHaveText('0%')
     await page.screenshot({ path: test.info().outputPath('pilot-1440.png'), fullPage: true })
     await page.evaluate(() => {
       const pad = navigator.getGamepads()[1]!
@@ -187,38 +195,39 @@ test('controller badge, local notices and the live diagram work before taking co
     await page.getByRole('button', { name: 'Start driving' }).click()
     await expect(page.getByTestId('padReady')).toHaveText('Release the triggers and the left stick')
     await page.waitForTimeout(200)
-    await expect(left).toHaveText('0.00 m/s')
+    await expect(left).toHaveText('0%')
     await page.evaluate(() => {
       for (const b of navigator.getGamepads()[1]!.buttons) Object.assign(b, { pressed: false, value: 0 })
     })
     await expect(page.getByTestId('padReady')).toHaveText('Ready to drive')
     // R2 alone drives straight ahead, as fast as it is pressed: about half of half speed.
     await press({ 7: 0.52 })
-    await expect(left).toHaveText('0.15 m/s')
-    await expect(right).toHaveText('0.15 m/s')
+    await expect(left).toHaveText('26%')
+    await expect(right).toHaveText('26%')
     await press({ 7: 1 })
-    await expect(left).toHaveText('0.30 m/s')
-    // Stopping at the arena wall vibrates the controller: 0.5 of top speed.
-    await expect.poll(async () => (await rumbles()).length, { timeout: 15000 }).toBe(2)
+    await expect(left).toHaveText('38%')
+    // Stopping for an obstacle vibrates the controller: 38 of the 60 % top power.
+    robot.readings.distance = 15
+    await expect.poll(async () => (await rumbles()).length).toBe(2)
     const [, wall] = (await rumbles())[1]
-    expect(wall.strongMagnitude).toBeCloseTo(0.7)
-    expect(wall.duration).toBe(304)
-    await expect(left).toHaveText('0.00 m/s')
+    expect(wall.strongMagnitude).toBeCloseTo(0.83)
+    expect(wall.duration).toBe(346)
+    await expect(left).toHaveText('0%')
     // L2 backs away.
     await press({ 7: 0, 6: 1 })
-    await expect(left).toHaveText('-0.30 m/s')
-    await expect(right).toHaveText('-0.30 m/s')
+    await expect(left).toHaveText('-38%')
+    await expect(right).toHaveText('-38%')
     await press({ 6: 0 })
-    await expect(left).toHaveText('0.00 m/s')
+    await expect(left).toHaveText('0%')
     // The stick alone turns on the spot, here inverted; with throttle it steers in an arc.
     await press({}, { 0: 1 })
-    await expect(left).toHaveText('-0.13 m/s')
-    await expect(right).toHaveText('0.13 m/s')
+    await expect(left).toHaveText('-25%')
+    await expect(right).toHaveText('25%')
     await press({ 6: 1 }, { 0: 1 })
-    await expect(left).toHaveText('-0.30 m/s')
-    await expect(right).toHaveText('-0.02 m/s')
+    await expect(left).toHaveText('-38%')
+    await expect(right).toHaveText('-17%')
     await press({ 6: 0 }, { 0: 0 })
-    await expect(left).toHaveText('0.00 m/s')
+    await expect(left).toHaveText('0%')
     await monitor.getByLabel('Vibrate on impacts').uncheck()
     await page.getByRole('button', { name: 'End driving' }).click()
     await page.evaluate(() => {
@@ -272,6 +281,7 @@ test('controller badge, local notices and the live diagram work before taking co
     await expect(chip).toHaveAccessibleName('Kumanda algılanmadı')
     expect(errors).toEqual([])
   } finally {
+    robot?.close()
     await closeTestServer(page, app)
     rmSync(dir, { recursive: true, force: true })
   }

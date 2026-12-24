@@ -39,7 +39,7 @@ export async function database(file: string) {
     'PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; ' +
       (await readFile(new URL('./migrations/001_core.sql', import.meta.url), 'utf8')),
   )
-  for (const name of ['002_devices', '003_detections']) {
+  for (const name of ['002_devices', '003_detections', '004_real_devices']) {
     const applied = await client.execute({ sql: 'SELECT id FROM migrations WHERE id = ?', args: [name] })
     if (!applied.rows.length)
       await client.executeMultiple(

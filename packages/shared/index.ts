@@ -5,7 +5,6 @@ import {
   type Capability,
   type Drive,
   type Telemetry,
-  type Change,
   type Impact,
   type Mode,
   type Screen,
@@ -20,12 +19,14 @@ export interface RobotAdapter {
   disarm(): void
   tick(now: number): void
   sample(now: number): Telemetry
-  apply(change: Change): void
   drive(command: Drive, now: number): boolean
   halt(): void
 }
+// The front camera of the main views. None is connected until its hardware is.
 export interface CameraAdapter {
-  frame(sample: Telemetry): Promise<Buffer>
+  readonly online: boolean
+  // One JPEG of 1280 × 720 at the power mode's quality.
+  frame(power: EffectivePower): Promise<Buffer>
 }
 export const suspended = (mode: Mode) => ['standby', 'cameraOnly', 'independent'].includes(mode)
 const passive: EffectivePower = {
@@ -103,10 +104,15 @@ export function wrap(text: string, width = 16, rows = 6) {
 export function screenLines(
   screen: Screen,
   text: string,
-  status: { battery: number | null; mode: Mode },
+  status: { battery: number | null; charging?: boolean; mode: Mode },
 ) {
   if (screen === 'off') return []
   if (screen === 'text') return wrap(ascii(text))
   const battery = status.battery === null ? '-' : Math.round(status.battery / 5) * 5 + '%'
-  return ['RobOS online', 'Battery ' + battery, 'Mode ' + status.mode, 'A stop, B release']
+  return [
+    'RobOS online',
+    (status.charging ? 'Charging ' : 'Battery ') + battery,
+    'Mode ' + status.mode,
+    'A stop, B release',
+  ]
 }

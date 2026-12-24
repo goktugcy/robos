@@ -109,7 +109,6 @@ function pilot() {
 
 test('pairs the CyberPi program over the link, drives it under a lease and stops it', async () => {
   expect((await call('POST', '/robot/invitations', {}, viewer)).status).toBe(403)
-  expect((await call('POST', '/robot/target', { target: 'mbot2' })).status).toBe(409)
   const invite = await call('POST', '/robot/invitations', {})
   expect(invite.status).toBe(201)
   const { id, token, port, addresses } = await invite.json()
@@ -122,7 +121,7 @@ test('pairs the CyberPi program over the link, drives it under a lease and stops
     const s = await state()
     return s.robot.online && s.hardware?.readings.battery === 76 && s
   })
-  expect(live.target).toBe('simulator')
+  expect(live).toMatchObject({ online: true, ready: true, battery: 76, volts: 3.99, charge: 'charging' })
   expect(live.robot).toMatchObject({
     paired: true,
     pending: false,
@@ -145,7 +144,7 @@ test('pairs the CyberPi program over the link, drives it under a lease and stops
   expect((await call('PATCH', '/settings', { lineLight: 'off' })).status).toBe(200)
   await until(() => events.filter((e) => e.join() === 'line,off').length === 2)
   // The screen shows the link and battery state, then the display text without accents.
-  await until(() => events.some((e) => e.join() === 'screen,Battery 75%'))
+  await until(() => events.some((e) => e.join() === 'screen,Charging 75%'))
   const text = { screen: 'text', display: 'Merhaba dünya, ışıklı İstanbul' }
   expect((await call('PATCH', '/settings', text)).status).toBe(200)
   await until(() => events.some((e) => e.join() === 'screen,isikli Istanbul'))
@@ -171,14 +170,9 @@ test('pairs the CyberPi program over the link, drives it under a lease and stops
   // Battery and encoders are slow reads, refreshed one per report.
   await until(async () => (await state()).hardware?.readings.encoderAngles?.[1] === 2469134)
   await until(async () => (await state()).robot.rtt !== null)
-  // The header and history show the measured round trip, not the simulator's figures.
+  // The header and history show the measured round trip.
   const linked = await state()
-  expect(sensorView(linked)).toMatchObject({ signal: null, latency: linked.robot.rtt })
-
-  expect((await call('POST', '/robot/target', { target: 'mbot2' }, viewer)).status).toBe(403)
-  expect((await call('POST', '/robot/target', { target: 'mbot2' })).status).toBe(200)
-  const driving = await state()
-  expect(driving).toMatchObject({ target: 'mbot2', simulated: false, online: true, battery: 76 })
+  expect(sensorView(linked)).toMatchObject({ latency: linked.robot.rtt })
 
   const p = pilot()
   await once(p.ws, 'open')
@@ -196,17 +190,15 @@ test('pairs the CyberPi program over the link, drives it under a lease and stops
   await until(async () => (await state()).owner === null)
 
   expect(await p.send('acquire')).toBe('ok')
-  // Switching back to the simulator releases the lease and stops the robot.
-  expect((await call('POST', '/robot/target', { target: 'simulator' })).status).toBe(200)
-  await until(async () => (await state()).owner === null)
-  p.ws.close()
-
+  // Unpairing releases the lease and closes the link.
   expect((await call('DELETE', '/robot')).status).toBe(200)
+  expect((await state()).owner).toBeNull()
+  p.ws.close()
   await until(() => events.some((e) => e[0] === 'refused' && e[1] === 'denied'))
   const after = await state()
   expect(after.robot).toMatchObject({ paired: false, pending: false, online: false })
   expect(after.hardware).toBeNull()
-  expect(after.target).toBe('simulator')
+  expect(after).toMatchObject({ online: false, ready: false, battery: null, left: null })
 })
 
 async function lines(socket: Socket) {
@@ -430,6 +422,7 @@ test('sends the screen only to programs that know it, seldom for status changes'
   const session = open('robot17-44.01.011')
   const status = (battery: number | null) => screenLines('status', '', { battery, mode: 'eco' })
   expect(status(76)).toEqual(['RobOS online', 'Battery 75%', 'Mode eco', 'A stop, B release'])
+  expect(screenLines('status', '', { battery: 4, charging: true, mode: 'eco' })[1]).toBe('Charging 5%')
   expect(session.screen('status', status(76), 1000)).toBe(true)
   expect(session.screen('status', status(76), 2000)).toBe(false)
   // A battery change waits a minute; a change of mode or text does not.

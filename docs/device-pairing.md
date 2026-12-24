@@ -1,21 +1,20 @@
 # Device pairing and monitoring
 
-RobOS starts with the simulator. An administrator can also pair one controller and one camera under **Devices** at `/devices`. This private group is called `bench-01`. Both devices can connect independently. They can send camera frames and declared readings. No command channel, AI tool, rule or simulator setting can actuate either device. The Pilot, Camera and Recordings pages continue to use `mbot2-01`, the simulator.
+Besides the [mBot2 itself](robot-link.md), an administrator can pair one controller and one camera for bench tests under **Devices** at `/devices`. This private group is called `bench-01`. Both devices can connect independently. They can send camera frames and declared readings. No command channel, AI tool, rule or setting can actuate either device. Pilot and Camera belong to `mbot2-01`, the paired mBot2.
 
-A paired **CyberPi** becomes the sensor source of the main screens. The overview battery and distance cards, the header battery, the Sensors page, the Power battery view, battery warnings and battery, distance, light and connection-loss rules use its readings. They are tagged *CyberPi*. History rows record their source, and the charts show one source at a time. When the bridge stops, these views show the CyberPi offline with empty values. They do not fall back to simulated readings. Unpairing it, or restarting the server before the bridge reconnects, returns them to the simulator. Every signed-in role can see these readings. Pairing, the device page and bench recordings stay administrator-only. Driving, obstacle stop, the runtime estimate, lights, display and audio stay on the simulator.
+A CyberPi paired here becomes the sensor source of the main screens while no mBot2 is paired. The overview battery and distance cards, the header battery, the Sensors page, the Power battery view, battery warnings and battery, distance, light and connection-loss rules use its readings. They are tagged *CyberPi*. History rows record their source, and the charts show one source at a time. When the bridge stops, these views show the CyberPi offline with empty values. Unpairing it leaves them without a source. Every signed-in role can see these readings. Pairing, the device page and bench recordings stay administrator-only. Driving, obstacle stop, lights, display and sounds need the mBot2 over its robot link.
 
-![Browser test with two paired synthetic clients and recording enabled](devices.png)
+![Browser test with two paired test clients and recording enabled](devices.png)
 
-## Run a local exercise
+## Pair, record and unpair
 
-1. Start the built app with `pnpm build && pnpm start` or use the running local server. Sign in as administrator and open **Devices**.
-2. In the camera slot keep **Test camera** selected and choose **Create pairing code**. Copy the code privately. It expires after five minutes and is unavailable after leaving the page. Cancel an unused invitation before replacing it.
-3. In a terminal at the repository root run the command shown beside the invitation. For the default native server use `pnpm device:demo testCamera http://127.0.0.1:4100`. Enter the code at the hidden prompt. Never pass it as an argument. Wait for the simulation label and live image.
-4. Optionally repeat for **Test controller** in another terminal with `pnpm device:demo testController http://127.0.0.1:4100`. The readings and fixed workshop scene are synthetic. The test clients retain their long-lived keys only in memory.
-5. Capture a snapshot or start a recording. Reload the browser. The recording continues on the server. Unpair the controller and confirm the camera still works. Unpair the camera to end recording and revoke its key. Existing clips remain available below the slots. Delete them explicitly if needed.
-6. If a test process was stopped, revoke its entry before generating a fresh invitation. Restarting the server clears streams and live samples. Enrolled clients with a valid key can reconnect. Recording always requires a new start.
+1. Sign in as administrator and open **Devices**.
+2. Choose **Create pairing code** in the controller or camera slot. Copy the code privately. It expires after five minutes and is unavailable after leaving the page. Cancel an unused invitation before replacing it.
+3. Give the code to the device: the [USB bridge](../firmware/cyberpi/README.md) asks for it at a hidden prompt, the [CamS3 configuration helper](../firmware/cams3/README.md) stores it on the camera. Never pass it as an argument.
+4. With a camera, capture a snapshot or start a recording. The recording continues on the server when the browser reloads or the controller leaves. Unpairing the camera ends it and revokes the key. Existing clips remain available below the slots until you delete them.
+5. Restarting the server clears streams and live samples. Enrolled devices with a valid key can reconnect. Recording always requires a new start.
 
-**Türkçe** — Yönetici hesabıyla **Cihazlar** sayfasını açın. **Test kamerası** için **Eşleştirme kodu oluştur** seçeneğini kullanın. Ekrandaki komutu proje klasöründe çalıştırın ve beş dakika içinde gizli isteme kodu yapıştırın. Test kontrolcüsü için aynı işlemi ayrı bir terminalde yapabilirsiniz. Kamera kaydı, kontrolcü ayrıldığında da devam eder. Kamerada **Eşleştirmeyi kaldır** seçeneği erişimi iptal eder ve açık kaydı kapatır. Kayıtları aynı sayfada bulabilirsiniz. Sürüş ekranı simülatörü yönetir. Eşleşen bir CyberPi; genel bakış, Sensörler, pil görünümleri ve sensör kuralları için ölçüm kaynağı olur ve *CyberPi* etiketiyle gösterilir. Köprü durursa bu ekranlar CyberPi'yi çevrimdışı ve boş gösterir, simülatöre dönmez.
+**Türkçe** — Yönetici hesabıyla **Cihazlar** sayfasını açın. Kontrolcü veya kamera için **Eşleştirme kodu oluştur** seçeneğini kullanın ve kodu beş dakika içinde cihazın kurulum aracına girin. Kamera kaydı, kontrolcü ayrıldığında da devam eder. Kamerada **Eşleştirmeyi kaldır** seçeneği erişimi iptal eder ve açık kaydı kapatır. Kayıtları aynı sayfada bulabilirsiniz. Bu grup robotu sürmez. mBot2 eşleşmemişken burada eşleşen bir CyberPi; genel bakış, Sensörler, pil görünümleri ve sensör kuralları için ölçüm kaynağı olur ve *CyberPi* etiketiyle gösterilir. Köprü durursa bu ekranlar CyberPi'yi çevrimdışı ve boş gösterir.
 
 ## Connecting equipment
 
@@ -27,12 +26,12 @@ For local tests use the native loopback server. Requests reaching the API from a
 
 ## Wire protocol
 
-All paths are relative to `/api/v1`. The [shared schemas](../packages/protocol/devices.ts) and [test sender](../scripts/device-demo.ts) are executable references.
+All paths are relative to `/api/v1`. The [shared schemas](../packages/protocol/devices.ts) and [test client](../tests/bench.ts) are executable references.
 
 | Administrator session | Purpose |
 | --- | --- |
 | GET /devices/registry | Group, device IDs, current state, readings, advertised capabilities, expiration, server clock and recording state |
-| POST /devices/invitations | JSON model, one of `testController`, `testCamera`, `cyberpi` or `cams3`. Returns id, token and expiration once. A busy slot returns 409 |
+| POST /devices/invitations | JSON model, `cyberpi` or `cams3`. Returns id, token and expiration once. A busy slot returns 409 |
 | DELETE /devices/registry/{id} | Cancel or revoke. A camera revocation closes its active recording |
 | GET /devices/registry/{id}/frame | Sanitized fresh JPEG or 503 |
 | GET /devices/storage | Used, free and limit bytes for this archive |
@@ -42,7 +41,7 @@ All paths are relative to `/api/v1`. The [shared schemas](../packages/protocol/d
 
 Browser writes require a same-origin administrator session. The following four endpoints accept POST with `Authorization: Bearer <secret>`. They reject cookies and browser Origin headers. Use JSON except for the JPEG endpoint.
 
-1. Exchange the single-use invitation via `/gateway/register`. For example, send `{"protocolVersion":1,"model":"testCamera","firmware":"fixture-1","capabilities":["jpeg","signal"]}`. The server returns 201 with `id`, `robotId` and a new `token`. Store the new secret securely and discard the invitation.
+1. Exchange the single-use invitation via `/gateway/register`. For example, send `{"protocolVersion":1,"model":"cams3","firmware":"fixture-1","capabilities":["jpeg","signal"]}`. The server returns 201 with `id`, `robotId` and a new `token`. Store the new secret securely and discard the invitation.
 2. Use the new key at `/gateway/connect` with `{"protocolVersion":1}`. The reply includes a fresh `stream` UUID and server time in Unix milliseconds. Reconnection invalidates all earlier stream IDs for that device.
 3. Send each sample with the key and three headers. `X-RobOS-Stream` is the returned UUID. `X-RobOS-Sequence` increases strictly from 1 across telemetry and video together. `X-RobOS-Time` is a 13-digit Unix timestamp in milliseconds, accepted from 2.5 seconds behind to 1 second ahead of the server. Send one request at a time, never resend queued samples. On 401 try a fresh connection once. A rejected key requires new pairing.
 4. `/gateway/telemetry` accepts a non-empty snapshot up to 1 KiB. Controllers may declare the fields below. Cameras may declare signal in dBm alongside mandatory JPEG. An update replaces prior readings. Readings expire after 8 seconds.

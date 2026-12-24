@@ -4,7 +4,6 @@ import type { State } from '@robos/protocol'
 import { Feed } from './Dashboard'
 import { DrivePad, SpeedControls, wheel } from './DriveControls'
 import { NumberBox } from './Fields'
-import { TargetSwitch } from './RobotLink'
 import { updateProfile, useDrive } from './driver'
 import { t } from './i18n'
 import { configure, useLive } from './store'
@@ -25,9 +24,8 @@ export default function Pilot({ s }: { s: State }) {
   return (
     <>
       <div className="dashboard drive">
-        <div>
+        <div className="stack">
           <Feed s={s} pilot />
-          <p className="help">{t('testFeed')}</p>
           <div className="panel rows">
             <Lines s={s} />
             {(['left', 'right'] as const).map((side) => (
@@ -49,7 +47,7 @@ export default function Pilot({ s }: { s: State }) {
             <span>{t('owner')}</span>
             <b className="green">{s.lease ? t('you') : s.owner || t('free')}</b>
           </div>
-          <TargetSwitch s={s} />
+          <p className="amber">{t('realDriveWarning')}</p>
           <DrivePad s={s} />
           <p>{t('keyboard')}</p>
           <SpeedControls />

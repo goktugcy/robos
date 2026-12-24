@@ -97,11 +97,11 @@ export function deviceGateway(app: FastifyInstance, { store, root, retention, or
       canRecord: recorder.available,
     }
   }
-  // Only a real CyberPi qualifies. It stays attached after its stream stops, so the
+  // The CyberPi stays attached after its stream stops, so the
   // main views show it offline until it reconnects or is unpaired.
   function hardware(now = Date.now()): Hardware | null {
     const device = group.controller
-    if (!device || device.model !== 'cyberpi') return null
+    if (!device) return null
     const { online, lastSeen, readings } = device.status(now)
     return { source: 'cyberpi', online, lastSeen, readings, capabilities: device.capabilities }
   }
@@ -175,7 +175,7 @@ export function deviceGateway(app: FastifyInstance, { store, root, retention, or
       return res.type('image/jpeg').send(frame)
     })
     admin.get(api + '/storage', () => recorder.usage())
-    mediaRoutes(admin, api + '/recordings', recorder, /^(testCamera|cams3)-\d{13}\.mp4$/, (user) =>
+    mediaRoutes(admin, api + '/recordings', recorder, /^(cams3|testCamera)-\d{13}\.mp4$/, (user) =>
       log('deleted', 'info', user + ' · ' + benchId),
     )
     admin.post(api + '/recordings', async (req, res) => {
@@ -198,7 +198,7 @@ export function deviceGateway(app: FastifyInstance, { store, root, retention, or
             return frame
           },
           4,
-          { source: cam.model === 'testCamera' ? 'testCamera' : 'cams3', profile: input.profile },
+          { source: 'cams3', profile: input.profile },
         )
         if (!started) return res.code(409).send({ error: 'recorderError' })
         log('recordStart', 'ok', benchId + ' · ' + cam.model)

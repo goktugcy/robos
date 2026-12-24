@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { SimulatedCameraAdapter, SimulatedRobotAdapter } from '@robos/simulator'
+import { TestCamera } from '../camera'
 import { samplePoint, sensorView, staleMs } from '@robos/protocol'
 import type { Invitation, Inventory, DeviceModel, Registration, State } from '@robos/protocol'
 
@@ -75,16 +75,17 @@ it('reserves pairing, frame and archive access for administrators and separates 
   expect((await ui('devices/invitations', { model: 'cams3' }, 'POST', viewer)).status).toBe(403)
   expect((await ui('gateway/register', {})).status).toBe(401)
   expect((await send('connect', '0'.repeat(64), { protocolVersion: 1 })).status).toBe(401)
-  expect((await ui('devices/invitations', { model: 'unknown' })).status).toBe(400)
+  for (const model of ['unknown', 'testCamera'])
+    expect((await ui('devices/invitations', { model })).status).toBe(400)
 })
 it('checks slot identity and expiry, cancellation, and atomically consumes a ticket once', async () => {
   const info: Registration = {
-    model: 'testController',
+    model: 'cyberpi',
     firmware: 'fixture-1',
     protocolVersion: 1,
     capabilities: ['battery', 'distance'],
   }
-  const expired = await issue('testController')
+  const expired = await issue('cyberpi')
   const future = vi.spyOn(Date, 'now').mockReturnValue(expired.expires)
   try {
     expect((await send('register', expired.token, info)).status).toBe(401)
@@ -93,13 +94,15 @@ it('checks slot identity and expiry, cancellation, and atomically consumes a tic
     future.mockRestore()
   }
   await revoke(expired.id)
-  const cancelled = await issue('testController')
+  const cancelled = await issue('cyberpi')
   expect((await revoke(cancelled.id)).status).toBe(200)
   expect((await send('register', cancelled.token, info)).status).toBe(401)
-  const ticket = await issue('testController')
+  const ticket = await issue('cyberpi')
   expect(ticket.expires - Date.now()).toBeGreaterThan(290000)
   expect((await ui('devices/invitations', { model: 'cyberpi' })).status).toBe(409)
-  expect((await send('register', ticket.token, { ...info, model: 'cyberpi' })).status).toBe(401)
+  expect(
+    (await send('register', ticket.token, { ...info, model: 'cams3', capabilities: ['jpeg'] })).status,
+  ).toBe(401)
   expect((await send('register', ticket.token, { ...info, capabilities: ['drive'] })).status).toBe(400)
   const responses = await Promise.all([
     send('register', ticket.token, info),
@@ -123,7 +126,7 @@ it('checks slot identity and expiry, cancellation, and atomically consumes a tic
     online: true,
     readings: { battery: 52, distance: 12 },
   })
-  expect(await (await ui('robots')).json()).toMatchObject({ simulated: true, speed: 0, owner: null })
+  expect(await (await ui('robots')).json()).toMatchObject({ speed: null, owner: null })
   await app.close()
   await start()
   expect((await status()).devices[0]).toMatchObject({ online: false, readings: {} })
@@ -135,10 +138,10 @@ it('checks slot identity and expiry, cancellation, and atomically consumes a tic
   expect((await send('connect', token, { protocolVersion: 1 })).status).toBe(401)
 })
 it('isolates uploaded JPEGs and recordings, clears stream and rejects stale keys on unpair', async () => {
-  const ticket = await issue('testCamera')
+  const ticket = await issue('cams3')
   const response = await send('register', ticket.token, {
     protocolVersion: 1,
-    model: 'testCamera',
+    model: 'cams3',
     firmware: 'fixture-1',
     capabilities: ['jpeg'],
   })
@@ -146,7 +149,7 @@ it('isolates uploaded JPEGs and recordings, clears stream and rejects stale keys
   const old = await connect(token),
     stream = await connect(token)
   const snapshot = 'devices/registry/' + ticket.id + '/frame'
-  const jpeg = await new SimulatedCameraAdapter().frame(new SimulatedRobotAdapter().sample(Date.now()))
+  const jpeg = await new TestCamera().frame()
   expect((await send('frame', token, jpeg, old)).status).toBe(401)
   expect((await send('frame', token, Buffer.from([255, 216, 255, 0]), stream)).status).toBe(422)
   expect((await send('frame', token, Buffer.alloc(350000), stream, 2)).status).toBe(413)
@@ -160,7 +163,7 @@ it('isolates uploaded JPEGs and recordings, clears stream and rejects stale keys
   expect((await ui(snapshot)).status).toBe(503)
   await expect.poll(async () => (await status()).recording).toBeNull()
   const clips = (await (await ui('devices/recordings')).json()) as { id: string; source: string }[]
-  expect(clips[0]?.source).toBe('testCamera')
+  expect(clips[0]?.source).toBe('cams3')
   expect(await (await ui('devices/storage')).json()).toMatchObject({
     limit: 1024 * 1024 ** 2,
     used: expect.any(Number),
@@ -173,16 +176,16 @@ it('isolates uploaded JPEGs and recordings, clears stream and rejects stale keys
   expect((await ui(path, undefined, 'DELETE')).status).toBe(200)
 })
 it('stops when frames go stale even with fresh camera telemetry, and waits for a manual restart', async () => {
-  const ticket = await issue('testCamera')
+  const ticket = await issue('cams3')
   const r = await send('register', ticket.token, {
     protocolVersion: 1,
-    model: 'testCamera',
+    model: 'cams3',
     firmware: 'test',
     capabilities: ['signal', 'jpeg'],
   })
   const { token } = (await r.json()) as { token: string }
   const stream = await connect(token)
-  const jpeg = await new SimulatedCameraAdapter().frame(new SimulatedRobotAdapter().sample(Date.now()))
+  const jpeg = await new TestCamera().frame()
   const path = 'devices/recordings'
   const start = { start: true, id: ticket.id }
   expect((await ui(path, start)).status).toBe(409)
@@ -211,7 +214,7 @@ it('stops when frames go stale even with fresh camera telemetry, and waits for a
   expect((await ui(thumbnail)).status).toBe(404)
   expect(await (await ui('devices/storage')).json()).toMatchObject({ used: 0 })
 })
-it('feeds a paired CyberPi into the shared robot state without falling back to the simulator', async () => {
+it('feeds a paired CyberPi into the shared robot state and leaves it empty afterwards', async () => {
   const robot = async () => (await (await ui('robots', undefined, 'GET', viewer)).json()) as State
   const ticket = await issue('cyberpi')
   const response = await send('register', ticket.token, {
@@ -227,7 +230,11 @@ it('feeds a paired CyberPi into the shared robot state without falling back to t
   const reading = { battery: 64, distance: 'outOfRange', light: 9, line: [true, false, false, true] }
   expect((await send('telemetry', token, reading, stream)).status).toBe(200)
   const live = await robot()
-  expect(live).toMatchObject({ simulated: true, hardware: { online: true, readings: reading } })
+  expect(live).toMatchObject({
+    online: false,
+    ready: false,
+    hardware: { online: true, readings: reading },
+  })
   expect(sensorView(live)).toEqual({
     source: 'cyberpi',
     live: true,
@@ -236,7 +243,6 @@ it('feeds a paired CyberPi into the shared robot state without falling back to t
     outOfRange: true,
     light: 9,
     latency: null,
-    signal: null,
   })
   expect(samplePoint(live)).toMatchObject({ source: 'cyberpi', battery: 64, speed: null, latency: null })
   const later = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + staleMs)
@@ -248,5 +254,5 @@ it('feeds a paired CyberPi into the shared robot state without falling back to t
   await revoke(ticket.id)
   const after = await robot()
   expect(after.hardware).toBeNull()
-  expect(sensorView(after).source).toBe('simulation')
+  expect(sensorView(after).source).toBeNull()
 })
