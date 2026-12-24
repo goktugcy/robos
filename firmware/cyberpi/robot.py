@@ -67,6 +67,8 @@ WATCHDOG_MS = 300
 SILENCE_MS = 3000
 TELEMETRY_MS = 200
 INFO_MS = 5000
+# The battery is reported at most this often, however fast the loop turns.
+POWER_MS = 2000
 # Lines read per loop turn, so a burst of commands cannot hold up reports.
 MAX_LINES = 16
 # A loop turn makes at most one CyberPi call, so the link is read between any two of them.
@@ -615,6 +617,7 @@ class Driver:
         self.heard = now
         self.report = now
         self.info = now + INFO_MS
+        self.powered = now - POWER_MS
         self.last = now
         self.gap = 0
         # The newest drive or stop command, applied as soon as the waiting lines are read.
@@ -757,7 +760,8 @@ class Driver:
             self.send_report(now)
         elif ticks_diff(now, self.info) >= 0:
             self.send_info(now)
-        elif self.sensors.fresh:
+        elif self.sensors.fresh and ticks_diff(now, self.powered) >= POWER_MS:
+            self.powered = now
             self.sensors.fresh = False
             self.frame(["B", self.sensors.volts, self.sensors.charge])
         elif self.deadline is None and ticks_diff(now, self.collected) >= COLLECT_EVERY_MS:

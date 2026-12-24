@@ -34,16 +34,22 @@ beforeEach(() => {
   mkdirSync(stubs)
   writeFileSync(log, '')
   // The release archive: a top folder with the compose file and the settings example.
-  const tree = join(root, 'tree', 'robos-0.3.0')
+  const tree = join(root, 'tree', 'robos-2026.12.1')
   mkdirSync(tree, { recursive: true })
   writeFileSync(join(tree, 'docker-compose.yml'), 'name: robos\n')
   writeFileSync(join(tree, '.env.example'), 'ROBOS_PORT=8080\nROBOS_QUOTA_MB=2048\n')
-  execFileSync('tar', ['-czf', join(root, 'release.tar.gz'), '-C', join(root, 'tree'), 'robos-0.3.0'])
+  execFileSync('tar', [
+    '-czf',
+    join(root, 'release.tar.gz'),
+    '-C',
+    join(root, 'tree'),
+    'robos-2026.12.1',
+  ])
   stub('uname', '[ "$1" = -s ] && echo Linux || echo aarch64')
   stub('id', 'echo "${STUB_UID:-0}"')
   stub(
     'curl',
-    'case "$*" in *archive/refs/tags/v0.3.0.tar.gz*) cat "$STUB_ROOT/release.tar.gz" ;; *health*) exit 0 ;; *) exit 9 ;; esac',
+    'case "$*" in *archive/refs/tags/2026.12.1.tar.gz*) cat "$STUB_ROOT/release.tar.gz" ;; *health*) exit 0 ;; *) exit 9 ;; esac',
   )
   stub('ip', 'echo "1.1.1.1 via 192.168.0.1 dev eth0 src 192.168.0.50 uid 0"')
   stub('systemctl', 'exit 0')
@@ -67,7 +73,7 @@ function install(env: Record<string, string> = {}) {
       STUB_LOG: log,
       STUB_ROOT: root,
       ROBOS_DIR: dir,
-      ROBOS_VERSION: 'v0.3.0',
+      ROBOS_VERSION: '2026.12.1',
       ROBOS_REPO: 'goktugcy/robos',
       ...env,
     },
@@ -79,10 +85,10 @@ const settings = () => readFileSync(join(dir, '.env'), 'utf8')
 test('installs a release with its image, the LAN address for the robot and the Tailscale origin', () => {
   const run = install()
   expect(run.status, run.stderr).toBe(0)
-  expect(readlinkSync(join(dir, 'current'))).toBe(join(dir, 'releases', 'v0.3.0'))
+  expect(readlinkSync(join(dir, 'current'))).toBe(join(dir, 'releases', '2026.12.1'))
   expect(settings()).toContain('ROBOS_QUOTA_MB=2048\n')
   for (const line of [
-    'ROBOS_IMAGE=ghcr.io/goktugcy/robos:v0.3.0',
+    'ROBOS_IMAGE=ghcr.io/goktugcy/robos:2026.12.1',
     'ROBOS_PORT=8080',
     'ROBOS_ORIGIN=https://pi.tail1234.ts.net',
     'ROBOS_ROBOT_BIND=192.168.0.50',
@@ -126,8 +132,24 @@ test('refuses to run without root or with a malformed version', () => {
   let run = install({ STUB_UID: '1000' })
   expect(run.status).not.toBe(0)
   expect(run.stderr).toContain('sudo bash')
-  run = install({ ROBOS_VERSION: 'v1; rm -rf /' })
-  expect(run.status).not.toBe(0)
-  expect(run.stderr).toContain('Invalid version')
+  for (const version of ['2026.12.1; rm -rf /', 'v0.3.0', '2026.13.1', '2026.01.1', '2026.12.0']) {
+    run = install({ ROBOS_VERSION: version })
+    expect(run.status, version).not.toBe(0)
+    expect(run.stderr).toContain('Invalid version')
+  }
   expect(calls()).not.toContain('docker')
+})
+
+test('numbers releases by year, month and a count that starts again each month', () => {
+  stub('date', 'echo "$STUB_MONTH"')
+  stub('git', 'printf "%s\\n" $STUB_TAGS')
+  const next = (month: string, tags: string) =>
+    execFileSync('bash', ['scripts/next-version.sh'], {
+      encoding: 'utf8',
+      env: { PATH: stubs + ':/usr/bin:/bin', STUB_LOG: log, STUB_MONTH: month, STUB_TAGS: tags },
+    }).trim()
+  expect(next('2026.12', '')).toBe('2026.12.1')
+  expect(next('2026.12', '2026.12.9 2026.12.10 2026.12.11-rc.1')).toBe('2026.12.11')
+  expect(next('2027.1', '')).toBe('2027.1.1')
+  expect(calls()).toContain('git tag --list 2027.1.*')
 })

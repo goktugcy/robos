@@ -1,22 +1,47 @@
 name: release
-# A version tag (git tag v0.3.0 && git push origin v0.3.0) runs every check, builds the server
-# image for amd64 and arm64 (Raspberry Pi), pushes it to GitHub Container Registry and publishes
-# a GitHub Release whose install.sh installs that version with one command:
+# Actions > release > Run workflow releases main as the next version, year.month.number, for
+# example 2026.12.1. Pushing such a tag by hand releases that commit. Both run every check, build
+# the server image for amd64 and arm64 (Raspberry Pi), push it to GitHub Container Registry and
+# publish a GitHub Release whose install.sh installs that version with one command:
 #   curl -fsSL https://github.com/OWNER/REPO/releases/latest/download/install.sh | sudo bash
 on:
+  workflow_dispatch:
   push:
-    tags: ['v*.*.*']
+    tags: ['20[0-9][0-9].[0-9]+.[0-9]+', '20[0-9][0-9].[0-9]+.[0-9]+-*']
 permissions:
   contents: read
 concurrency:
-  group: release-${{ github.ref }}
+  # One at a time, so that two runs cannot take the same number.
+  group: release
   cancel-in-progress: false
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: version
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            version=$GITHUB_REF_NAME
+          elif [ "$GITHUB_REF" = refs/heads/main ]; then
+            version=$(scripts/next-version.sh)
+          else
+            echo '::error::Releases are made from main.'
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "RobOS $version" >> "$GITHUB_STEP_SUMMARY"
+
   checks:
+    needs: version
     uses: ./.github/workflows/checks.yml
 
   image:
-    needs: checks
+    needs: [version, checks]
     strategy:
       fail-fast: true
       matrix:
@@ -48,7 +73,7 @@ jobs:
           platforms: ${{ matrix.platform }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            org.opencontainers.image.version=${{ github.ref_name }}
+            org.opencontainers.image.version=${{ needs.version.outputs.version }}
             org.opencontainers.image.revision=${{ github.sha }}
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
           cache-from: type=gha,scope=${{ matrix.platform }}
@@ -67,8 +92,10 @@ jobs:
           retention-days: 1
 
   manifest:
-    needs: image
+    needs: [version, image]
     runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
     permissions:
       contents: read
       packages: write
@@ -89,17 +116,19 @@ jobs:
       - name: One tag for both platforms
         working-directory: ${{ runner.temp }}/digests
         run: |
-          # A pre-release tag such as v0.3.0-rc.1 does not move latest.
-          tags=(-t "$IMAGE:$GITHUB_REF_NAME")
-          [[ "$GITHUB_REF_NAME" == *-* ]] || tags+=(-t "$IMAGE:latest")
+          # A pre-release tag such as 2026.12.1-rc.1 does not move latest.
+          tags=(-t "$IMAGE:$VERSION")
+          [[ "$VERSION" == *-* ]] || tags+=(-t "$IMAGE:latest")
           sources=()
           for digest in *; do sources+=("$IMAGE@sha256:$digest"); done
           docker buildx imagetools create "${tags[@]}" "${sources[@]}"
-          docker buildx imagetools inspect "$IMAGE:$GITHUB_REF_NAME"
+          docker buildx imagetools inspect "$IMAGE:$VERSION"
 
   release:
-    needs: manifest
+    needs: [version, manifest]
     runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
     permissions:
       contents: write
     steps:
@@ -108,7 +137,7 @@ jobs:
         run: |
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
           mkdir -p dist
-          sed -e "s|@REPO@|$GITHUB_REPOSITORY|" -e "s|@VERSION@|$GITHUB_REF_NAME|" -e "s|@IMAGE@|$image|" \
+          sed -e "s|@REPO@|$GITHUB_REPOSITORY|" -e "s|@VERSION@|$VERSION|" -e "s|@IMAGE@|$image|" \
             scripts/install.sh > dist/install.sh
           if grep -n '@REPO@\|@VERSION@\|@IMAGE@' dist/install.sh; then exit 1; fi
           bash -n dist/install.sh
@@ -117,6 +146,33 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          flags=(--generate-notes --title "RobOS $GITHUB_REF_NAME")
-          [[ "$GITHUB_REF_NAME" != *-* ]] || flags+=(--prerelease)
-          gh release create "$GITHUB_REF_NAME" dist/install.sh dist/install.sh.sha256 "${flags[@]}"
+          # Creates the tag too, unless it was pushed by hand.
+          flags=(--generate-notes --title "RobOS $VERSION" --target "$GITHUB_SHA")
+          [[ "$VERSION" != *-* ]] || flags+=(--prerelease)
+          gh release create "$VERSION" dist/install.sh dist/install.sh.sha256 "${flags[@]}"
+
+  # The published installer on a fresh host of each kind, then once more as an upgrade. Without
+  # Tailscale, which needs a sign-in. Only a public repository can be downloaded this way.
+  install:
+    needs: [version, release]
+    if: ${{ !github.event.repository.private }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - name: Image is public
+        run: |
+          docker pull -q "ghcr.io/${GITHUB_REPOSITORY,,}:$VERSION" ||
+            echo '::warning::The image cannot be pulled without signing in. Make the package public; until then every host builds it.'
+      - run: curl -fsSL "https://github.com/$GITHUB_REPOSITORY/releases/download/$VERSION/install.sh" -o install.sh
+      - run: sudo env ROBOS_TAILSCALE=0 bash install.sh
+      - run: curl -fsS http://127.0.0.1:8080/health
+      - run: sudo env ROBOS_TAILSCALE=0 bash install.sh
+      - run: curl -fsS http://127.0.0.1:8080/health
+      - if: failure()
+        run: sudo docker compose -f /opt/robos/current/docker-compose.yml --env-file /opt/robos/.env logs --tail 100

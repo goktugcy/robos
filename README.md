@@ -69,7 +69,7 @@ On a Raspberry Pi or another 64-bit Linux host, one command installs the latest 
 curl -fsSL https://github.com/goktugcy/robos/releases/latest/download/install.sh | sudo bash
 ```
 
-A release comes from a version tag: `git tag v0.3.0 && git push origin v0.3.0` runs every check, builds the image for amd64 and arm64, pushes it to GitHub Container Registry and publishes `install.sh` with the release. See [operations](docs/operations.md#releases-and-the-installer).
+Releases are numbered by year, month and count, for example `2026.12.1`. **Actions → release → Run workflow** on GitHub releases `main` under the next number: it runs every check, builds the image for amd64 and arm64, pushes it to GitHub Container Registry and publishes `install.sh` with the release. See [operations](docs/operations.md#releases-and-the-installer).
 
 In a local checkout with Docker Engine and Compose v2 or newer run the following.
 

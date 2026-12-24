@@ -369,6 +369,12 @@ class TestRobot(unittest.TestCase):
         self.assertEqual(self.driver.sensors.volts, "3.988")
         self.assertEqual(self.driver.sensors.values()[3], "80")
 
+    def test_a_fast_loop_does_not_flood_the_link_with_battery_frames(self):
+        for t in range(1000, 5000):
+            self.driver.heard = t
+            self.driver.step(t)
+        self.assertEqual(len(self.sent("B")), 2)
+
     def test_the_battery_falls_back_to_the_percentage_without_a_voltage(self):
         sensors = self.driver.sensors
         lines = []

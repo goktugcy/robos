@@ -9,7 +9,7 @@
 # the robot link listens on the host's LAN address.
 #
 # Settings, all optional, as environment variables (sudo -E, or after "sudo env"):
-#   ROBOS_VERSION    release tag to install, for example v0.3.0. Default: the release of this file
+#   ROBOS_VERSION    release tag to install, for example 2026.12.1. Default: the release of this file
 #   ROBOS_DIR        installation directory. Default: /opt/robos
 #   ROBOS_LAN_IP     the host's LAN address the mBot2 dials. Default: detected
 #   ROBOS_PORT       loopback port of the panel. Default: 8080
@@ -74,7 +74,7 @@ resolve_version() {
       [ -n "$VERSION" ] || die "No release found for $REPO / $REPO için sürüm bulunamadı."
       ;;
   esac
-  grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$' <<<"$VERSION" ||
+  grep -Eq '^20[0-9]{2}\.(1[0-2]|[1-9])\.[1-9][0-9]*(-[0-9A-Za-z.-]+)?$' <<<"$VERSION" ||
     die "Invalid version $VERSION / geçersiz sürüm"
 }
 
