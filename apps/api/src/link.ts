@@ -1,6 +1,15 @@
 import { Battery, chargeOfStep, charges } from './battery'
 import { createServer, type AddressInfo, type Server, type Socket } from 'node:net'
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
+import {
+  createHash,
+  createHmac,
+  createPublicKey,
+  diffieHellman,
+  generateKeyPairSync,
+  randomBytes,
+  randomUUID,
+  timingSafeEqual,
+} from 'node:crypto'
 import {
   type LineLight,
   type Screen,
@@ -8,6 +17,8 @@ import {
   linkStates,
   measurements,
   soundFrom,
+  hasVoice,
+  voiceBlock,
   type RobotSound,
   type Impact,
   type LinkState,
@@ -35,6 +46,26 @@ function same(a: string, b: string) {
 }
 
 const nonce = /^[0-9a-f]{32}$/
+const digest = /^[0-9a-f]{64}$/
+const sha = (text: string) => createHash('sha256').update(text).digest('hex')
+// Pairing over the network. Both sides make a fresh X25519 key. The robot first commits to its
+// own, so a device in between cannot search for keys that show the same code on both sides.
+export const joinCode = (robot: string, server: string) =>
+  String(parseInt(sha('code|' + robot + '|' + server).slice(0, 8), 16) % 1000000).padStart(6, '0')
+export const joinCommit = (robot: string) => sha('robos-join|' + robot)
+export function joinKeys() {
+  const { publicKey, privateKey } = generateKeyPairSync('x25519')
+  const own = Buffer.from(publicKey.export({ format: 'jwk' }).x!, 'base64url').toString('hex')
+  return {
+    own,
+    // Throws for a key that would give a known secret.
+    secret(other: string) {
+      const x = Buffer.from(other, 'hex').toString('base64url')
+      const key = createPublicKey({ key: { kty: 'OKP', crv: 'X25519', x }, format: 'jwk' })
+      return diffieHellman({ privateKey, publicKey: key })
+    },
+  }
+}
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const firmware = /^[A-Za-z0-9_.+-]{1,48}$/
 const sequence = /^[1-9][0-9]{0,12}$/
@@ -190,6 +221,15 @@ export class RobotSession {
     const [kind, value] = 'tone' in sound ? ['tone', Math.round(sound.tone)] : ['sound', sound.sound]
     return this.frame(['A', ++this.outbound, kind, value, level].join('|'))
   }
+  private voiced = '0|0|0'
+  // Whether the robot opens its sound connection, to send its microphone, to play a voice at
+  // this volume or both. Only the switch travels here, the sound itself never does.
+  voice(listen: boolean, talk: boolean, volume: number) {
+    const body = [Number(listen), Number(talk), talk ? Math.round(volume) : 0].join('|')
+    if (!hasVoice(this.firmware) || body === this.voiced) return false
+    this.voiced = body
+    return this.frame('M|' + ++this.outbound + '|' + body)
+  }
   // The robot answers a ping with an immediate report, which gives the round trip.
   ping() {
     const seq = ++this.outbound
@@ -298,6 +338,14 @@ export type RobotStore = {
     info: Pick<Registration, 'firmware' | 'capabilities'>,
   ): Promise<{ id: string } | undefined>
   robotKey(id: string, group: string): Promise<{ link: string | null } | undefined>
+  // Whether a robot may ask to pair: none is paired yet.
+  robotFree(group: string): Promise<boolean>
+  joinRobot(
+    id: string,
+    group: string,
+    link: string,
+    info: Pick<Registration, 'firmware' | 'capabilities'>,
+  ): Promise<{ id: string } | undefined>
   connected(id: string, firmware: string, capabilities: Registration['capabilities']): Promise<void>
 }
 type Options = {
@@ -306,22 +354,40 @@ type Options = {
   group: string
   store: RobotStore
   log: (event: string, level?: Level, detail?: string) => void
+  // A block of sound from the robot's microphone.
+  heard: (block: Buffer) => void
   // Called when a session starts or ends. An ended session carries its reason.
   change: (ended?: RobotSession) => void
 }
 
 const handshakeMs = 5000
+// How long a robot's code stays valid.
+const joinMs = 120_000
 // The robot reports every 200 ms. The first report may take longer while it settles.
 const silenceMs = 3000
 const firstReportMs = 5000
 const maxLine = 512
 const maxPending = 4
 
-export async function robotLink({ host, port, group, store, log, change }: Options) {
+export async function robotLink({ host, port, group, store, log, heard, change }: Options) {
   let current: RobotSession | null = null
+  // The robot's second connection, for sound. It belongs to the session that was online when
+  // it opened and ends with it.
+  let sound: { socket: Socket; session: RobotSession } | null = null
+  // The robot whose code the panel shows. It pairs once the user has confirmed the code on both.
+  type Join = {
+    code: string
+    firmware: string
+    confirmed: boolean
+    approved: boolean
+    socket: Socket
+    pair: () => Promise<void>
+  }
+  let joining: Join | null = null
   let pending = 0
   function replace(session: RobotSession | null, ended?: RobotSession) {
     if (current && current !== session) current.close('replaced')
+    if (sound && sound.session !== session) sound.socket.destroy()
     current = session
     change(ended)
   }
@@ -332,10 +398,17 @@ export async function robotLink({ host, port, group, store, log, change }: Optio
     }
     pending++
     let session: RobotSession | null = null
-    let step: 'hello' | 'proof' | 'busy' = 'hello'
+    let carries = false
+    let step: 'hello' | 'proof' | 'open' | 'confirm' | 'busy' = 'hello'
     let finish: ((mac: string) => Promise<void>) | null = null
     let buffer = ''
-    const timer = setTimeout(() => socket.destroy(), handshakeMs)
+    let timer = setTimeout(() => socket.destroy(), handshakeMs)
+    let counted = true
+    const admit = () => {
+      clearTimeout(timer)
+      if (counted) pending--
+      counted = false
+    }
     socket.setNoDelay(true)
     socket.setEncoding('latin1')
     const refuse = (reason: string) => {
@@ -343,10 +416,12 @@ export async function robotLink({ host, port, group, store, log, change }: Optio
       setTimeout(() => socket.destroy(), 200)
     }
     socket.on('close', () => {
-      clearTimeout(timer)
-      if (!session) pending--
-      else session.closed = true
-      if (session && current === session) {
+      admit()
+      if (sound?.socket === socket) sound = null
+      if (joining?.socket === socket) joining = null
+      if (!session) return
+      session.closed = true
+      if (current === session) {
         replace(null, session)
         log('robotDisconnected', 'warning', session.summary())
       }
@@ -355,6 +430,10 @@ export async function robotLink({ host, port, group, store, log, change }: Optio
       if (session && !session.closed) session.reason = 'error ' + (err.code || 'socket')
       socket.destroy()
     })
+    const known = (fw: string, capabilities: string[]) =>
+      firmware.test(fw) &&
+      new Set(capabilities).size === capabilities.length &&
+      capabilities.every((c) => sensorKeys.includes(c as keyof Measurements))
     async function handshake(line: string) {
       const parts = line.split('|')
       if (step === 'proof' && parts[0] === 'PROOF' && parts.length === 2 && finish) {
@@ -362,6 +441,9 @@ export async function robotLink({ host, port, group, store, log, change }: Optio
         await finish(parts[1])
         return
       }
+      if (step === 'open' || step === 'confirm') return finish!(line)
+      if (step === 'hello' && parts[0] === 'VOICE') return voice(parts)
+      if (step === 'hello' && parts[0] === 'JOIN') return join(parts)
       if (step !== 'hello' || parts.length !== 6) return refuse('invalid')
       // A robot program from before this link version is told so, rather than paired.
       if (parts[1] !== linkVersion) return refuse('version')
@@ -371,10 +453,7 @@ export async function robotLink({ host, port, group, store, log, change }: Optio
         !['ENROLL', 'HELLO'].includes(kind) ||
         !uuid.test(id) ||
         !nonce.test(dn) ||
-        !firmware.test(fw) ||
-        !capabilities.length ||
-        new Set(capabilities).size !== capabilities.length ||
-        !capabilities.every((c) => sensorKeys.includes(c as keyof Measurements))
+        !known(fw, capabilities)
       )
         return refuse('invalid')
       step = 'busy'
@@ -408,6 +487,94 @@ export async function robotLink({ host, port, group, store, log, change }: Optio
       step = 'proof'
       socket.write('CHAL|' + sn + '\n')
     }
+    // A robot without a usable key asks to pair. Nothing is stored until its owner has compared
+    // the code on the robot's screen with the panel's and confirmed it on both.
+    async function join([, version, commit, fw, caps, ...rest]: string[]) {
+      if (version !== linkVersion) return refuse('version')
+      const capabilities = (caps ?? '').split(',') as Registration['capabilities']
+      if (rest.length || !digest.test(commit ?? '') || !known(fw ?? '', capabilities))
+        return refuse('invalid')
+      step = 'busy'
+      if (!(await store.robotFree(group))) return refuse('busy')
+      const keys = joinKeys()
+      finish = async (line) => {
+        const [kind, robot, ...more] = line.split('|')
+        if (kind !== 'OPEN' || more.length || !digest.test(robot ?? '') || joinCommit(robot) !== commit)
+          return refuse('denied')
+        let link: Buffer
+        try {
+          link = hmac(keys.secret(robot), 'join|' + robot + '|' + keys.own)
+        } catch {
+          return refuse('denied')
+        }
+        if (socket.destroyed) return
+        admit()
+        timer = setTimeout(() => refuse('timeout'), joinMs)
+        const request: Join = {
+          code: joinCode(robot, keys.own),
+          firmware: fw,
+          confirmed: false,
+          approved: false,
+          socket,
+          async pair() {
+            if (!request.confirmed || !request.approved || joining !== request) return
+            joining = null
+            const id = randomUUID()
+            if (
+              !(await store.joinRobot(id, group, link.toString('hex'), { firmware: fw, capabilities }))
+            )
+              return refuse('busy')
+            log('robotPaired', 'ok', fw)
+            change()
+            socket.end('OK|' + id + '|' + hmac(link, 'joined|' + id).toString('hex') + '\n')
+          },
+        }
+        joining?.socket.destroy()
+        joining = request
+        step = 'confirm'
+        finish = async (line) => {
+          const yes = 'YES|' + hmac(link, 'yes|' + robot + '|' + keys.own).toString('hex')
+          if (!same(line, yes)) return refuse('denied')
+          request.confirmed = true
+          await request.pair()
+        }
+      }
+      step = 'open'
+      socket.write('KEY|' + keys.own + '\n')
+    }
+    // The sound connection of the robot that is online now, proved with the same key.
+    async function voice([, version, id, dn, ...rest]: string[]) {
+      const owner = current
+      if (rest.length || version !== linkVersion || !uuid.test(id ?? '') || !nonce.test(dn ?? ''))
+        return refuse('invalid')
+      step = 'busy'
+      const row = owner?.id === id ? await store.robotKey(id, group) : undefined
+      if (!owner || !row?.link) return refuse('denied')
+      const key = Buffer.from(row.link, 'hex')
+      const sn = randomBytes(16).toString('hex')
+      finish = async (mac) => {
+        if (!same(mac, proof(key, 'voice', sn, dn)) || current !== owner || owner.closed)
+          return refuse('denied')
+        if (socket.destroyed) return
+        admit()
+        carries = true
+        sound?.socket.destroy()
+        sound = { socket, session: owner }
+        socket.write('OK|' + id + '|' + proof(key, 'voice-ready', sn, dn) + '\n')
+        listen(buffer)
+        buffer = ''
+      }
+      step = 'proof'
+      socket.write('CHAL|' + sn + '\n')
+    }
+    let rest: Buffer = Buffer.alloc(0)
+    function listen(chunk: string) {
+      rest = Buffer.concat([rest, Buffer.from(chunk, 'latin1')])
+      while (rest.length >= voiceBlock) {
+        heard(rest.subarray(0, voiceBlock))
+        rest = rest.subarray(voiceBlock)
+      }
+    }
     function open(
       id: string,
       fw: string,
@@ -417,14 +584,14 @@ export async function robotLink({ host, port, group, store, log, change }: Optio
       dn: string,
     ) {
       if (socket.destroyed) return
-      clearTimeout(timer)
-      pending--
+      admit()
       socket.write('OK|' + id + '|' + proof(key, 'ready', sn, dn) + '\n')
       session = new RobotSession(id, fw, capabilities, socket)
       replace(session)
       log('robotOnline', 'ok', fw)
     }
     socket.on('data', (chunk: string) => {
+      if (carries) return listen(chunk)
       buffer += chunk
       if (buffer.length > maxLine * 4) return socket.destroy()
       let index
@@ -446,7 +613,7 @@ export async function robotLink({ host, port, group, store, log, change }: Optio
     })
   }
   const server: Server = createServer(accept)
-  server.maxConnections = maxPending + 2
+  server.maxConnections = maxPending + 4
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject)
     server.listen(port, host, () => resolve())
@@ -467,12 +634,31 @@ export async function robotLink({ host, port, group, store, log, change }: Optio
     get session() {
       return current
     },
+    get join() {
+      if (!joining) return null
+      const { code, firmware, confirmed } = joining
+      return { code, firmware, confirmed }
+    },
+    // The administrator saw this code on the robot's screen. False if it is no longer valid.
+    async approve(code: string) {
+      if (joining?.code !== code) return false
+      joining.approved = true
+      await joining.pair()
+      return true
+    },
+    // Plays a block on the robot. While the network is slow blocks are left out, so the voice
+    // never falls more than about a fifth of a second behind here.
+    speak(block: Buffer) {
+      if (!sound || sound.socket.destroyed || sound.socket.writableLength > voiceBlock * 10) return false
+      return sound.socket.write(block)
+    },
     drop(id?: string) {
       if (current && (!id || current.id === id)) current.close('unpaired')
     },
     async close() {
       clearInterval(sweep)
       current?.close('shutdown')
+      joining?.socket.destroy()
       await new Promise<void>((resolve) => server.close(() => resolve()))
     },
   }

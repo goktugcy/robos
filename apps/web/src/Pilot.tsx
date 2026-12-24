@@ -7,6 +7,7 @@ import { NumberBox } from './Fields'
 import { updateProfile, useDrive } from './driver'
 import { t } from './i18n'
 import { configure, useLive } from './store'
+import { VoiceCard } from './VoiceCard'
 
 const GamepadCard = lazy(() => import('./GamepadCard'))
 export function Lines({ s }: { s: State }) {
@@ -37,6 +38,7 @@ export default function Pilot({ s }: { s: State }) {
               </div>
             ))}
           </div>
+          <VoiceCard s={s} />
         </div>
         <section className="panel form">
           <h2>

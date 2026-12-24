@@ -59,6 +59,19 @@ export async function request<T = unknown>(
   if (!res.ok) throw new Error(data.error || 'failed')
   return data
 }
+// Firmware images, which are plain bytes in either direction.
+export async function getBytes(path: string) {
+  const res = await fetch('/api/v1' + path)
+  if (!res.ok) throw new Error((await res.json()).error || 'failed')
+  return new Uint8Array(await res.arrayBuffer())
+}
+export async function sendBytes<T>(path: string, body: Uint8Array<ArrayBuffer>): Promise<T> {
+  const headers = { 'Content-Type': 'application/octet-stream' }
+  const res = await fetch('/api/v1' + path, { method: 'POST', body, headers })
+  const data = await res.json()
+  if (!res.ok) throw new Error(data.error || 'failed')
+  return data
+}
 export const get = <K extends keyof Endpoints>(path: K) => request<Endpoints[K]>(path)
 export const patch = (body: Change) => request<State>('/settings', body, 'PATCH')
 export class Link {

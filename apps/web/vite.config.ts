@@ -2,6 +2,7 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 export default defineConfig({
+  define: { __RELEASE__: JSON.stringify(process.env.ROBOS_VERSION ?? '') },
   cacheDir: 'node_modules/.cache-vite-' + process.getuid?.(),
   build: {
     rollupOptions: {

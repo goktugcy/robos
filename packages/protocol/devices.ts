@@ -68,6 +68,24 @@ export type LinkState = (typeof linkStates)[number]
 export const soundFrom = 23
 // From version 28 it reads the wheel speeds often enough while driving to show them live.
 export const speedFrom = 28
+// RobOS's own CyberPi firmware, from version 31, sends its microphone's sound and plays a
+// voice on its speaker. robot.py on CyberOS cannot, whatever its version.
+export const hasVoice = (firmware: string | null) =>
+  Number(/^robot(\d+)-rasta/.exec(firmware ?? '')?.[1] ?? 0) >= 31
+// The name people see for a firmware string: robot31-rasta.1 is RobOS Rasta v1.
+export const firmwareName = (firmware: string) =>
+  firmware.replace(/^robot\d+-rasta\.(\d+)$/, 'RobOS Rasta v$1')
+// Sound travels in both directions as blocks of 20 ms: 320 bytes of 8-bit mu-law, 16 kHz, mono.
+export const voiceRate = 16000
+export const voiceBlock = 320
+export const voiceRequest = z.object({ listen: z.boolean(), talk: z.boolean() }).strict()
+export type VoiceState = z.infer<typeof voiceRequest> & {
+  // Whether a robot that can do this is connected, and whether its speaker is off.
+  ready: boolean
+  muted: boolean
+  // Who speaks through the robot now.
+  talker: string | null
+}
 // Makeblock's preset sounds for cyberpi.audio.play, without the names that hold a space.
 export const robotSounds = [
   'hello',
@@ -171,6 +189,21 @@ export type RobotLinkInfo = {
   robotId: string | null
   // The name of the saved Wi-Fi network. Its password is sent only when a program is made.
   network: string | null
+  // A robot that asks to pair over the network, with the code that its screen shows too.
+  join: { code: string; firmware: string; confirmed: boolean } | null
+  // RobOS's CyberPi firmware that this server can install over USB.
+  firmware: string | null
+}
+// The CyberPi's whole flash, 8 MB: what a backup of Makeblock's firmware holds.
+export const flashSize = 0x800000
+export const firmwareParts = { bootloader: 0x1000, partitions: 0x8000, firmware: 0x10000 } as const
+export type FirmwarePart = keyof typeof firmwareParts
+export type FirmwareBackup = {
+  id: string
+  time: number
+  // The board it was read from. Null for a file added by hand.
+  mac: string | null
+  sha256: string
 }
 export const expiryMs = 300_000
 export const staleMs = 8000

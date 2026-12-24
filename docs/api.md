@@ -10,6 +10,7 @@ Use the same origin as the browser. All paths below are relative to `/api/v1`. S
 | GET or POST /auth/users | Admin list and create. New accounts supply role, name, password |
 | GET /robots, /devices, /sensors, /events | Snapshot, capabilities, sampled history and recent events |
 | GET /control | WebSocket upgrade, exact Origin and session required |
+| GET /voice | WebSocket upgrade, exact Origin, pilot or admin. Two-way sound with the robot. Send `{"listen":bool,"talk":bool}`; each change returns `ready`, `muted`, `listen`, `talk` and `talker`. Binary messages in both directions are 320 bytes: 20 ms of 8-bit mu-law, 16 kHz, mono. One person talks at a time. Nothing is stored |
 | POST /control/emergency, /control/reset | Pilot or admin stop, admin reset. No automatic motion after reset |
 | PATCH /settings | Admin partial robot settings. See deviceChange in packages/protocol. Power, lighting, display and volume use this route |
 | GET /camera/frame | JPEG of the main camera, no cache. 503 without one |
@@ -22,9 +23,13 @@ Use the same origin as the browser. All paths below are relative to `/api/v1`. S
 | POST /ai/vision | Update camera analysis settings or enable status as admin with a configured worker |
 | GET or DELETE /ai/vision/history | Read detection events or clear all as admin |
 | GET /diagnostics | Node CPU, RSS, uptime, storage, quota and free space |
-| GET /robot/link | Admin. Whether the robot link listens, its port, the suggested LAN addresses, the name of the saved Wi-Fi `network` and `robotId` once paired, so the panel can build an updated program without pairing again |
+| GET /robot/link | Admin. Whether the robot link listens, its port, the suggested LAN addresses, the name of the saved Wi-Fi `network` and `robotId` once paired, so the panel can build an updated program without pairing again. `firmware` names the CyberPi firmware this server can install, or null, and `join` is a robot asking to be paired over Wi-Fi: its `code`, `firmware` and whether button B was pressed (`confirmed`), or null |
 | GET, PUT or DELETE /robot/network | Admin. The robot's Wi-Fi `ssid` and `password`, encrypted in the database. GET returns both for the program builder and is never cached, 404 noNetwork without one. At most 32 bytes and 63 characters |
 | POST /robot/invitations | Admin. Replaces an unused invitation and returns `id`, single-use `token`, `expires`, `port` and `addresses` for the robot program. 409 slotBusy while a robot is paired |
+| POST /robot/join | Admin. Approves the waiting robot with the six-digit `code` shown on its screen. The robot is paired once button B was pressed too |
+| GET /robot/firmware/:part | Admin. The built CyberPi firmware as bytes: `bootloader`, `partitions` or `firmware`. 404 noFirmware when the server has none |
+| GET or POST /robot/backups | Admin. Lists the CyberPi backups, or stores one: the whole 8 MB flash as `application/octet-stream`, with the board's address in the optional query `mac`. Kept encrypted, at most five. 400 badBackup, 409 backupsFull |
+| GET or DELETE /robot/backups/:id | Admin. Downloads or deletes a backup. It contains the Wi-Fi password that was stored on the board |
 | DELETE /robot | Admin. Unpairs or cancels, closes the link and stops driving |
 
 ## Automation timing

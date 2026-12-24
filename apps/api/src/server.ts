@@ -46,6 +46,8 @@ import { Recorder } from '@robos/recorder'
 import { auth, v } from './auth'
 import { mediaRoutes } from './media'
 import { Control } from './control'
+import { bundledFirmware, firmwareRoutes } from './firmware'
+import { Voice } from './voice'
 import { deviceGateway } from './devices'
 import { Vision } from './vision'
 import { Rules, savedRules } from './rules'
@@ -255,10 +257,25 @@ export async function createServer(
     latchWork = latchWork.then(() => writeFile(latch, '1')).catch((err) => app.log.error(err))
   }
   const control = new Control(robot, snapshot, log, emergency)
-  await auth(app, store, (id) => control.revoke(id), options.origin, options.key)
+  const voice = new Voice(
+    () => link,
+    () => (settings.power.sound ? settings.volume : 0),
+    log,
+  )
+  await auth(
+    app,
+    store,
+    (id) => {
+      control.revoke(id)
+      voice.revoke(id)
+    },
+    options.origin,
+    options.key,
+  )
   await app.register(swaggerUI, { routePrefix: v + '/docs' })
   app.get('/health', () => ({ ok: true }))
   app.get(v + '/control', { websocket: true }, (ws, req) => control.connect(ws, req.account))
+  app.get(v + '/voice', { websocket: true }, (ws, req) => voice.connect(ws, req.account))
   app.get(v + '/robots', () => snapshot())
   app.get(v + '/events', () => store.recent())
   app.get(v + '/power/history', () => store.powerHistory(Date.now()))
@@ -388,6 +405,10 @@ export async function createServer(
     const sealed = await store.get<string | null>('robotNetwork', null)
     return sealed ? (robotNetwork.safeParse(vault.open('robotNetwork', sealed)).data ?? null) : null
   }
+  const bundled = bundledFirmware(
+    process.env.ROBOS_FIRMWARE || join(root, 'firmware/cyberpi-native/.pio/build/cyberpi'),
+  )
+  await firmwareRoutes(app, { prefix: v, data, store, vault, bundled, log })
   const robotAdmin = { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }
   app.get(v + '/robot/link', async (req, res) => {
     if (req.account.role !== 'admin') return res.code(403).send({ error: 'denied' })
@@ -398,6 +419,8 @@ export async function createServer(
       addresses: link ? addresses() : [],
       robotId: robotRow?.pairedAt ? robotRow.id : null,
       network: (await network())?.ssid ?? null,
+      join: link?.join ?? null,
+      firmware: bundled.name(),
     }
   })
   // The browser writes the network into the robot program, so only this route returns the
@@ -444,6 +467,16 @@ export async function createServer(
     log('robotInvited', 'info', req.account.name)
     control.publish()
     return res.code(201).send({ id, token, expires, port: link.port, addresses: addresses() })
+  })
+  // Confirms a robot that waits on the network, after comparing its code.
+  app.post(v + '/robot/join', robotAdmin, async (req, res) => {
+    if (req.account.role !== 'admin') return res.code(403).send({ error: 'denied' })
+    const { code } = z
+      .object({ code: z.string().regex(/^\d{6}$/) })
+      .strict()
+      .parse(req.body)
+    if (!(await link?.approve(code))) return res.code(409).send({ error: 'joinGone' })
+    return { ok: true }
   })
   app.delete(v + '/robot', robotAdmin, async (req, res) => {
     if (req.account.role !== 'admin') return res.code(403).send({ error: 'denied' })
@@ -700,6 +733,7 @@ export async function createServer(
     }, 3600000),
     setInterval(() => void vision.tick(!!camera?.online && settings.power.vision, frame), 125),
     setInterval(checkAI, 30000),
+    setInterval(() => voice.update(), 1000),
   ]
   await store.prune()
   recorder.cleanup(retention)
@@ -709,6 +743,7 @@ export async function createServer(
       group: robotId,
       store: store.devices,
       log,
+      heard: (block) => voice.heard(block),
       change: (ended) => {
         if (ended) {
           robotDrop = { time: Date.now(), reason: ended.summary() }
@@ -717,6 +752,7 @@ export async function createServer(
           robotLights()
           robotScreen()
         }
+        voice.update()
         void refreshRobot()
           .then(() => control.publish())
           .catch((err) => app.log.error(err))
@@ -726,6 +762,7 @@ export async function createServer(
   log('started')
   app.addHook('preClose', async () => {
     timers.forEach(clearInterval)
+    voice.close()
     control.shutdown()
     await link?.close()
     broker?.end(true)

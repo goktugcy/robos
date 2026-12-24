@@ -12,8 +12,9 @@
 #   ROBOS_VERSION    release tag to install, for example 2026.12.1. Default: the release of this file
 #   ROBOS_DIR        installation directory. Default: /opt/robos
 #   ROBOS_LAN_IP     the host's LAN address the mBot2 dials. Default: detected
-#   ROBOS_PORT       loopback port of the panel. Default: 8080
+#   ROBOS_PORT       loopback port of the panel. Default: the one in use, else the first free from 8080
 #   ROBOS_TAILSCALE  1 to publish over Tailscale HTTPS (default), 0 for loopback only
+#   ROBOS_HTTPS_PORT Tailscale HTTPS port. Default: the one in use, else the first free of 443, 8443, 10000
 #   ROBOS_BUILD      1 to build the image on this host instead of pulling it
 set -euo pipefail
 
@@ -23,8 +24,10 @@ VERSION="${ROBOS_VERSION:-@VERSION@}"
 IMAGE_NAME="${ROBOS_IMAGE_NAME:-@IMAGE@}"
 
 DIR="${ROBOS_DIR:-/opt/robos}"
-PORT="${ROBOS_PORT:-8080}"
-TAILSCALE="${ROBOS_TAILSCALE:-1}"
+# Found by choose_port and tailscale_origin, unless given.
+PORT="${ROBOS_PORT:-}"
+HTTPS_PORT="${ROBOS_HTTPS_PORT:-}"
+TAILSCALE="${ROBOS_TAILSCALE:-}"
 BUILD="${ROBOS_BUILD:-0}"
 
 say() { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
@@ -47,6 +50,11 @@ set_env() {
   fi
   printf '%s=%s\n' "$key" "$value" >>"$file"
   chmod 600 "$file"
+}
+
+# Prints a setting of the existing installation, or nothing.
+get_env() {
+  [ ! -f "$DIR/.env" ] || sed -n "s/^$1=//p" "$DIR/.env" | tail -n 1
 }
 
 compose() {
@@ -100,6 +108,24 @@ download() {
   ln -sfn "$target" "$DIR/current"
 }
 
+# An upgrade keeps the port and the way of publishing. A new installation never takes a port
+# that another program already uses.
+choose_port() {
+  local origin
+  origin=$(get_env ROBOS_ORIGIN)
+  if [ -z "$TAILSCALE" ]; then
+    case "$origin" in http://*) TAILSCALE=0 ;; *) TAILSCALE=1 ;; esac
+  fi
+  if [ -z "$PORT" ] && [ -n "$origin" ]; then PORT=$(get_env ROBOS_PORT); fi
+  [ -z "$PORT" ] || return 0
+  PORT=8080
+  while have ss && [ -n "$(ss -ltnH "sport = :$PORT" 2>/dev/null)" ]; do
+    PORT=$((PORT + 1))
+    [ "$PORT" -lt 8180 ] || die "No free port from 8080; set ROBOS_PORT / 8080'den sonra boş port yok; ROBOS_PORT verin"
+  done
+  [ "$PORT" = 8080 ] || warn "Port 8080 is in use, using $PORT / 8080 kullanımda, $PORT kullanılıyor"
+}
+
 # The address the mBot2 dials: the source address of the default route.
 lan_ip() {
   local ip="${ROBOS_LAN_IP:-}"
@@ -124,14 +150,35 @@ tailscale_origin() {
     say "Sign this host in to Tailscale with the link below / Aşağıdaki bağlantıyla Tailscale'e giriş yapın" >&2
     tailscale up >&2
   fi
+  # Other services on this host keep their addresses: a port is ours if it already leads to the
+  # panel, and free if nothing is served on it.
+  local served origin https="$HTTPS_PORT" port
+  served=$(tailscale serve status --json 2>/dev/null | tr -d ' \t\n' || true)
+  origin=$(get_env ROBOS_ORIGIN)
+  if [ -z "$https" ]; then
+    case "$origin" in
+      https://*:*) https=${origin##*:} ;;
+      https://*) https=443 ;;
+    esac
+    for port in $https 443 8443 10000; do
+      https=$port
+      case "$served" in
+        *":$port\":{\"Handlers\":{\"/\":{\"Proxy\":\"http://127.0.0.1:$PORT\""*) break ;;
+        *"\"$port\":{"* | *":$port\":{"*) https= ;;
+        *) break ;;
+      esac
+    done
+    [ -n "$https" ] ||
+      die "Tailscale ports 443, 8443 and 10000 are taken; set ROBOS_HTTPS_PORT / Tailscale portları dolu; ROBOS_HTTPS_PORT verin"
+  fi
   say "Publishing the panel over HTTPS in your tailnet / Panel tailnet içinde HTTPS ile yayınlanıyor" >&2
-  tailscale serve --bg --https=443 "http://127.0.0.1:$PORT" >&2 ||
+  tailscale serve --bg "--https=$https" "http://127.0.0.1:$PORT" >&2 ||
     die "tailscale serve failed: enable MagicDNS and HTTPS in the Tailscale admin console / Tailscale yönetim panelinde MagicDNS ve HTTPS'i açın"
   local name
   name=$(tailscale status --json | tr -d '\n' | sed -n 's/.*"Self": *{[^}]*"DNSName": *"\([^"]*\)".*/\1/p')
   name=${name%.}
   [ -n "$name" ] || die "Tailscale DNS name not found / Tailscale DNS adı bulunamadı"
-  printf 'https://%s' "$name"
+  if [ "$https" = 443 ]; then printf 'https://%s' "$name"; else printf 'https://%s:%s' "$name" "$https"; fi
 }
 
 configure() {
@@ -139,6 +186,7 @@ configure() {
   [ -f "$env" ] || cp "$DIR/current/.env.example" "$env"
   chmod 600 "$env"
   set_env "$env" ROBOS_IMAGE "$IMAGE_NAME:$VERSION"
+  set_env "$env" ROBOS_VERSION "$VERSION"
   set_env "$env" ROBOS_PORT "$PORT"
   set_env "$env" ROBOS_ORIGIN "$origin"
   set_env "$env" ROBOS_ROBOT_BIND "$ip"
@@ -167,6 +215,7 @@ main() {
   install_docker
   download
   local ip origin
+  choose_port
   ip=$(lan_ip)
   if [ "$TAILSCALE" = 1 ]; then
     origin=$(tailscale_origin)
@@ -177,9 +226,9 @@ main() {
   start
   local key
   key=$(compose exec -T robos cat /storage/server/setup-key 2>/dev/null || true)
-  say "RobOS $VERSION is running / çalışıyor"
+  say "RobOS Rasta v$VERSION is running / çalışıyor"
   printf '  Panel:       %s\n' "$origin"
-  printf '  Robot link:  %s:4110 (mBot2 dials this; reserve the address in the router / bu adresi modemde sabitleyin)\n' "$ip"
+  printf '  Robot link:  %s:%s (mBot2 dials this; reserve the address in the router / bu adresi modemde sabitleyin)\n' "$ip" "$(get_env ROBOS_ROBOT_PORT | grep . || echo 4110)"
   [ -z "$key" ] || printf '  Setup key:   %s (first administrator only / yalnızca ilk yönetici için)\n' "$key"
   printf '  Upgrade:     run this installer again / yükseltmek için kurulumu tekrar çalıştırın\n'
 }

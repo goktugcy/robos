@@ -31,6 +31,7 @@ import { VisionPanel } from './VisionPanel'
 import { Power } from './Power'
 import i18n, { t } from './i18n'
 import { useLive, attempt, bytes, timeOf, client, download } from './store'
+import { VoiceCard } from './VoiceCard'
 type Props = { s: State; user: User; page: string }
 // The wire order of sensors.py.
 const sensorOrder: (keyof Measurements)[] = [
@@ -398,6 +399,7 @@ export default function Pages(props: Props) {
               </Link>
             </section>
           )}
+          <VoiceCard s={s} />
           <Telemetry />
         </>
       )

@@ -2,9 +2,16 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Bot, Check, Copy, Download, FileCode2, Pencil, Trash2, Unlink, Wifi } from 'lucide-react'
 import { get, request } from '@robos/sdk'
-import { type RobotInvitation, type RobotLinkInfo, type RobotNetwork, type State } from '@robos/protocol'
+import {
+  firmwareName,
+  type RobotInvitation,
+  type RobotLinkInfo,
+  type RobotNetwork,
+  type State,
+} from '@robos/protocol'
 import { Button } from '@robos/ui'
 import { Tag } from './Dashboard'
+import { BackupsCard, JoinCard, UsbCard } from './RobotUsb'
 import { t } from './i18n'
 import { attempt, client, download, timeOf, useLive, warn } from './store'
 
@@ -60,6 +67,8 @@ const useLinkInfo = (s: State) =>
   useQuery({
     queryKey: ['/robot/link', s.robot.paired],
     queryFn: () => get('/robot/link') as Promise<RobotLinkInfo>,
+    // A robot may ask to pair at any time.
+    refetchInterval: s.robot.paired ? false : 2000,
   }).data
 
 function Status({ s }: { s: State }) {
@@ -91,7 +100,7 @@ function Status({ s }: { s: State }) {
           </div>
           <div>
             <span>{t('firmware')}</span>
-            <b className="mono">{r.firmware ?? '—'}</b>
+            <b className="mono">{r.firmware ? firmwareName(r.firmware) : '—'}</b>
           </div>
         </>
       )}
@@ -189,9 +198,18 @@ function NetworkCard({ info }: { info: RobotLinkInfo }) {
 
 // A new robot gets a single-use invitation. A paired robot gets the same identity back,
 // so a new program version keeps its stored key and needs no pairing.
-function ProgramCard({ s, info }: { s: State; info: RobotLinkInfo }) {
+function ProgramCard({
+  s,
+  info,
+  address,
+  setAddress,
+}: {
+  s: State
+  info: RobotLinkInfo
+  address: string
+  setAddress: (address: string) => void
+}) {
   const { version, running, outdated } = useVersions(s)
-  const [address, setAddress] = useState(info.addresses[0] ?? '')
   const [program, setProgram] = useState<{ text: string; expires: number | null } | null>(null)
   const [copied, setCopied] = useState(false),
     [busy, setBusy] = useState(false)
@@ -306,47 +324,63 @@ function ProgramCard({ s, info }: { s: State; info: RobotLinkInfo }) {
   )
 }
 
-function Setup({ s }: { s: State }) {
-  const info = useLinkInfo(s)
-  if (!info) return null
-  if (!info.enabled)
-    return (
-      <section className="panel form">
-        <p>{t('linkDisabled')}</p>
-      </section>
-    )
-  return (
-    <div className="stack">
-      <NetworkCard info={info} />
-      <ProgramCard s={s} info={info} />
-    </div>
-  )
-}
-
 export function RobotLink({ s }: { s: State }) {
   const admin = useLive((x) => x.user.role === 'admin')
+  return admin ? <Setup s={s} /> : <LinkCard s={s} />
+}
+function LinkCard({ s, admin = false }: { s: State; admin?: boolean }) {
   async function unpair() {
     if (!confirm(t('confirmUnpairRobot'))) return
     await attempt(request('/robot', undefined, 'DELETE'))
   }
   return (
-    <div className={admin ? 'cards robotSetup' : 'stack'}>
-      <section className="panel form robotLink">
-        <h2>
-          <Bot />
-          {t('robotLink')}
-        </h2>
-        <Status s={s} />
-        {admin && s.robot.paired && (
-          <div className="robotActions">
-            <Button onClick={unpair}>
-              <Unlink size={16} />
-              {t('unpairRobot')}
-            </Button>
-          </div>
+    <section className="panel form robotLink">
+      <h2>
+        <Bot />
+        {t('robotLink')}
+      </h2>
+      <Status s={s} />
+      {admin && s.robot.paired && (
+        <div className="robotActions">
+          <Button onClick={unpair}>
+            <Unlink size={16} />
+            {t('unpairRobot')}
+          </Button>
+        </div>
+      )}
+    </section>
+  )
+}
+function Setup({ s }: { s: State }) {
+  const info = useLinkInfo(s)
+  // What the user typed; until then the server's own suggestion.
+  const [typed, setAddress] = useState<string | null>(null)
+  const address = typed ?? info?.addresses[0] ?? ''
+  return (
+    <div className="cards robotSetup">
+      <div className="stack">
+        <LinkCard s={s} admin />
+        {info?.enabled && (
+          <>
+            {!s.robot.paired && <JoinCard info={info} />}
+            <UsbCard info={info} host={host.test(address) ? address : ''} />
+            <BackupsCard />
+          </>
         )}
-      </section>
-      {admin && <Setup s={s} />}
+      </div>
+      <div className="stack">
+        {info?.enabled && (
+          <>
+            <NetworkCard info={info} />
+            <ProgramCard s={s} info={info} address={address} setAddress={setAddress} />
+          </>
+        )}
+        {info && !info.enabled && (
+          <section className="panel form">
+            <p>{t('linkDisabled')}</p>
+          </section>
+        )}
+      </div>
     </div>
   )
 }

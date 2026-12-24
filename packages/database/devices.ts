@@ -109,6 +109,36 @@ export function deviceStore(db: LibSQLDatabase) {
         .returning(publicFields)
         .get()
     },
+    async robotFree(group: string) {
+      const row = await db
+        .select({ id })
+        .from(devices)
+        .where(and(eq(robot, group), eq(model, 'mbot2'), gt(paired, 0)))
+        .get()
+      return !row
+    },
+    // Pairs a robot that proved a fresh key and was confirmed on both sides. An unused
+    // invitation gives way, a paired robot does not.
+    async joinRobot(key: string, group: string, link: string, info: Info) {
+      const [, rows] = await db.batch([
+        db.delete(devices).where(and(eq(robot, group), eq(model, 'mbot2'), isNull(paired))),
+        db
+          .insert(devices)
+          .values({
+            id: key,
+            robot: group,
+            slot: 'controller',
+            model: 'mbot2',
+            credential: link,
+            paired: Date.now(),
+            firmware: info.firmware,
+            capabilities: info.capabilities,
+          })
+          .onConflictDoNothing()
+          .returning(publicFields),
+      ])
+      return rows[0]
+    },
     async robotKey(key: string, group: string) {
       return db
         .select({ link: devices.credential })

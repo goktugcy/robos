@@ -57,7 +57,7 @@ Rules run on the server even when the browser is closed. A rule can have one pen
 
 ## Remote driving the mBot2
 
-The real robot drives through the robot link. Save its Wi-Fi network and create its program under **Robot connection** and upload it with mBlock. The robot connects by itself, and **Start driving** is ready. Test with the wheels lifted first. See [remote driving](docs/robot-link.md) for setup, safety and troubleshooting.
+The real robot drives through the robot link. Save its Wi-Fi network under **Robot connection**, then either install **RobOS Rasta**, our own CyberPi firmware, from the panel over USB, with a backup of Makeblock's firmware first, or upload `robot.py` with mBlock. The robot connects by itself, and **Start driving** is ready. Test with the wheels lifted first. See [remote driving](docs/robot-link.md) for setup, safety and troubleshooting.
 
 ## Server and Compose
 
@@ -101,5 +101,5 @@ Browser tests use installed Chrome on macOS when present. Other environments use
 ## Project guide
 
 - [Architecture and boundaries](docs/architecture.md) · [API and protocols](docs/api.md) · [Test results and roadmap](docs/development-status.md)
-- [Remote driving](docs/robot-link.md) · [CyberPi](firmware/cyberpi/README.md) · [Unit CamS3 5MP](firmware/cams3/README.md) · [Hardware test gates](tests/hardware/README.md)
+- [Remote driving](docs/robot-link.md) · [CyberPi](firmware/cyberpi/README.md) · [Own CyberPi firmware](firmware/cyberpi-native/README.md) · [Unit CamS3 5MP](firmware/cams3/README.md) · [Hardware test gates](tests/hardware/README.md)
 - [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Changes](CHANGELOG.md) · [Licenses](NOTICE.md)

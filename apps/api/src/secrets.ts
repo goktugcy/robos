@@ -14,28 +14,34 @@ export function secrets(file: string) {
     if (bytes.length !== 32) throw new Error('Damaged key file: ' + file)
     return bytes
   }
+  function sealBytes(name: string, value: Buffer) {
+    const iv = randomBytes(12),
+      cipher = createCipheriv('aes-256-gcm', key(true)!, iv)
+    cipher.setAAD(Buffer.from(name))
+    const text = Buffer.concat([cipher.update(value), cipher.final()])
+    return Buffer.concat([iv, cipher.getAuthTag(), text])
+  }
+  function openBytes(name: string, bytes: Buffer) {
+    try {
+      const decipher = createDecipheriv('aes-256-gcm', key(false)!, bytes.subarray(0, 12))
+      decipher.setAAD(Buffer.from(name))
+      decipher.setAuthTag(bytes.subarray(12, 28))
+      return Buffer.concat([decipher.update(bytes.subarray(28)), decipher.final()])
+    } catch {
+      return null
+    }
+  }
   return {
+    sealBytes,
+    openBytes,
     // The name is authenticated too, so a value cannot stand in for another setting.
     seal(name: string, value: unknown) {
-      const iv = randomBytes(12),
-        cipher = createCipheriv('aes-256-gcm', key(true)!, iv)
-      cipher.setAAD(Buffer.from(name))
-      const text = Buffer.concat([cipher.update(JSON.stringify(value), 'utf8'), cipher.final()])
-      return Buffer.concat([iv, cipher.getAuthTag(), text]).toString('base64')
+      return sealBytes(name, Buffer.from(JSON.stringify(value))).toString('base64')
     },
     // Null when the key is missing, or the value was sealed with another key or changed.
     open(name: string, sealed: string): unknown {
-      try {
-        const bytes = Buffer.from(sealed, 'base64'),
-          decipher = createDecipheriv('aes-256-gcm', key(false)!, bytes.subarray(0, 12))
-        decipher.setAAD(Buffer.from(name))
-        decipher.setAuthTag(bytes.subarray(12, 28))
-        return JSON.parse(
-          Buffer.concat([decipher.update(bytes.subarray(28)), decipher.final()]).toString('utf8'),
-        )
-      } catch {
-        return null
-      }
+      const text = openBytes(name, Buffer.from(sealed, 'base64'))
+      return text && JSON.parse(text.toString('utf8'))
     },
   }
 }

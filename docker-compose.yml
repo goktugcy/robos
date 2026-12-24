@@ -5,6 +5,8 @@ x-server: &server
   build:
     context: .
     dockerfile: infrastructure/docker/Dockerfile
+    args:
+      ROBOS_VERSION: ${ROBOS_VERSION:-}
 x-logs: &logs
   driver: json-file
   options:

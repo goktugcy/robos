@@ -64,6 +64,7 @@ abort-controller | 3.0.0 | MIT
 abstract-logging | 2.0.1 | MIT
 ajv | 8.20.0 | MIT
 ajv-formats | 3.0.1 | MIT
+atob-lite | 2.0.0 | MIT
 atomic-sleep | 1.0.0 | MIT
 avvio | 9.3.1 | MIT
 balanced-match | 4.0.4 | MIT
@@ -102,6 +103,8 @@ end-of-stream | 1.4.5 | MIT
 es-toolkit | 1.54.0 | MIT
 esbuild | 0.28.2 | MIT
 escape-html | 1.0.3 | MIT
+esp-flasher-stub | 1.5.0 | Apache-2.0 OR MIT
+esptool-js | 0.8.0 | Apache-2.0
 event-target-shim | 5.0.1 | MIT
 eventemitter3 | 5.0.4 | MIT
 events | 3.3.0 | MIT
@@ -147,6 +150,7 @@ ms | 2.1.3 | MIT
 on-exit-leak-free | 2.1.2 | MIT
 once | 1.4.0 | ISC
 openapi-types | 12.1.3 | MIT
+pako | 2.2.0 | (MIT AND Zlib)
 path-scurry | 3.0.3 | BlueOak-1.0.0
 pino | 10.4.0 | MIT
 pino-abstract-transport | 3.0.0 | MIT

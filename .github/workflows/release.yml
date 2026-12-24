@@ -34,7 +34,7 @@ jobs:
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "RobOS $version" >> "$GITHUB_STEP_SUMMARY"
+          echo "RobOS Rasta v$version" >> "$GITHUB_STEP_SUMMARY"
 
   checks:
     needs: version
@@ -71,6 +71,7 @@ jobs:
           context: .
           file: infrastructure/docker/Dockerfile
           platforms: ${{ matrix.platform }}
+          build-args: ROBOS_VERSION=${{ needs.version.outputs.version }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.version=${{ needs.version.outputs.version }}
@@ -147,7 +148,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           # Creates the tag too, unless it was pushed by hand.
-          flags=(--generate-notes --title "RobOS $VERSION" --target "$GITHUB_SHA")
+          flags=(--generate-notes --title "RobOS Rasta v$VERSION" --target "$GITHUB_SHA")
           [[ "$VERSION" != *-* ]] || flags+=(--prerelease)
           gh release create "$VERSION" dist/install.sh dist/install.sh.sha256 "${flags[@]}"
 

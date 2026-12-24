@@ -35,11 +35,39 @@ Use a fixed address or a DHCP reservation for the server. Never forward port 411
 
 ## 2. Pair the robot
 
-1. Sign in as administrator and open **Robot connection**.
-2. Under **Robot Wi-Fi**, enter the network's name and password once and select **Save**. The server keeps them encrypted and fills them into every program, so a later update does not ask again. **Change** and **Forget** manage the saved network.
-3. Under **Robot program**, check the server address (the panel lists the server's LAN addresses), select **Create robot program** and download `robot.py`. The file contains the Wi-Fi password: keep it private and delete it afterwards.
-4. In mBlock choose the CyberPi, **Python** and **Upload** mode. Replace the code with `robot.py` and upload it within five minutes. This replaces the program on the CyberPi, such as `sensors.py`.
-5. The robot screen shows `Wi-Fi`, `Connecting` and then `RobOS online`. The panel shows **Online** with the firmware and round trip time.
+There are two programs for the CyberPi. **RobOS Rasta** is this project's own firmware and replaces Makeblock's CyberOS. It answers faster and adds two-way sound; mBlock and Makeblock's app stop working until CyberOS is restored. `robot.py` runs on CyberOS and leaves it in place, but has no two-way sound and is uploaded with mBlock.
+
+First, for both: sign in as administrator, open **Robot connection**, enter the network's name and password once under **Robot Wi-Fi** and select **Save**. The server keeps them encrypted. **Change** and **Forget** manage the saved network.
+
+### RobOS Rasta, over USB from the panel
+
+Needs Chrome or Edge on a computer, with the panel opened over HTTPS (the Tailscale address) or on the server itself (`localhost`). Phones and Safari cannot reach the USB port.
+
+1. Put the robot on a stand with its wheels off the ground, connect the CyberPi to that computer by USB and close mBlock and mLink; they hold the port.
+2. Check the server address, select **Connect the CyberPi** under **Set up over USB** and choose the port in the browser's list. The panel shows what is on the board.
+3. On a board with Makeblock's firmware select **Back up and install RobOS**. The panel first copies the whole 8 MB flash to the server, which takes about seven minutes, and erases nothing until the server has that copy. It then installs RobOS and sends the Wi-Fi network, the server address and an invitation. Keep the page open and the cable in.
+4. The CyberPi restarts, and the panel shows **Online**.
+
+For a board that already runs RobOS the same card offers **Install this version**, which updates it and keeps the network and the pairing, **Send network and server**, and **Install from scratch**. Installing from scratch removes the old pairing, because the robot's key is erased with the old program. The firmware comes with the server, so a new panel release brings a new firmware; it does not reach the robot by itself, and not over Wi-Fi.
+
+### Makeblock backups
+
+**Makeblock backups** lists the copies on the server, at most five, with their date and the board's address. A copy contains the Wi-Fi password that was stored on the board, so the server keeps it encrypted and only administrators can download, delete or restore it. A copy made with `flash.py` can be added from a file. **Restore** writes a copy back to the board connected over USB, byte for byte. RobOS is then gone from the robot: driving, two-way sound and the sensor values in the panel stop until you install RobOS again or upload `robot.py` in mBlock. Restore a copy only to the board it came from.
+
+### Pairing again over Wi-Fi
+
+A robot that runs RobOS Rasta and knows the network and this server can be paired without a cable, for example after it was unpaired in the panel. A new board needs USB once, because it does not know the network yet.
+
+1. The robot shows a six-digit code, and **Robot connection** shows the same code under **Pair over Wi-Fi**.
+2. Compare them. If they match, press button **B** on the robot and approve in the panel. Both are needed, within two minutes.
+
+Different codes mean that something else on the network is answering: do not approve. While a robot is paired, the server refuses such requests.
+
+### robot.py on CyberOS, with mBlock
+
+1. Under **Robot program for mBlock**, check the server address (the panel lists the server's LAN addresses), select **Create robot program** and download `robot.py`. The file contains the Wi-Fi password: keep it private and delete it afterwards.
+2. In mBlock choose the CyberPi, **Python** and **Upload** mode. Replace the code with `robot.py` and upload it within five minutes. This replaces the program on the CyberPi, such as `sensors.py`.
+3. The robot screen shows `Wi-Fi`, `Connecting` and then `RobOS online`. The panel shows **Online** with the firmware and round trip time.
 
 The invitation is single-use. The robot stores its link key in `/flash/robos_link.txt` and reconnects on every boot. For a new program version choose **Update robot program**: it keeps the robot's identity, so the stored key stays valid and no pairing is needed. See [Program updates](#program-updates). To pair again from scratch, unpair it in the panel and upload a new program.
 
@@ -57,10 +85,10 @@ Only then drive on the floor, starting at a low speed.
 
 ## Safety
 
-| Where  | Stop condition                                                                                                                                                                           |
-| ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Robot  | No drive command for 300 ms, no frame from the server for 3 s, link closed, obstacle within 12 cm ahead, button A (B releases). No motion at boot. Power capped at 60 %.                 |
-| Server | Pilot lease and heartbeat, command expiry, emergency stop, suspended power modes, the obstacle threshold, battery at or below 1 %, stale telemetry (3.5 s), unpairing.                   |
+| Where  | Stop condition                                                                                                                                                           |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Robot  | No drive command for 300 ms, no frame from the server for 3 s, link closed, obstacle within 12 cm ahead, button A (B releases). No motion at boot. Power capped at 60 %. |
+| Server | Pilot lease and heartbeat, command expiry, emergency stop, suspended power modes, the obstacle threshold, battery at or below 1 %, stale telemetry (3.5 s), unpairing.   |
 
 Any requested motion starts at 15 % motor power, below which the mBot2's wheels do not move the robot, and rises to the power profile's speed limit, used as a percentage and capped at 60 %. A full stick at half speed in precision mode thus still moves the robot slowly. The limit is not a calibrated speed in cm/s.
 
@@ -77,6 +105,16 @@ When the robot stops in front of an obstacle while driving forward, or feels a k
 ## Sound
 
 From robot program version 23 the robot plays sounds on the CyberPi's speaker. The **Speaker** card on **Lights, sound, screen** plays one of Makeblock's preset sounds, such as `hello`, `wow` or `level-up`, or a short 880 Hz beep. Only administrators can play sounds. The server sends `A|seq|sound|name|volume` or `A|seq|tone|hertz|volume`, with **Speaker volume** as the volume. The server sends nothing while that volume is 0 or the power mode has no sound. The robot sets the volume only when it changes. It calls `cyberpi.audio.play(name)` or `cyberpi.audio.play_tone(hertz, 0.2)`, one call per loop turn, and only while the wheels stand still. A newer sound replaces one still waiting. Makeblock documents that `play_until` waits for the sound to end, which implies `play` does not; it does not say whether `play_tone` waits. Preset names that contain a space are left out. The user confirmed on the robot, with version 24, that sounds play.
+
+### Two-way sound
+
+With [RobOS Rasta v1](../firmware/cyberpi-native/README.md), RobOS's own CyberPi firmware, **Pilot** and **Sensors** have a **Two-way sound** card for pilots and administrators. **Listen to the robot** plays the robot's microphone in the browser; several people can listen. **My microphone** plays your voice on the robot's speaker, at **Speaker volume**, for one person at a time. Both work while driving and are off until you switch them on. They end when you leave these pages, close the panel or lose the connection, and nothing is recorded. While the microphone is open the robot's screen shows `Microphone on`, except while the robot is held or refused.
+
+- Browsers give the microphone only to a page opened over HTTPS or on the server itself (`localhost`). On a plain `http://192.168…` address the card says so.
+- The robot's microphone pauses while the robot speaks, so you do not hear yourself. Your silence is not sent.
+- `robot.py` on CyberOS cannot do this.
+
+Sound has its own connections and never travels on the control channel. When the panel wants sound the server sends `M|seq|listen|talk|volume`. The robot then opens a second TCP connection to the same port, `VOICE|2|robot|nonce`, and both sides prove the link key with fresh nonces as for the main link. Raw blocks of 320 bytes follow in both directions: 20 ms of 8-bit mu-law, 16 kHz, mono. The server accepts this connection only during that robot's session and closes it with the session. Blocks that a slow network cannot take are dropped, so the sound does not fall behind. Like the rest of the link, the sound between robot and server is authenticated at the start but not encrypted: somebody who can capture traffic on your local network could listen.
 
 ## Speed
 
@@ -102,7 +140,9 @@ The server stores the network with AES-256-GCM in its SQLite database. The key i
 
 MicroPython 1.11 on the CyberPi cannot verify TLS certificates, so the link does not rely on TLS. Instead both sides prove a shared 256-bit key with HMAC-SHA256 and fresh random nonces when the connection opens. Later frames carry a sequence number but no signature, and a repeated or reordered frame closes the connection. Up to link 1 every frame was signed, but on the CyberPi one HMAC-SHA256 took a large part of each loop turn, so the robot could not keep up with driving. Since link 2 the session relies on the authenticated TCP connection: a device on the same network that can tamper with that connection could send commands or fake readings. The robot's own stops still apply. The server also closes a session that sends no report within 5 s of the handshake or then stays silent for 3 s; the robot stops its motors after 3 s without a frame from the server. The invitation token never crosses the network: the robot proves knowledge of its hash. Traffic is readable on the network, so keep the link on a trusted private LAN.
 
-Wire format: [apps/api/src/link.ts](../apps/api/src/link.ts) and [firmware/cyberpi/robot.py](../firmware/cyberpi/robot.py).
+Pairing over Wi-Fi has no invitation, so both sides agree on a key with X25519 instead. After a refusal the robot sends `JOIN|2|commitment|firmware|capabilities`, where the commitment is the SHA-256 of `robos-join|` and its fresh public key. The server answers `KEY|public key`, and only then does the robot open its commitment with `OPEN|public key`. Both derive the link key from the shared secret and a six-digit code from the two public keys. Because of the commitment, somebody in the middle gets one guess in a million at matching codes and cannot search for a pair that fits. Button B sends `YES|proof`; after the administrator's approval of that same code the server answers `OK|id|proof`, and the robot stores the key and connects again as usual. A request ends after 120 s.
+
+Wire format: [apps/api/src/link.ts](../apps/api/src/link.ts), [firmware/cyberpi/robot.py](../firmware/cyberpi/robot.py) and [firmware/cyberpi-native/src/link.h](../firmware/cyberpi-native/src/link.h).
 
 ## Troubleshooting
 
@@ -158,11 +198,39 @@ Sunucuya sabit adres veya DHCP rezervasyonu verin. 4110 portunu internete asla y
 
 ## 2. Robotu eşleştirin
 
-1. Yönetici olarak girin ve **Robot bağlantısı** sayfasını açın.
-2. **Robotun Wi-Fi ağı** kartına ağın adını ve şifresini bir kez girip **Kaydet**'e basın. Sunucu bunları şifreli saklar ve her programa kendisi yazar; sonraki güncellemelerde yeniden sorulmaz. Kayıtlı ağı **Değiştir** ve **Unut** ile yönetirsiniz.
-3. **Robot programı** kartında sunucu adresini kontrol edin (panel sunucunun yerel ağ adreslerini listeler), **Robot programını oluştur**'a basın ve `robot.py` dosyasını indirin. Dosyada Wi-Fi şifresi vardır: kimseyle paylaşmayın ve işiniz bitince silin.
-4. mBlock'ta CyberPi, **Python** ve **Yükle (Upload)** modunu seçin. Kodu `robot.py` ile değiştirip beş dakika içinde yükleyin. Bu, CyberPi'deki `sensors.py` gibi mevcut programın yerini alır.
-5. Robot ekranında sırasıyla `Wi-Fi`, `Connecting` ve `RobOS online` görünür. Panelde yazılım sürümü ve gidiş dönüş süresiyle **Çevrimiçi** görünür.
+CyberPi için iki program vardır. **RobOS Rasta** bu projenin kendi yazılımıdır ve Makeblock'un CyberOS'unun yerine geçer. Daha hızlı yanıt verir ve sesli iletişim ekler; CyberOS geri yüklenene kadar mBlock ve Makeblock uygulaması çalışmaz. `robot.py` ise CyberOS üzerinde çalışır ve onu silmez, ama sesli iletişimi yoktur ve mBlock ile yüklenir.
+
+İkisi için de önce yönetici olarak girin, **Robot bağlantısı** sayfasını açın, **Robotun Wi-Fi ağı** kartına ağın adını ve şifresini bir kez girip **Kaydet**'e basın. Sunucu bunları şifreli saklar. Kayıtlı ağı **Değiştir** ve **Unut** ile yönetirsiniz.
+
+### RobOS Rasta: panelden USB ile
+
+Bilgisayarda Chrome veya Edge gerekir; panel HTTPS ile (Tailscale adresi) ya da sunucunun kendisinde (`localhost`) açılmalıdır. Telefonlar ve Safari USB portuna erişemez.
+
+1. Robotu tekerlekleri havada olacak şekilde bir desteğe koyun, CyberPi'yi bu bilgisayara USB ile bağlayın, mBlock ve mLink'i kapatın; portu onlar tutar.
+2. Sunucu adresini kontrol edin, **USB ile kur** kartında **CyberPi'yi bağla**'ya basın ve tarayıcının listesinden portu seçin. Panel kartta ne yüklü olduğunu gösterir.
+3. Makeblock yazılımı olan bir kartta **Yedekle ve RobOS'u kur**'a basın. Panel önce 8 MB belleğin tamamını sunucuya kopyalar; bu yaklaşık yedi dakika sürer ve kopya sunucuya ulaşmadan hiçbir şey silinmez. Sonra RobOS'u kurar; Wi-Fi ağını, sunucu adresini ve daveti gönderir. Sayfayı kapatmayın, kabloyu çıkarmayın.
+4. CyberPi yeniden başlar ve panelde **Çevrimiçi** görünür.
+
+RobOS yüklü bir kartta aynı kartta üç seçenek vardır: ağı ve eşleşmeyi koruyarak güncelleyen **Bu sürümü yükle**, **Ağ ve sunucu bilgisini gönder** ve **Sıfırdan kur**. Sıfırdan kurulum eski eşleşmeyi kaldırır, çünkü robotun anahtarı eski programla silinir. Yazılım sunucuyla birlikte gelir: yeni panel sürümü yeni yazılımı getirir, ama yazılım robota kendiliğinden ya da Wi-Fi üzerinden yüklenmez.
+
+### Makeblock yedekleri
+
+**Makeblock yedekleri** kartı sunucudaki en fazla beş kopyayı tarihi ve kartın adresiyle listeler. Kopyada kartta kayıtlı Wi-Fi şifresi bulunur; bu yüzden sunucu onu şifreli saklar ve yalnızca yöneticiler indirebilir, silebilir veya geri yükleyebilir. `flash.py` ile alınmış bir yedeği dosyadan ekleyebilirsiniz. **Geri yükle**, kopyayı USB ile bağlı karta aynen yazar. Bundan sonra robotta RobOS yoktur: RobOS'u yeniden kurana ya da mBlock ile `robot.py` yükleyene kadar panelden sürüş, sesli iletişim ve sensör değerleri çalışmaz. Bir yedeği yalnızca alındığı karta geri yükleyin.
+
+### Wi-Fi ile yeniden eşleştirme
+
+RobOS Rasta çalıştıran, ağı ve bu sunucuyu bilen bir robot kablosuz eşleştirilebilir; örneğin panelde eşleşmesi kaldırıldıktan sonra. Yeni bir kart ağı henüz bilmediği için bir kez USB ister.
+
+1. Robot altı haneli bir kod gösterir; **Robot bağlantısı** sayfasındaki **Wi-Fi ile eşleştir** kartında aynı kod görünür.
+2. Kodları karşılaştırın. Aynıysa robotta **B** tuşuna basın ve panelde onaylayın. İki dakika içinde ikisi de gerekir.
+
+Kodlar farklıysa ağda başka bir cihaz araya girmiş olabilir: onaylamayın. Eşleşmiş bir robot varken sunucu bu istekleri reddeder.
+
+### CyberOS üzerinde robot.py: mBlock ile
+
+1. **mBlock için robot programı** kartında sunucu adresini kontrol edin (panel sunucunun yerel ağ adreslerini listeler), **Robot programını oluştur**'a basın ve `robot.py` dosyasını indirin. Dosyada Wi-Fi şifresi vardır: kimseyle paylaşmayın ve işiniz bitince silin.
+2. mBlock'ta CyberPi, **Python** ve **Yükle (Upload)** modunu seçin. Kodu `robot.py` ile değiştirip beş dakika içinde yükleyin. Bu, CyberPi'deki `sensors.py` gibi mevcut programın yerini alır.
+3. Robot ekranında sırasıyla `Wi-Fi`, `Connecting` ve `RobOS online` görünür. Panelde yazılım sürümü ve gidiş dönüş süresiyle **Çevrimiçi** görünür.
 
 Davet tek kullanımlıktır. Robot bağlantı anahtarını `/flash/robos_link.txt` dosyasında saklar ve her açılışta yeniden bağlanır. Programın yeni sürümü için **Robot programını güncelle**'yi kullanın: robotun kimliği korunur, kayıtlı anahtar geçerli kalır ve yeniden eşleştirme gerekmez. Bkz. [Program güncelleme](#program-güncelleme). Sıfırdan eşleştirmek için paneldeki eşleşmeyi kaldırıp yeni program yükleyin.
 
@@ -201,6 +269,16 @@ Robot ileri giderken bir engelin önünde durduğunda ya da bir darbe hissettiğ
 
 Robot programının 23. sürümünden itibaren robot CyberPi'nin hoparlöründen ses çalar. **Işık, ses ve ekran** sayfasındaki **Hoparlör** kartı Makeblock'un hazır seslerinden birini (`hello`, `wow` ya da `level-up` gibi) veya kısa bir 880 Hz bip çalar. Ses çalmayı yalnızca yöneticiler başlatabilir. Sunucu `A|seq|sound|ad|ses` ya da `A|seq|tone|hertz|ses` gönderir; ses seviyesi **Hoparlör sesi** ayarından gelir. Ayar 0 ise ya da güç modunda ses kapalıysa sunucu hiçbir şey göndermez. Robot ses seviyesini yalnızca değiştiğinde ayarlar. `cyberpi.audio.play(ad)` ya da `cyberpi.audio.play_tone(hertz, 0.2)` çağrısını döngü adımı başına bir çağrı olarak yapar ve yalnızca tekerlekler dururken çalar. Bekleyen bir sesin yerini daha yeni bir ses alır. Makeblock, `play_until` çağrısının ses bitene kadar beklediğini yazar; buradan `play` çağrısının beklemediği anlaşılır. `play_tone` çağrısının bekleyip beklemediği belirtilmemiştir. Adında boşluk olan hazır sesler listeye alınmadı. Kullanıcı seslerin 24. sürümle robotta çaldığını doğruladı.
 
+### Sesli iletişim
+
+RobOS'un kendi CyberPi yazılımı [RobOS Rasta v1](../firmware/cyberpi-native/README.md) ile **Sürüş** ve **Sensörler** sayfalarında pilotlar ve yöneticiler için **Sesli iletişim** kartı vardır. **Robotu dinle** robotun mikrofonunu tarayıcıda çalar; aynı anda birkaç kişi dinleyebilir. **Mikrofonum** sesinizi **Hoparlör sesi** seviyesinde robotun hoparlöründen verir; aynı anda bir kişi konuşabilir. İkisi de sürüş sırasında çalışır ve siz açana kadar kapalıdır. Bu sayfalardan ayrılınca, panel kapanınca veya bağlantı kesilince kapanır; hiçbir ses kaydedilmez. Mikrofon açıkken robotun ekranında `Microphone on` yazar; robot durdurulmuş veya reddedilmişse o durum gösterilir.
+
+- Tarayıcılar mikrofonu yalnızca HTTPS ile veya sunucunun kendisinde (`localhost`) açılan sayfaya verir. Düz `http://192.168…` adresinde kart bunu belirtir.
+- Robot konuşurken kendi mikrofonu susar, böylece kendi sesinizi duymazsınız. Sessizliğiniz gönderilmez.
+- CyberOS üzerindeki `robot.py` bunu yapamaz.
+
+Ses kendi bağlantısını kullanır, sürüş komutlarının kanalından geçmez. Robotla sunucu arasındaki ses, bağlantının geri kalanı gibi başta doğrulanır ama şifrelenmez: yerel ağınızdaki trafiği yakalayabilen biri dinleyebilir. Mesaj biçimi yukarıdaki İngilizce bölümdedir.
+
 ## Hız
 
 **Genel bakış** ve kamera görüntüsü, robot programının 28. sürümünden itibaren mBot2'nin hızını iki teker enkoderinden gösterir. Tekerlekler dönerken ve durduktan sonraki 0,8 saniyede robotun okuduğu her iki değerden biri bir tekerin hızıdır; böylece ek çağrı yapılmadan her tekere yaklaşık saniyede bir sıra gelir. Sunucu iki tekerin ortalamasını alır, yönü motor gücünden belirler; olduğu yerde dönüşte hız 0 m/s'dir. Dönüşüm, lastik çapını 64 mm ve `EM_get_speed` değerini dakikadaki devir sayar. Makeblock belgesi ikisini de doğrulamıyor; bu yüzden değeri bir kez ölçülmüş bir metreyle karşılaştırın. Eski programlar her tekeri yaklaşık altı saniyede bir okur; gösterge o zaman motor gücünü yüzde olarak gösterir.
@@ -224,6 +302,8 @@ Sunucu ağ bilgisini SQLite veritabanında AES-256-GCM ile şifreleyerek saklar.
 ## Bağlantı nasıl korunur
 
 CyberPi'deki MicroPython 1.11 TLS sertifikalarını doğrulayamadığı için bağlantı TLS'e güvenmez. Bunun yerine iki taraf da 256 bitlik ortak anahtarı taze rastgele değerlerle kanıtlar. Bu kanıt bağlantı açılırken HMAC-SHA256 ile bir kez yapılır. Sonraki mesajlar bir sıra numarası taşır ama imzalanmaz; tekrar gönderilen veya sırası bozulan mesaj bağlantıyı kapatır. Bağlantı 1'e kadar her mesaj imzalanıyordu, ancak CyberPi'de tek bir HMAC-SHA256 her döngü adımının büyük kısmını aldığı için robot sürüşe yetişemiyordu. Bağlantı 2'den beri oturum kimliği doğrulanmış TCP bağlantısına dayanır: aynı ağda bu bağlantıya müdahale edebilen bir cihaz komut veya sahte ölçüm gönderebilir. Robotun kendi durdurmaları geçerliliğini korur. Davet kodu ağdan hiç geçmez; robot yalnızca özetini bildiğini kanıtlar. Trafik ağda okunabilir olduğundan bağlantıyı güvenilir bir özel ağda tutun.
+
+Wi-Fi ile eşleştirmede davet yoktur; iki taraf anahtarı X25519 ile oluşturur. Altı haneli kod iki açık anahtardan hesaplanır ve robot kendi anahtarının özetini önceden gönderir. Bu yüzden araya giren biri aynı kodu ancak milyonda bir olasılıkla tutturabilir. Kodları karşılaştırmak bu korumanın parçasıdır.
 
 ## Sorun giderme
 

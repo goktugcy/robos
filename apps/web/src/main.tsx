@@ -75,6 +75,7 @@ function Logo() {
       <img src="/mark.svg" alt="" />
       <span>
         Rob<b>OS</b>
+        <small>Rasta{__RELEASE__ && ' v' + __RELEASE__}</small>
       </span>
     </span>
   )

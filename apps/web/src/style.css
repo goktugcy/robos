@@ -223,6 +223,13 @@ header {
   color: var(--blue);
   font-weight: inherit;
 }
+.logo small {
+  display: block;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+}
 .menuIcon,
 .bell,
 .mobile {
@@ -2776,6 +2783,60 @@ header:has(.padPopover) .estop {
 }
 .robotProgram > div {
   flex-wrap: wrap;
+}
+.voiceSwitches {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  gap: 10px 14px;
+}
+.loudness {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--line);
+  overflow: hidden;
+}
+.loudness i {
+  display: block;
+  height: 100%;
+  background: var(--green);
+  transition: width 0.1s linear;
+}
+.form input[type='file'] {
+  height: auto;
+  padding: 10px;
+}
+.backup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.backup > div:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+}
+.joinCode {
+  font-size: 34px;
+  letter-spacing: 0.08em;
+  text-align: center;
+}
+.form progress {
+  width: 100%;
+  height: 8px;
+  margin: 10px 0;
+  accent-color: var(--blue);
+}
+.form [role='status']:empty {
+  display: none;
+}
+.form .rows {
+  padding: 0;
 }
 .robotLights {
   display: grid;

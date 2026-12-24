@@ -34,6 +34,8 @@ jobs:
       - run: docker compose --profile ai config -q
       - run: docker compose up -d --build --wait
       - run: curl -fsS http://127.0.0.1:8080/health
+      # The image holds the CyberPi firmware that the panel installs over USB.
+      - run: docker compose exec -T robos grep -c robot31-rasta firmware/cyberpi-native/.pio/build/cyberpi/firmware.bin
       - if: always()
         run: docker compose down
   camera-build:
@@ -48,3 +50,5 @@ jobs:
       - run: .tools/camera/bin/python firmware/cyberpi/test_robot.py
       - run: .tools/camera/bin/python firmware/cams3/test_provision.py
       - run: .tools/camera/bin/pio run -d firmware/cams3 -e u174b
+      - run: .tools/camera/bin/python firmware/cyberpi-native/test_flash.py
+      - run: .tools/camera/bin/pio run -d firmware/cyberpi-native

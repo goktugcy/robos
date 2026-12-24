@@ -40,7 +40,10 @@ export async function auth(
     res.header('cache-control', 'no-store')
     if (req.routeOptions.config.deviceIngress) return
     const path = req.routeOptions.url || req.url.split('?')[0]
-    if ((req.method !== 'GET' && req.method !== 'HEAD') || path === v + '/control') {
+    if (
+      (req.method !== 'GET' && req.method !== 'HEAD') ||
+      [v + '/control', v + '/voice'].includes(path)
+    ) {
       if (!sameOrigin(req, origin)) return res.code(403).send({ error: 'origin' })
     }
     if ([v + '/auth/login', v + '/auth/status', v + '/auth/register'].includes(path)) return

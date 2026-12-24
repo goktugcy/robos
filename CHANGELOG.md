@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **RobOS Rasta v1**, our own firmware for the CyberPi, replaces Makeblock's CyberOS on request. It answers faster than `robot.py` and supports all of the panel's lights, sounds, screen and sensors.
+- The panel installs it from Chrome or Edge over USB: it first copies Makeblock's firmware to the server, encrypted, then installs RobOS and hands over the Wi-Fi network and the pairing. **Makeblock backups** lists the copies and writes one back with a click.
+- A robot with RobOS Rasta that already knows the network can be paired again over Wi-Fi by comparing a six-digit code, pressing button B and approving in the panel.
+- **Two-way sound** on **Pilot** and **Sensors**: listen to the robot's microphone and speak through its speaker. Needs RobOS Rasta and, for your microphone, an HTTPS address.
+- The panel shows its release under the logo, for example `Rasta v2026.12.2`.
+- Fixed the installer taking port 8080 or the Tailscale HTTPS port 443 from another service. It now picks free ports, and an upgrade keeps the ports in use.
+
 - Fixed the mBot2's battery percentage, which read far too high near the end: 30 % when the battery was almost empty. The server now works it out from the voltage; for robot programs before version 29 it corrects CyberOS's coarse steps. Driving now stops at 1 % on this scale, about the same voltage as before.
 - The panel shows whether the mBot2 is charging, full or reports a charging fault, and the battery's voltage, from robot program version 29. The activity log records when charging starts, ends and completes, and there is no low battery warning while charging.
 - Removed the simulator. The paired mBot2 is the only robot: **Start driving** is available to administrators and pilots while it is connected, without choosing a drive target first. Without a robot or camera the panel shows empty values and says what is missing. The Simulator page, fault injection, the runtime estimate, the Wi-Fi signal figure, the browser test tone, and the test camera and test controller are gone, with `pnpm device:demo` and `POST /robot/target`. Pairings of the former test devices are deleted at the first start; recordings are kept.

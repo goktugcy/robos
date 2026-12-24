@@ -52,6 +52,7 @@ beforeEach(() => {
     'case "$*" in *archive/refs/tags/2026.12.1.tar.gz*) cat "$STUB_ROOT/release.tar.gz" ;; *health*) exit 0 ;; *) exit 9 ;; esac',
   )
   stub('ip', 'echo "1.1.1.1 via 192.168.0.1 dev eth0 src 192.168.0.50 uid 0"')
+  stub('ss', 'case " $STUB_USED " in *" ${2##*:} "*) echo LISTEN ;; esac')
   stub('systemctl', 'exit 0')
   stub('sleep', 'exit 0')
   stub(
@@ -60,7 +61,7 @@ beforeEach(() => {
   )
   stub(
     'tailscale',
-    'case "$*" in "status --json") echo \'{"Self": {"ID": "n1", "HostName": "pi", "DNSName": "pi.tail1234.ts.net.", "OS": "linux"}}\' ;; esac',
+    'case "$*" in "serve status --json") echo "${STUB_SERVED:-{}}" ;; "status --json") echo \'{"Self": {"ID": "n1", "HostName": "pi", "DNSName": "pi.tail1234.ts.net.", "OS": "linux"}}\' ;; esac',
   )
 })
 afterEach(() => rmSync(root, { recursive: true, force: true }))
@@ -118,6 +119,70 @@ test('running it again keeps the settings, without duplicate lines', () => {
   expect(lines).toContain('ROBOS_ROBOT_BIND=192.168.0.60')
   expect(lines.filter((l) => l.startsWith('ROBOS_ORIGIN=')).length).toBe(1)
   expect(lines.filter((l) => l.startsWith('ROBOS_ROBOT_BIND=')).length).toBe(1)
+})
+
+// What `tailscale serve status --json` prints for services on these ports.
+const served = (ports: Record<number, number>) =>
+  JSON.stringify(
+    {
+      TCP: Object.fromEntries(Object.keys(ports).map((port) => [port, { HTTPS: true }])),
+      Web: Object.fromEntries(
+        Object.entries(ports).map(([port, to]) => [
+          'pi.tail1234.ts.net:' + port,
+          { Handlers: { '/': { Proxy: 'http://127.0.0.1:' + to } } },
+        ]),
+      ),
+    },
+    null,
+    2,
+  )
+test('takes no port or address that another service uses', () => {
+  const run = install({ STUB_USED: '8080 8081', STUB_SERVED: served({ 443: 7470 }) })
+  expect(run.status, run.stderr).toBe(0)
+  const lines = settings().split('\n')
+  expect(lines).toContain('ROBOS_PORT=8082')
+  expect(lines).toContain('ROBOS_ORIGIN=https://pi.tail1234.ts.net:8443')
+  expect(calls()).toContain('tailscale serve --bg --https=8443 http://127.0.0.1:8082')
+  expect(calls()).not.toContain('--https=443')
+})
+
+test('an upgrade keeps the port and the address, although the panel itself holds them', () => {
+  mkdirSync(dir)
+  writeFileSync(
+    join(dir, '.env'),
+    'ROBOS_PORT=8090\nROBOS_ORIGIN=https://pi.tail1234.ts.net:8443\nROBOS_ROBOT_PORT=4111\n',
+  )
+  const run = install({
+    STUB_USED: '8080 8090',
+    STUB_SERVED: served({ 443: 7470, 8443: 8090, 10000: 9000 }),
+  })
+  expect(run.status, run.stderr).toBe(0)
+  expect(settings()).toContain('ROBOS_PORT=8090\n')
+  expect(settings()).toContain('ROBOS_ORIGIN=https://pi.tail1234.ts.net:8443\n')
+  expect(settings()).toContain('ROBOS_VERSION=2026.12.1\n')
+  expect(calls()).toContain('tailscale serve --bg --https=8443 http://127.0.0.1:8090')
+  expect(calls()).not.toContain('--https=443')
+  expect(run.stdout).toContain('192.168.0.50:4111')
+})
+
+test('repairs an address that another service has taken over, and stops when all are taken', () => {
+  mkdirSync(dir)
+  const env = 'ROBOS_PORT=8090\nROBOS_ORIGIN=https://pi.tail1234.ts.net\n'
+  writeFileSync(join(dir, '.env'), env)
+  let run = install({ STUB_SERVED: served({ 443: 7470, 8443: 8444, 10000: 9000 }) })
+  expect(run.status).not.toBe(0)
+  expect(run.stderr).toContain('ROBOS_HTTPS_PORT')
+  expect(calls()).not.toContain('serve --bg')
+  run = install({ STUB_SERVED: served({ 443: 7470 }) })
+  expect(run.status, run.stderr).toBe(0)
+  expect(settings()).toContain('ROBOS_ORIGIN=https://pi.tail1234.ts.net:8443\n')
+})
+
+test('an upgrade without Tailscale stays without it', () => {
+  expect(install({ ROBOS_TAILSCALE: '0' }).status).toBe(0)
+  const run = install()
+  expect(run.status, run.stderr).toBe(0)
+  expect(calls()).not.toContain('tailscale')
 })
 
 test('builds the image on the host when it cannot be pulled, and can skip Tailscale', () => {

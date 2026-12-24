@@ -19,9 +19,18 @@ export class TestRobot {
   private sequence = 0
   private timers: NodeJS.Timeout[] = []
   private watchdog?: NodeJS.Timeout
-  constructor(private invite: Pick<RobotInvitation, 'id' | 'token'>) {}
+  // The sound connection of RobOS's own firmware: what the server asked for and sent.
+  wanted = ''
+  spoken = Buffer.alloc(0)
+  private sound?: Socket
+  private port = 0
+  constructor(
+    private invite: Pick<RobotInvitation, 'id' | 'token'>,
+    private firmware = 'robot28-test',
+  ) {}
   // Pairs the first time and proves the stored key afterwards.
   async connect(port: number) {
+    this.port = port
     const socket = (this.socket = connect(port, '127.0.0.1'))
     const lines = createInterface({ input: socket })[Symbol.asyncIterator]()
     const next = async () => String((await lines.next()).value).split('|')
@@ -31,8 +40,7 @@ export class TestRobot {
     const secret = this.key ?? createHash('sha256').update(token).digest()
     const capabilities = 'light,battery,distance,encoderSpeeds'
     socket.write(
-      [this.key ? 'HELLO' : 'ENROLL', linkVersion, id, dn, 'robot28-test', capabilities].join('|') +
-        '\n',
+      [this.key ? 'HELLO' : 'ENROLL', linkVersion, id, dn, this.firmware, capabilities].join('|') + '\n',
     )
     const [kind, sn] = await next()
     if (kind !== 'CHAL') throw Error('Refused: ' + sn)
@@ -54,6 +62,11 @@ export class TestRobot {
   private receive(line: string) {
     const [kind, sequence, left, right, ttl] = line.split('|')
     if (kind === 'P') this.report(sequence)
+    if (kind === 'M') {
+      this.wanted = [left, right, ttl].join('|')
+      if (left === '0' && right === '0') this.sound?.destroy()
+      else if (!this.sound || this.sound.destroyed) this.openSound()
+    }
     if (kind !== 'D' && kind !== 'S') return
     clearTimeout(this.watchdog)
     this.motors = kind === 'D' ? [Number(left), Number(right)] : [0, 0]
@@ -63,6 +76,25 @@ export class TestRobot {
         this.report()
       }, Number(ttl))
     this.report()
+  }
+  private openSound() {
+    const sound = (this.sound = connect(this.port, '127.0.0.1'))
+    const dn = randomBytes(16).toString('hex')
+    sound.on('error', () => {})
+    sound.write(['VOICE', linkVersion, this.invite.id, dn].join('|') + '\n')
+    sound.once('data', (challenge) => {
+      const sn = challenge.toString().trim().split('|')[1]
+      sound.write('PROOF|' + proof(this.key!, 'voice', sn, dn) + '\n')
+      // The server speaks first only after its one-line answer.
+      sound.once('data', (answer) => {
+        this.spoken = answer.subarray(answer.indexOf('\n') + 1)
+        sound.on('data', (part) => (this.spoken = Buffer.concat([this.spoken, part])))
+      })
+    })
+  }
+  // Sends a block of the pretend microphone.
+  hear(block: Buffer) {
+    if (this.sound?.writable) this.sound.write(block)
   }
   report(ack = '0') {
     if (!this.socket?.writable) return
@@ -90,6 +122,7 @@ export class TestRobot {
   close() {
     this.timers.forEach(clearInterval)
     clearTimeout(this.watchdog)
+    this.sound?.destroy()
     this.socket?.destroy()
   }
 }
@@ -100,9 +133,9 @@ export async function until(check: () => Promise<boolean>, ms = 5000) {
   for (const end = Date.now() + ms; !(await check()); await sleep(25))
     if (Date.now() > end) throw Error('Timed out')
 }
-export async function pairRobot(call: Call) {
+export async function pairRobot(call: Call, firmware?: string) {
   const invite = (await call('/robot/invitations', {})) as RobotInvitation
-  const robot = new TestRobot(invite)
+  const robot = new TestRobot(invite, firmware)
   await robot.connect(invite.port)
   await until(async () => ((await call('/robots')) as State).ready)
   return robot

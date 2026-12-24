@@ -389,7 +389,7 @@ hours|h|sa
 minutes|min|dk
 seconds|s|sn
 robotLink|mBot2|mBot2
-robotLinkHelp|Create a program, upload it to the CyberPi with mBlock, and the robot connects to this server and pairs itself.|Bir program oluşturup mBlock ile CyberPi’ye yükleyin. Robot bu sunucuya bağlanıp kendini eşleştirir.
+robotLinkHelp|For a CyberPi that keeps Makeblock's firmware. Create a program, upload it with mBlock, and the robot connects to this server and pairs itself. With RobOS on the CyberPi, use Set up over USB instead.|Makeblock yazılımını koruyan CyberPi içindir. Bir program oluşturup mBlock ile yükleyin; robot bu sunucuya bağlanıp kendini eşleştirir. CyberPi'de RobOS varsa bunun yerine USB ile kur bölümünü kullanın.
 connection|Connection|Bağlantı
 safety|Robot safety|Robot güvenliği
 link_ok|Ready|Hazır
@@ -400,8 +400,8 @@ robotPending|Waiting for the robot|Robot bekleniyor
 wifiName|Wi-Fi name|Wi-Fi adı
 wifiPassword|Wi-Fi password|Wi-Fi şifresi
 robotWifi|Robot Wi-Fi|Robotun Wi-Fi ağı
-robotWifiHelp|The robot joins this network. The server keeps it encrypted and fills it into every new program.|Robot bu ağa bağlanır. Sunucu bilgileri şifreli saklar ve her yeni programa kendisi yazar.
-noNetwork|Save the robot’s Wi-Fi network first.|Önce robotun Wi-Fi ağını kaydedin.
+robotWifiHelp|The robot joins this network. The server keeps it encrypted and hands it over when a robot is set up.|Robot bu ağa bağlanır. Sunucu bilgileri şifreli saklar ve robot kurulurken ona aktarır.
+noNetwork|Save the robot’s Wi-Fi network and check the server address first.|Önce robotun Wi-Fi ağını kaydedin ve sunucu adresini kontrol edin.
 networkSaved|Robot Wi-Fi saved|Robotun Wi-Fi ağı kaydedildi
 networkForgotten|Robot Wi-Fi forgotten|Robotun Wi-Fi ağı unutuldu
 changeWifi|Change|Değiştir
@@ -433,9 +433,89 @@ robotAddress|Local IP|Yerel IP
 lastKnown|last known|son bilinen
 lastDrop|Last disconnect|Son kopma
 updateProgram|Update robot program|Robot programını güncelle
-robotProgram|Robot program|Robot programı
+robotProgram|Robot program for mBlock|mBlock için robot programı
 programOutdated|A newer version is ready.|Yeni sürüm hazır.
-programCurrent|The program on the robot can be renewed here, for example for another network.|Robottaki programı buradan yenileyebilirsiniz, örneğin Wi-Fi ağı değiştiğinde.
+programCurrent|For a CyberPi with Makeblock's firmware: renew the program here, for example for another network. RobOS on the CyberPi is updated under Set up over USB.|Makeblock yazılımlı CyberPi için: programı buradan yenileyebilirsiniz, örneğin Wi-Fi ağı değiştiğinde. CyberPi'deki RobOS ise USB ile kur bölümünden güncellenir.
+usbSetup|Set up over USB|USB ile kur
+usbHelp|Connect the CyberPi to this computer with its USB cable. The panel can install RobOS, update it and pair the robot. Close mBlock and mLink first, and lift the wheels off the ground.|CyberPi'yi USB kablosuyla bu bilgisayara bağlayın. Panel RobOS'u kurabilir, güncelleyebilir ve robotu eşleştirebilir. Önce mBlock ve mLink'i kapatın, tekerlekleri havaya kaldırın.
+usbUnsupported|USB setup needs Chrome or Edge on a computer, with the panel opened over HTTPS.|USB ile kurulum için paneli bilgisayarda Chrome veya Edge ile ve HTTPS adresinden açın.
+noFirmware|This server does not include the CyberPi firmware. Install a released panel version.|Bu sunucuda CyberPi yazılımı yok. Panelin yayınlanmış bir sürümünü kurun.
+usbConnect|Connect the CyberPi|CyberPi'yi bağla
+usbOther|Connect again|Yeniden bağla
+usbOnBoard|On the CyberPi|CyberPi'de
+usbServer|The robot will connect to|Robotun bağlanacağı sunucu
+usbNewest|This panel installs|Panelin kuracağı sürüm
+board_robos|RobOS|RobOS
+board_other|Makeblock or another firmware|Makeblock veya başka bir yazılım
+board_empty|No firmware|Yazılım yok
+installHelp|First the whole Makeblock firmware is saved on this server, which takes 6 to 12 minutes. Then it is erased and RobOS is installed and paired.|Önce Makeblock yazılımının tamamı bu sunucuya yedeklenir; bu 6-12 dakika sürer. Sonra silinir, RobOS kurulur ve eşleştirilir.
+installSaved|A backup of this CyberPi is already saved, so only the installation is left. Back up again first if you have changed programs in mBlock since.|Bu CyberPi'nin yedeği zaten kayıtlı, yalnızca kurulum kaldı. O zamandan beri mBlock'ta program değiştirdiyseniz önce yeniden yedekleyin.
+usbInstall|Back up and install RobOS|Yedekle ve RobOS'u kur
+usbInstallOnly|Install RobOS|RobOS'u kur
+usbReinstall|Install from scratch|Sıfırdan kur
+usbBackup|Only back up|Yalnızca yedekle
+usbUpdate|Install this version|Bu sürümü yükle
+usbPair|Pair over USB|USB ile eşleştir
+usbSend|Send network and server|Ağ ve sunucu bilgisini gönder
+confirmInstall|Replace the firmware on the CyberPi with RobOS? mBlock programs and the Makeblock app stop working until you restore the backup.|CyberPi'deki yazılım silinip RobOS kurulsun mu? Yedeği geri yükleyene kadar mBlock programları ve Makeblock uygulaması çalışmaz.
+confirmReinstall|Erase the CyberPi and install RobOS from scratch?|CyberPi silinip RobOS sıfırdan kurulsun mu?
+confirmInstallPaired|The robot paired with this panel is unpaired and this CyberPi takes its place.|Bu panelle eşleşmiş robotun eşleşmesi kaldırılır, yerini bu CyberPi alır.
+usbStay|Keep this tab visible and the cable connected until it is finished.|Bitene kadar bu sekmeyi açık ve görünür tutun, kabloyu çıkarmayın.
+usb_connect|Connecting to the CyberPi|CyberPi'ye bağlanılıyor
+usb_backup|Reading the current firmware|Mevcut yazılım okunuyor
+usb_upload|Saving the backup on the server|Yedek sunucuya kaydediliyor
+usb_download|Fetching the backup|Yedek sunucudan alınıyor
+usb_erase|Erasing the CyberPi|CyberPi siliniyor
+usb_write|Installing RobOS|RobOS yükleniyor
+usb_restore|Restoring the backup|Yedek geri yükleniyor
+usb_settings|Sending the network and the pairing|Ağ ve eşleşme bilgisi gönderiliyor
+usbInstalled|RobOS is installed. The robot connects in a few seconds.|RobOS kuruldu. Robot birkaç saniye içinde bağlanır.
+usbUpdated|The new version is on the robot. Its network and pairing stayed.|Yeni sürüm robotta. Ağ ve eşleşme bilgisi korundu.
+usbPaired|Sent. The robot connects in a few seconds.|Gönderildi. Robot birkaç saniye içinde bağlanır.
+usbBackedUp|The backup is saved.|Yedek kaydedildi.
+usbRestored|The backup is back on the CyberPi. To use it with this panel again, install RobOS.|Yedek CyberPi'ye geri yüklendi. Bu panelle yeniden kullanmak için RobOS'u kurun.
+usbBusy|The USB port is in use or was unplugged. Close mBlock and mLink, then try again.|USB bağlantı noktası kullanımda veya kablo çıkmış. mBlock ve mLink'i kapatıp yeniden deneyin.
+usbSilent|The board does not answer. Check the cable and that the CyberPi is on.|Kart yanıt vermiyor. Kabloyu ve CyberPi'nin açık olduğunu kontrol edin.
+usbLost|The USB connection dropped too often. Try another cable or port, then start again; the CyberPi can always be written again.|USB bağlantısı çok sık koptu. Başka bir kablo veya yuva ile yeniden başlatın; CyberPi'ye her zaman yeniden yazılabilir.
+usbWrongBoard|This is not a CyberPi: an ESP32 with 8 MB of flash is expected.|Bu kart CyberPi değil: 8 MB belleği olan bir ESP32 bekleniyor.
+usbLocked|This chip is locked and may refuse other firmware. Nothing was changed.|Bu çip kilitli, başka bir yazılımı kabul etmeyebilir. Hiçbir şey değiştirilmedi.
+usbNoRobos|RobOS did not answer on the CyberPi. Connect it again and check which firmware it has.|CyberPi'deki RobOS yanıt vermedi. Yeniden bağlayıp hangi yazılımın olduğuna bakın.
+backups|Makeblock backups|Makeblock yedekleri
+backupsHelp|Copies of what was on a CyberPi before RobOS. They hold the Wi-Fi password stored there, so the server keeps them encrypted. Download one to have a copy of your own, and keep it private.|RobOS'tan önce CyberPi'de olan yazılımın kopyaları. İçlerinde oradaki Wi-Fi şifresi de bulunduğu için sunucu bunları şifreli saklar. Kendinizde de kalsın isterseniz indirin ve kimseyle paylaşmayın.
+backupAdded|added from a file|dosyadan eklendi
+restoreBackup|Restore|Geri yükle
+restoreNeedsBoard|Connect the CyberPi above to restore a backup.|Yedeği geri yüklemek için önce yukarıdan CyberPi'yi bağlayın.
+confirmRestore|Put this backup back on the CyberPi? RobOS is erased. Driving, sensors, sound and everything else in this panel stop working with the robot until you install RobOS again.|Bu yedek CyberPi'ye geri yüklensin mi? RobOS silinir. RobOS'u yeniden kurana kadar bu paneldeki sürüş, sensörler, ses ve diğer özellikler robotla çalışmaz.
+confirmOtherBoard|This backup was read from another CyberPi.|Bu yedek başka bir CyberPi'den alınmış.
+confirmDeleteBackup|Delete this backup from the server? Without a copy the Makeblock firmware cannot be restored from here.|Bu yedek sunucudan silinsin mi? Kopyası yoksa Makeblock yazılımı buradan geri yüklenemez.
+addBackup|Add a backup file (.bin)|Yedek dosyası ekle (.bin)
+badBackup|This is not a full 8 MB CyberPi backup.|Bu dosya 8 MB'lık tam bir CyberPi yedeği değil.
+backupsFull|Five backups are saved already. Delete one first.|Zaten beş yedek kayıtlı. Önce birini silin.
+missingBackup|The backup is gone or can no longer be read.|Yedek yok veya artık okunamıyor.
+backupSaved|CyberPi backup saved|CyberPi yedeği kaydedildi
+backupRead|CyberPi backup downloaded|CyberPi yedeği indirildi
+backupDeleted|CyberPi backup deleted|CyberPi yedeği silindi
+joinTitle|Pair over Wi-Fi|Wi-Fi ile eşleştir
+joinWaiting|A robot with RobOS that is on your network and knows this server appears here by itself, for example after you unpaired it. A new robot learns the network over USB first.|Üzerinde RobOS olan, ağınıza bağlı ve bu sunucuyu bilen robot burada kendiliğinden görünür; örneğin eşleşmesini kaldırdıktan sonra. Yeni bir robot ağ bilgisini önce USB ile alır.
+joinCompare|Does the robot's screen show the same code? Then press button B on the robot and confirm here.|Robotun ekranında aynı kod mu var? Öyleyse robotta B tuşuna basın ve burada onaylayın.
+joinConfirmed|Confirmed on the robot. Confirm here too.|Robotta onaylandı. Burada da onaylayın.
+joinWarning|If the codes differ, do not confirm: another device is asking.|Kodlar farklıysa onaylamayın: başka bir cihaz istiyor demektir.
+joinApprove|The codes match, pair|Kodlar aynı, eşleştir
+joinGone|This code is no longer valid. Compare the new one.|Bu kod artık geçerli değil. Yeni kodu karşılaştırın.
+voice|Two-way sound|Sesli iletişim
+listenRobot|Listen to the robot|Robotu dinle
+myMicrophone|My microphone|Mikrofonum
+voiceHelp|Your voice plays on the robot's speaker. The robot's microphone pauses while it plays, and its screen shows when somebody listens. Nothing is recorded.|Sesiniz robotun hoparlöründen çıkar. O sırada robotun mikrofonu susar; dinleme açıkken bu, robotun ekranında yazar. Hiçbir ses kaydedilmez.
+voiceBusy|Speaking through the robot now:|Şu anda robottan konuşan:
+voiceMuted|Speaker volume is 0. Raise it under Lights, sound, screen to talk. Listening works.|Hoparlör sesi 0. Konuşmak için Işık, ses ve ekran sayfasından yükseltin. Dinleme çalışır.
+voicePower|The power mode turns the speaker off. Listening works.|Güç modu hoparlörü kapatıyor. Dinleme çalışır.
+voiceNeedsHttps|The browser allows sound only over HTTPS or on the server itself. Open the panel at its HTTPS address.|Tarayıcı sese yalnızca HTTPS üzerinden veya sunucunun kendisinde izin verir. Paneli HTTPS adresinden açın.
+voiceNeedsFirmware|This needs RobOS's own CyberPi firmware, version 31 or newer.|Bunun için CyberPi'de RobOS'un kendi yazılımı gerekir (sürüm 31 veya üstü).
+voiceLost|The sound connection was lost. Switch it on again.|Ses bağlantısı kesildi. Yeniden açın.
+microphoneDenied|The browser did not allow the microphone.|Tarayıcı mikrofona izin vermedi.
+microphoneMissing|No microphone could be opened.|Mikrofon açılamadı.
+voiceOn|Two-way sound on|Sesli iletişim açıldı
+voiceOff|Two-way sound off|Sesli iletişim kapandı
 updateSteps|This program keeps the robot's pairing. Upload it with mBlock in Upload mode, as before.|Bu program robotun eşleşmesini korur. Önceki gibi mBlock'ta Yükle (Upload) moduyla yükleyin.
 `
   .trim()
