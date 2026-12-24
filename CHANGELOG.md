@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fixed the speed gauge on **Overview**, which stayed empty while driving the mBot2. From robot program version 28 it shows the speed from the wheel encoders, which the robot now reads about once a second while driving. Older programs show the motor power in percent instead. The metres per second are approximate: they assume a 64 mm tyre and readings in revolutions per minute.
 - Fixed **Start pilot** giving control back at once on a slow device: the lease could arrive before the Pilot page had rendered, and the rule that releases control outside Pilot still saw the previous page. This also failed the checks on GitHub on every run.
 - **Lighting → mBot2 lights** sets the fill light under the mBot2 again, off, red, green or blue, from robot program version 24. It had stayed dark because the sensor's cable had come loose. The robot pauses line readings while the light is on.
 - Robot program version 27 is updated with mBlock only. Updates over Wi-Fi, tried in versions 22 to 26, restarted the CyberPi over and over or did not take effect, so they are gone from the robot program, the server and the panel.

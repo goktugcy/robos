@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
+import { groundSpeed, PhysicalRobotAdapter } from '../../apps/api/src/physical'
 import { database } from '../../packages/database'
 import { SimulatedRobotAdapter, SimulatedCameraAdapter } from '@robos/simulator'
 import { defaultPower, TTL, robotId, type Drive, type PowerProfile } from '@robos/protocol'
@@ -145,7 +146,6 @@ it('vibrates harder and longer for faster and harder impacts', async () => {
 })
 
 it('turns obstacle stops and knocks of the real robot into one impact each', async () => {
-  const { PhysicalRobotAdapter } = await import('../../apps/api/src/physical')
   // Fresh telemetry is measured against the real clock.
   const start = Date.now()
   const drive: Drive = {
@@ -199,4 +199,33 @@ it('turns obstacle stops and knocks of the real robot into one impact each', asy
   session.hits.push({ kind: 'bump', power: 15, shake: 30 })
   robot.tick(start + 700)
   expect(robot.sample(start + 700).impact).toMatchObject({ kind: 'bump', speed: 0.25, strength: 0.3 })
+})
+
+it('turns encoder readings into ground speed only for programs that read them live', () => {
+  // 60 revolutions a minute on a 64 mm tyre, whichever sign the motors report.
+  expect(groundSpeed([60, -60], [30, 30])).toBe(0.2)
+  expect(groundSpeed([60, 60], [-30, -30])).toBe(0.2)
+  // On the spot the wheels cancel out, and one wheel alone moves the middle half as fast.
+  expect(groundSpeed([60, 60], [30, -30])).toBe(0)
+  expect(groundSpeed([60, 0], [30, 0])).toBe(0.1)
+  const speed = (program: number, encoderSpeeds?: number[]) =>
+    new PhysicalRobotAdapter(
+      () =>
+        ({
+          closed: false,
+          program,
+          latest: { time: 1000, readings: { encoderSpeeds }, motors: [30, 30], state: 'ok' },
+        }) as never,
+      {
+        emergency: false,
+        mode: 'balanced',
+        threshold: 20,
+        power: defaultPower,
+        sample: (now) => new SimulatedRobotAdapter().sample(now),
+      },
+    ).sample(1000).speed
+  expect(speed(28, [60, -60])).toBe(0.2)
+  // Older programs read a wheel only every few seconds, too old to show as live.
+  expect(speed(27, [60, -60])).toBeNull()
+  expect(speed(28)).toBeNull()
 })

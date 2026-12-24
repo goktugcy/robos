@@ -62,7 +62,8 @@ export function samplePoint(s: State): Sample {
       battery: view.battery,
       distance: view.distance,
       light: view.light,
-      speed: null,
+      // Only the drive target's own speed. The simulator's never joins a real row.
+      speed: source === 'mbot2' && s.target === 'mbot2' ? speed : null,
       signal: null,
       latency: view.latency,
     }

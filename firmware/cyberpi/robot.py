@@ -52,7 +52,7 @@ except ImportError:
 
 LINK = "2"
 KEY_FILE = "/flash/robos_link.txt"
-VERSION = "27"
+VERSION = "28"
 # What the Wi-Fi updates of versions 22 to 26 left behind. Version 27 dropped them: a version
 # installed that way kept restarting the CyberPi, or did not start.
 LEFTOVERS = ("robos_app.py", "robos_app.new", "robos_app.txt", "robos_main.txt")
@@ -71,6 +71,9 @@ RANGE_MS = 100
 IDLE_RANGE_MS = 300
 SWEEP_MS = 60
 DRIVING_SWEEP_MS = 240
+# While the wheels turn, and for a moment after, every other value of the sweep is a wheel's speed, for the panel's
+# speed display. In the plain sweep each came round only every six seconds or so.
+SPEED_GROUP = 10
 # The loop never sleeps or waits for the link: on MicroPython 1.11 a wait hands the
 # interpreter lock to the firmware's prompt, which holds it while it waits for USB input,
 # and getting it back takes tens of milliseconds. Sending blocks briefly, which lets the
@@ -400,6 +403,8 @@ class Sensors:
         # The battery first, so the panel knows it soon after the start.
         self.jobs = [(2, 0)] + [(g, p) for g in range(len(GROUPS)) for p in range(len(GROUPS[g][2])) if g != 2]
         self.turn = 0
+        self.wheel = 0
+        self.spin = False
         self.distance = None
         # Makeblock's API notes that the quad RGB sensor sets its fill lights itself when it
         # senses, so a line reading would undo the colour chosen in RobOS. The line is read
@@ -419,7 +424,12 @@ class Sensors:
         return self.distance is not None and self.distance <= STOP_CM
 
     # Reads the next value and returns its group name.
-    def tick(self):
+    def tick(self, driving=False):
+        self.spin = driving and not self.spin
+        if self.spin:
+            self.wheel = 1 - self.wheel
+            self.parts[SPEED_GROUP][self.wheel] = read(GROUPS[SPEED_GROUP][2][self.wheel])
+            return GROUPS[SPEED_GROUP][0]
         while True:
             g, p = self.jobs[self.turn]
             self.turn = (self.turn + 1) % len(self.jobs)
@@ -777,7 +787,8 @@ class Driver:
             self.draw()
         else:
             self.swept = now
-            self.sensors.tick()
+            # Also just after a stop, so that the speed falls back to zero at once.
+            self.sensors.tick(self.deadline is not None or ticks_diff(now, self.moved) < SHAKE_AFTER_MS)
         took = ticks_diff(ticks_ms(), start)
         self.calls += took
         self.slowest = max(self.slowest, took)

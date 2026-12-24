@@ -9,6 +9,7 @@ import {
   type Impact,
   type Mode,
   type Telemetry,
+  speedFrom,
 } from '@robos/protocol'
 import { impact, rumble, suspended, type RobotAdapter } from '@robos/shared'
 import type { RobotSession } from './link'
@@ -41,6 +42,18 @@ type Settings = {
   threshold: number
   power: EffectivePower
   sample(now: number): Telemetry
+}
+
+// The mBot2's tyre in metres, from a parts list that names it 64 × 16 mm. EM_get_speed is
+// taken as revolutions per minute. Makeblock's reference states neither, so the speed is
+// approximate until it has been checked on the floor.
+const tyre = 0.064
+// The robot's speed over ground from its two encoders. The sign of a motor's reading is not
+// documented either, so the direction comes from the power each wheel was given.
+export function groundSpeed([left, right]: readonly number[], motors: readonly [number, number]) {
+  const signed = (rpm: number, power: number) => Math.abs(rpm) * (power < 0 ? -1 : 1)
+  const rpm = Math.abs(signed(left, motors[0]) + signed(right, motors[1])) / 2
+  return Math.round((rpm / 60) * Math.PI * tyre * 100) / 100
 }
 
 // Drives the real mBot2 over the robot link. The server holds the lease, the command
@@ -179,7 +192,10 @@ export class PhysicalRobotAdapter implements RobotAdapter {
       runtime: null,
       lastHeartbeat: session?.latest?.time ?? null,
       signal: null,
-      speed: null,
+      speed:
+        latest && r.encoderSpeeds && session!.program >= speedFrom
+          ? groundSpeed(r.encoderSpeeds, latest.motors)
+          : null,
       light: r.light ?? null,
       left: latest ? latest.motors[0] / 100 : null,
       right: latest ? latest.motors[1] / 100 : null,

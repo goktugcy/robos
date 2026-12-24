@@ -182,7 +182,7 @@ export function Feed({ s, pilot = false }: { s: State; pilot?: boolean }) {
           </div>
           {pilot && (
             <div className="hud mono">
-              {s.speed?.toFixed(2) ?? '—'} m/s　{s.distance ?? '—'} cm　{s.heading ?? '—'}°
+              {pace(s).value} {pace(s).unit}　{s.distance ?? '—'} cm　{s.heading ?? '—'}°
             </div>
           )}
         </>
@@ -322,11 +322,27 @@ function Spark({ values, min, max }: { values: number[]; min: number; max: numbe
     </svg>
   )
 }
+// How fast the drive target moves, as a share of its top speed. A robot program that does not
+// report its speed live shows the power its motors are given instead.
+function pace(s: State) {
+  if (s.speed !== null)
+    return { label: 'speed', value: s.speed.toFixed(2), unit: 'm/s', share: s.speed / 0.6 }
+  if (s.left === null || s.right === null) return { label: 'speed', value: '—', unit: 'm/s', share: 0 }
+  const power = Math.max(Math.abs(s.left), Math.abs(s.right))
+  return {
+    label: 'motorPower',
+    value: String(Math.round(power * 100)),
+    unit: '%',
+    share: power / 0.6,
+  }
+}
 export function Metrics({ s }: { s: State }) {
   const history = useLive((x) => x.history)
   const view = sensorView(s)
   const real = view.source !== 'simulation'
   const source = sampleSource(s)
+  const speed = pace(s),
+    share = Math.min(1, speed.share)
   // The runtime estimate models the simulated load, so it is hidden for a real battery.
   const minutes = s.runtime
   return (
@@ -372,10 +388,10 @@ export function Metrics({ s }: { s: State }) {
       <Link to="/pilot" className="panel metric sky">
         <h3>
           <Gauge />
-          {t('speed')}
+          {t(speed.label)}
         </h3>
         <strong>
-          {s.speed?.toFixed(2) ?? '—'} <small>m/s</small>
+          {speed.value} <small>{speed.unit}</small>
         </strong>
         <svg className="gauge" viewBox="0 0 100 64">
           {Array.from({ length: 29 }, (_, i) => (
@@ -383,18 +399,18 @@ export function Metrics({ s }: { s: State }) {
               key={i}
               d="M50 4v9"
               strokeWidth="2.8"
-              stroke={i <= Math.round(((s.speed ?? 0) / 0.6) * 28) ? 'currentColor' : '#35404e'}
+              stroke={i <= Math.round(share * 28) ? 'currentColor' : '#35404e'}
               transform={'rotate(' + (i * 7.5 - 105) + ' 50 51)'}
             />
           ))}
           <path
             fill="currentColor"
             d="M46 51l4-34 4 34z"
-            transform={'rotate(' + (((s.speed ?? 0) / 0.6) * 210 - 105) + ' 50 51)'}
+            transform={'rotate(' + (share * 210 - 105) + ' 50 51)'}
           />
           <circle cx="50" cy="51" r="5" fill="currentColor" />
         </svg>
-        <p>{t(s.speed === null ? 'unavailable' : s.left || s.right ? 'moving' : 'idle')}</p>
+        <p>{t(speed.value === '—' ? 'unavailable' : s.left || s.right ? 'moving' : 'idle')}</p>
       </Link>
       <Link to="/sensors" className="panel metric cyan">
         <h3>

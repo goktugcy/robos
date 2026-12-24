@@ -150,8 +150,13 @@ test('administrator creates the robot program, the robot pairs and drives from P
     // The real robot drives on while the page changes, and stops when the key is let go.
     await page.locator('nav a[href="/outputs"]').click()
     await expect(page.locator('.driveDock .realTarget')).toHaveText('mBot2')
+    // The overview shows the speed from the wheel encoders, and zero again after the stop.
+    await page.locator('nav a[href="/"]').click()
+    const speed = page.locator('.metric', { hasText: 'Speed' }).locator('strong')
+    await expect(speed).toHaveText('0.25 m/s')
     const moving = events.length
     await page.keyboard.up('w')
+    await expect(speed).toHaveText('0.00 m/s')
     await expect.poll(() => events.slice(moving).some((e) => e[0] === 'stop')).toBe(true)
     await page.locator('nav a[href="/pilot"]').click()
     await expect(page.getByText('You', { exact: true })).toBeVisible()

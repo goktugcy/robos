@@ -71,6 +71,8 @@ export const linkStates = ['ok', 'watchdog', 'obstacle', 'latch'] as const
 export type LinkState = (typeof linkStates)[number]
 // From version 23 the robot program plays sounds on the CyberPi's speaker.
 export const soundFrom = 23
+// From version 28 it reads the wheel speeds often enough while driving to show them live.
+export const speedFrom = 28
 // Makeblock's preset sounds for cyberpi.audio.play, without the names that hold a space.
 export const robotSounds = [
   'hello',

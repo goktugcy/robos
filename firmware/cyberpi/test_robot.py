@@ -24,14 +24,18 @@ class Hardware:
         self.shake = 0
         # When set, the shake strength while the wheels turn, as if driving over a bump.
         self.knock = knock
+        self.speeds = (0, 0)
 
     def drive(self, left, right):
         self.calls.append(("power", left, right))
+        # Two revolutions a minute per percent, as a made-up motor.
+        self.speeds = (2 * left, 2 * right)
         if self.knock is not None:
             self.shake = self.knock if left or right else 0
 
     def halt(self):
         self.calls.append(("stop",))
+        self.speeds = (0, 0)
         if self.knock is not None:
             self.shake = 0
 
@@ -74,7 +78,7 @@ class Hardware:
             drive_power=lambda left, right: hw.drive(left, right),
             EM_stop=lambda port: hw.halt(),
             EM_get_angle=lambda port: 1234567 * port,
-            EM_get_speed=lambda port: 0,
+            EM_get_speed=lambda port: hw.speeds[port - 1],
         )
         return {"cyberpi": board, "mbuild": sensors, "mbot2": motors}
 
@@ -314,7 +318,7 @@ class TestRobot(unittest.TestCase):
         body = self.wire.sent[-1]
         self.assertRegex(
             body,
-            r"^I\|3\|v27 up=6 last=silent-3012ms n=13 sh=0 gap=\d+ win=5001 rx=0 tx=0 io=\d+ max=\d+ mo=0$",
+            r"^I\|3\|v28 up=6 last=silent-3012ms n=13 sh=0 gap=\d+ win=5001 rx=0 tx=0 io=\d+ max=\d+ mo=0$",
         )
         self.assertLessEqual(len(body.split("|")[2]), 96)
 
@@ -350,6 +354,23 @@ class TestRobot(unittest.TestCase):
         self.assertGreaterEqual(names.count("sweep"), 6)
         self.assertEqual(self.driver.sensors.battery(), "76")
         self.assertEqual(self.driver.sensors.values()[3], "80")
+
+    def test_driving_reads_the_wheel_speeds_every_other_sweep_turn(self):
+        sensors = self.driver.sensors
+        names = [sensors.tick(True) for _ in range(6)]
+        self.assertEqual(names[::2], ["encoderSpeeds"] * 3)
+        self.assertNotIn("encoderSpeeds", names[1::2])
+        # Both wheels are read in turn, so the group is complete after two readings.
+        self.assertEqual(sensors.values()[self.robot.SPEED_GROUP], "0,0")
+        self.assertEqual(self.robot.GROUPS[self.robot.SPEED_GROUP][0], "encoderSpeeds")
+        self.hw.drive(30, -30)
+        for _ in range(4):
+            sensors.tick(True)
+        self.assertEqual(sensors.values()[self.robot.SPEED_GROUP], "60,-60")
+        # At rest the plain sweep goes on where it was.
+        turn = sensors.turn
+        sensors.tick()
+        self.assertEqual(sensors.turn, turn + 1)
 
     def test_forward_driving_checks_the_range_between_readings(self):
         self.driver.handle(frame(self.robot, "D|1|30|30|250"), 1000)
@@ -407,7 +428,7 @@ class TestRobot(unittest.TestCase):
             robot.check()
         self.assertEqual(len(lines), 1)
         self.assertRegex(
-            lines[0], r"^RobOS check v27 mhz=\S+ free=\S+ lost=3 spin=100 sha=\d+us hmac=\d+us lock=\d+us$"
+            lines[0], r"^RobOS check v28 mhz=\S+ free=\S+ lost=3 spin=100 sha=\d+us hmac=\d+us lock=\d+us$"
         )
 
     def sent(self, kind):

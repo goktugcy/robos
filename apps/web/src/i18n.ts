@@ -86,6 +86,7 @@ aiService|AI service|YZ hizmeti
 battery|Battery|Pil
 runtime|Estimated runtime|Tahmini süre
 speed|Speed|Hız
+motorPower|Motor power|Motor gücü
 distance|Distance|Mesafe
 latency|Latency|Gecikme
 signal|Wi-Fi signal|Wi-Fi sinyali

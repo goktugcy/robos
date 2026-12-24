@@ -78,6 +78,10 @@ When the robot stops in front of an obstacle while driving forward, or feels a k
 
 From robot program version 23 the robot plays sounds on the CyberPi's speaker. The **Speaker** card on **Lights, sound, screen** plays one of Makeblock's preset sounds, such as `hello`, `wow` or `level-up`, or a short 880 Hz beep. Only administrators can play sounds. The server sends `A|seq|sound|name|volume` or `A|seq|tone|hertz|volume`, with **Speaker volume** as the volume. The server sends nothing while that volume is 0 or the power mode has no sound. The robot sets the volume only when it changes. It calls `cyberpi.audio.play(name)` or `cyberpi.audio.play_tone(hertz, 0.2)`, one call per loop turn, and only while the wheels stand still. A newer sound replaces one still waiting. Makeblock documents that `play_until` waits for the sound to end, which implies `play` does not; it does not say whether `play_tone` waits. Preset names that contain a space are left out. The user confirmed on the robot, with version 24, that sounds play.
 
+## Speed
+
+**Overview** and the camera picture show the mBot2's speed from its two wheel encoders, from robot program version 28. While the wheels turn, and for 0.8 s after, every other value the robot reads is one wheel's speed, so each wheel comes round about once a second without extra calls. The server averages both wheels, taking the direction from the motor power; turning on the spot is 0 m/s. The conversion assumes a 64 mm tyre and that `EM_get_speed` returns revolutions per minute. Neither is confirmed by Makeblock's reference, so compare it once with a measured metre. Older programs read each wheel only every six seconds or so; the gauge then shows the motor power in percent.
+
 ## Program updates
 
 New versions go onto the robot with mBlock: choose **Update robot program**, then upload the file in Upload mode. The pairing stays. The card shows when a newer version is ready.
@@ -190,6 +194,10 @@ Robot ileri giderken bir engelin önünde durduğunda ya da bir darbe hissettiğ
 ## Ses
 
 Robot programının 23. sürümünden itibaren robot CyberPi'nin hoparlöründen ses çalar. **Işık, ses ve ekran** sayfasındaki **Hoparlör** kartı Makeblock'un hazır seslerinden birini (`hello`, `wow` ya da `level-up` gibi) veya kısa bir 880 Hz bip çalar. Ses çalmayı yalnızca yöneticiler başlatabilir. Sunucu `A|seq|sound|ad|ses` ya da `A|seq|tone|hertz|ses` gönderir; ses seviyesi **Hoparlör sesi** ayarından gelir. Ayar 0 ise ya da güç modunda ses kapalıysa sunucu hiçbir şey göndermez. Robot ses seviyesini yalnızca değiştiğinde ayarlar. `cyberpi.audio.play(ad)` ya da `cyberpi.audio.play_tone(hertz, 0.2)` çağrısını döngü adımı başına bir çağrı olarak yapar ve yalnızca tekerlekler dururken çalar. Bekleyen bir sesin yerini daha yeni bir ses alır. Makeblock, `play_until` çağrısının ses bitene kadar beklediğini yazar; buradan `play` çağrısının beklemediği anlaşılır. `play_tone` çağrısının bekleyip beklemediği belirtilmemiştir. Adında boşluk olan hazır sesler listeye alınmadı. Kullanıcı seslerin 24. sürümle robotta çaldığını doğruladı.
+
+## Hız
+
+**Genel bakış** ve kamera görüntüsü, robot programının 28. sürümünden itibaren mBot2'nin hızını iki teker enkoderinden gösterir. Tekerlekler dönerken ve durduktan sonraki 0,8 saniyede robotun okuduğu her iki değerden biri bir tekerin hızıdır; böylece ek çağrı yapılmadan her tekere yaklaşık saniyede bir sıra gelir. Sunucu iki tekerin ortalamasını alır, yönü motor gücünden belirler; olduğu yerde dönüşte hız 0 m/s'dir. Dönüşüm, lastik çapını 64 mm ve `EM_get_speed` değerini dakikadaki devir sayar. Makeblock belgesi ikisini de doğrulamıyor; bu yüzden değeri bir kez ölçülmüş bir metreyle karşılaştırın. Eski programlar her tekeri yaklaşık altı saniyede bir okur; gösterge o zaman motor gücünü yüzde olarak gösterir.
 
 ## Program güncelleme
 
