@@ -1,17 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Link } from 'react-router-dom'
 import {
-  ArrowRight,
   Camera,
   Check,
-  ChevronRight,
   CircuitBoard,
   Copy,
   Eye,
   EyeOff,
   KeyRound,
-  Link2,
   LoaderCircle,
   Maximize,
   Plug,
@@ -44,22 +40,6 @@ function modelName(m: DeviceModel) {
 }
 function reload() {
   return Promise.all([registry, archive].map((k) => client.invalidateQueries({ queryKey: [k] })))
-}
-export function PairingLink() {
-  return (
-    <Link className="panel benchLink" to="/devices">
-      <div className="benchIcon">
-        <Link2 />
-      </div>
-      <div>
-        <h2>{t('devices')}</h2>
-        <p>{t('devicesHelp')}</p>
-      </div>
-      <span className="textlink ml-auto">
-        {t('manageDevices')} <ArrowRight size={16} />
-      </span>
-    </Link>
-  )
 }
 function Ticket({ ticket, model }: { ticket: Invitation; model: DeviceModel }) {
   const [visible, show] = useState(false),
@@ -367,10 +347,6 @@ export function Pairing() {
           <h2>{t('readOnly')}</h2>
           <p>{t('separateDevices')}</p>
         </div>
-        <Link to="/hardware" className="textlink">
-          {t('simControls')}
-          <ChevronRight size={16} />
-        </Link>
       </div>
       <div className={cam?.pairedAt ? 'benchLive' : ''}>
         {cam?.pairedAt && <Preview key={cam.id} camera={cam} data={data} />}

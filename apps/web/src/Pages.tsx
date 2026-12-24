@@ -1,51 +1,37 @@
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, Navigate } from 'react-router-dom'
 import { get, request, type Endpoints } from '@robos/sdk'
-import {
-  lineLights,
-  robotSounds,
-  role,
-  sensorView,
-  screens,
-  soundFrom,
-  type Action,
-  type LineLight,
-  type RobotSound,
-  type Change,
-  type Measurements,
-  type State,
-  type User,
-} from '@robos/protocol'
-import { suspended, percentile, screenLines } from '@robos/shared'
+import { role, sensorView, type Action, type Measurements, type State, type User } from '@robos/protocol'
+import { suspended, percentile } from '@robos/shared'
 import { Button } from '@robos/ui'
 import {
   Activity,
   Bot,
-  Cpu,
+  Clock3,
   Download,
   Languages,
-  Lightbulb,
-  Monitor,
   Plus,
   Radio,
-  Save,
   Server,
+  SlidersHorizontal,
   Sparkles,
+  TriangleAlert,
+  UserPlus,
   Users,
-  Volume2,
-  Speaker,
+  Video,
 } from 'lucide-react'
-import { Feed, Health, Telemetry, ActivityLog, Tag, SourceTag } from './Dashboard'
+import { Feed, Telemetry, ActivityLog, Tag, SourceTag } from './Dashboard'
 import { Reading } from './CyberPi'
-import { Pairing, PairingLink } from './Pairing'
+import { Pairing } from './Pairing'
+import { Flag, NumberBox, Pair } from './Fields'
+import { Outputs } from './Outputs'
 import { RobotLink } from './RobotLink'
 import { Clips } from './Library'
 import { Rules } from './Rules'
 import { VisionPanel } from './VisionPanel'
 import { Power } from './Power'
 import { Lines } from './Pilot'
-import { Range } from './Range'
 import i18n, { t } from './i18n'
 import { useLive, attempt, configure, bytes, timeOf, client, download, usable } from './store'
 type Props = { s: State; user: User; page: string }
@@ -69,132 +55,86 @@ function useData<K extends keyof Endpoints>(key: K, interval = 10000) {
 function update(key: string, p: Promise<unknown>) {
   return attempt(p.then(() => client.invalidateQueries({ queryKey: [key] })))
 }
-function Pair({ label, children }: { label: string; children: ReactNode }) {
+// Values and faults of the simulator. The stop distance also applies to the mBot2, so it is a
+// drive setting on Pilot.
+function Simulator({ s }: { s: State }) {
   return (
-    <div>
-      <span>{t(label)}</span>
-      <b className="font-medium text-right">{children}</b>
-    </div>
-  )
-}
-function Flag({
-  label,
-  value,
-  toggle,
-}: {
-  label: string
-  value: boolean
-  toggle: (value: boolean) => void
-}) {
-  return (
-    <label className="check">
-      <input type="checkbox" checked={value} onChange={(e) => toggle(e.target.checked)} />
-      {t(label)}
-    </label>
-  )
-}
-function NumberBox({
-  label,
-  value,
-  min,
-  max,
-  unit,
-  save,
-}: {
-  label: string
-  value: number
-  min: number
-  max: number
-  unit: string
-  save: (n: number) => void
-}) {
-  const [v, set] = useState(value)
-  return (
-    <form
-      className="flex items-end gap-3"
-      onSubmit={(e) => {
-        e.preventDefault()
-        save(v)
-      }}
-    >
-      <label className="flex-1 min-w-0">
-        {t(label)} ({unit})
-        <input
-          min={min}
-          max={max}
-          type="number"
-          required
-          value={v}
-          onChange={(e) => set(Number(e.target.value))}
-        />
-      </label>
-      <Button aria-label={t('save') + ' ' + t(label)} disabled={value === v}>
-        <Save size={17} />
-      </Button>
-    </form>
-  )
-}
-function Hardware({ s, user }: { s: State; user: User }) {
-  return (
-    <div className="dashboard">
+    <div className="cards">
       <section className="panel form">
         <h2>
-          <Cpu />
-          {t('simControls')}
+          <SlidersHorizontal />
+          {t('simValues')}
         </h2>
         <p>{t('unverified')}</p>
-        {user.role === 'admin' && (
-          <>
-            <NumberBox
-              label="battery"
-              value={s.battery}
-              min={0}
-              max={100}
-              unit="%"
-              save={(battery) => void configure({ battery })}
-            />
-            <NumberBox
-              label="latency"
-              value={s.delay}
-              min={0}
-              max={500}
-              unit="ms"
-              save={(latency) => void configure({ latency })}
-            />
-            <NumberBox
-              label="threshold"
-              value={s.threshold}
-              min={10}
-              max={100}
-              unit="cm"
-              save={(threshold) => void configure({ threshold })}
-            />
-            <h2>{t('simulate')}</h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {s.mode !== 'independent' && (
-                <Flag
-                  label="disconnect"
-                  value={!s.online}
-                  toggle={(value) => void configure({ online: !value })}
-                />
-              )}
-              <Flag
-                label="fault"
-                value={!s.camera}
-                toggle={(value) => void configure({ camera: !value })}
-              />
-              <Flag
-                label="obstacle"
-                value={s.obstacle}
-                toggle={(obstacle) => void configure({ obstacle })}
-              />
-              <Flag label="stale" value={s.stale} toggle={(stale) => void configure({ stale })} />
-            </div>
-          </>
-        )}
+        <NumberBox
+          label="battery"
+          value={s.battery}
+          min={0}
+          max={100}
+          unit="%"
+          save={(battery) => void configure({ battery })}
+        />
+        <NumberBox
+          label="latency"
+          value={s.delay}
+          min={0}
+          max={500}
+          unit="ms"
+          save={(latency) => void configure({ latency })}
+        />
       </section>
-      <Health s={s} />
+      <section className="panel form">
+        <h2>
+          <TriangleAlert />
+          {t('simulate')}
+        </h2>
+        <p>{t('simulateHelp')}</p>
+        {s.mode !== 'independent' && (
+          <Flag
+            label="disconnect"
+            value={!s.online}
+            toggle={(value) => void configure({ online: !value })}
+          />
+        )}
+        <Flag label="fault" value={!s.camera} toggle={(value) => void configure({ camera: !value })} />
+        <Flag label="obstacle" value={s.obstacle} toggle={(obstacle) => void configure({ obstacle })} />
+        <Flag label="stale" value={s.stale} toggle={(stale) => void configure({ stale })} />
+      </section>
     </div>
+  )
+}
+// The picture beside the state of everything that works on it, with the recordings below.
+function CameraPage({ s, admin }: { s: State; admin: boolean }) {
+  const states: Record<string, boolean> = {
+    camera: s.camera,
+    recorder: s.recorder,
+    vision: !!s.vision,
+  }
+  return (
+    <>
+      <div className="dashboard drive">
+        <div>
+          <Feed s={s} pilot />
+          <p className="help">{t('testFeed')}</p>
+        </div>
+        <section className="panel rows">
+          <h2>
+            <Video />
+            {t('camStatus')}
+          </h2>
+          {Object.entries(states).map(([label, on]) => (
+            <Pair key={label} label={label}>
+              <Tag on={on}>{t(on ? 'ready' : 'disabled')}</Tag>
+            </Pair>
+          ))}
+          <Pair label="frameRate">{s.fps} FPS</Pair>
+          <Link to="/power" className="textlink mt-4">
+            {t('power')}
+          </Link>
+        </section>
+      </div>
+      <Clips admin={admin} />
+    </>
   )
 }
 function Settings({ admin }: { admin: boolean }) {
@@ -245,6 +185,10 @@ function Accounts() {
         ))}
       </section>
       <form className="panel form" onSubmit={add}>
+        <h2>
+          <UserPlus />
+          {t('addUser')}
+        </h2>
         <label>
           {t('name')}
           <input required name="name" minLength={2} maxLength={32} />
@@ -261,7 +205,7 @@ function Accounts() {
             maxLength={128}
           />
         </label>
-        <select aria-label={t('users')} name="role" defaultValue="viewer">
+        <select aria-label={t('role')} name="role" defaultValue="viewer">
           {role.options.map((r) => (
             <option key={r} value={r}>
               {t(r)}
@@ -276,236 +220,9 @@ function Accounts() {
     </div>
   )
 }
-// The quad RGB sensor's fill light under the mBot2 has red, green and blue LEDs.
-const lineSwatch: Record<LineLight, string> = {
-  off: '#273444',
-  red: '#ef4444',
-  green: '#22c55e',
-  blue: '#3b82f6',
-}
-function RobotLights({ s, disabled }: { s: State; disabled: boolean }) {
-  const [eyes, setEyes] = useState(s.eyeLight),
-    [line, setLine] = useState(s.lineLight)
-  return (
-    <fieldset className="panel form" disabled={disabled} aria-labelledby="robot-lights">
-      <h2 id="robot-lights">
-        <Lightbulb />
-        {t('robotLights')}
-      </h2>
-      <p>{t('robotLightsHelp')}</p>
-      <div className="robotLights" aria-hidden="true">
-        <span className="robotEyes">
-          {[0, 1].map((i) => (
-            <i key={i} style={{ opacity: 0.12 + (0.88 * s.eyeLight) / 100 }} />
-          ))}
-        </span>
-        <span
-          className="underglow"
-          style={{
-            background: lineSwatch[s.lineLight],
-            boxShadow: s.lineLight === 'off' ? 'none' : '0 0 16px ' + lineSwatch[s.lineLight],
-          }}
-        />
-      </div>
-      <Range label={t('eyeLight')} value={eyes} update={setEyes} />
-      <div role="radiogroup" aria-label={t('lineLight')} className="swatches">
-        <span>{t('lineLight')}</span>
-        {lineLights.map((c) => (
-          <button
-            key={c}
-            type="button"
-            role="radio"
-            aria-checked={line === c}
-            onClick={() => setLine(c)}
-          >
-            <i style={{ background: lineSwatch[c] }} />
-            {t('line' + c[0]!.toUpperCase() + c.slice(1))}
-          </button>
-        ))}
-      </div>
-      <Button variant="primary" onClick={() => void configure({ eyeLight: eyes, lineLight: line })}>
-        {t('save')}
-      </Button>
-    </fieldset>
-  )
-}
-// The CyberPi's speaker on the paired mBot2, from robot program version 23. It plays at the
-// saved volume once the wheels stand still.
-function RobotSpeaker({ s, disabled }: { s: State; disabled: boolean }) {
-  const [sound, setSound] = useState<(typeof robotSounds)[number]>('hello')
-  const running = Number(/^robot(\d+)-/.exec(s.robot.firmware ?? '')?.[1] ?? 0)
-  const ready = s.robot.online && running >= soundFrom && !!s.volume
-  const help = !s.robot.online
-    ? 'robotOffline'
-    : running < soundFrom
-      ? 'soundNeedsProgram'
-      : s.volume
-        ? 'robotSpeakerHelp'
-        : 'muted'
-  const play = (body: RobotSound) => void attempt(request('/robot/sound', body))
-  return (
-    <fieldset className="panel form" disabled={disabled} aria-labelledby="robot-speaker">
-      <h2 id="robot-speaker">
-        <Speaker />
-        {t('robotSpeaker')}
-      </h2>
-      <p>{t(help)}</p>
-      <label>
-        {t('robotSound')}
-        <select value={sound} onChange={(e) => setSound(e.target.value as (typeof robotSounds)[number])}>
-          {robotSounds.map((name) => (
-            <option key={name} value={name}>
-              {name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <Button variant="primary" disabled={!ready} onClick={() => play({ sound })}>
-        <Volume2 size={16} />
-        {t('playOnRobot')}
-      </Button>
-      <Button disabled={!ready} onClick={() => play({ tone: 880 })}>
-        {t('toneOnRobot')}
-      </Button>
-    </fieldset>
-  )
-}
-function Devices({ page, s, user }: Props) {
-  const [color, setColor] = useState(s.lights),
-    [text, setText] = useState(s.display),
-    [screen, setScreen] = useState(s.screen)
-  const blocked =
-    page === 'lighting' ? !s.power.lighting : page === 'audio' ? !s.power.sound : !s.power.brightness
-  const disabled = user.role !== 'admin' || blocked || !usable(s)
-  const controls = (body: Change) => (
-    <Button disabled={disabled} variant="primary" onClick={() => void configure(body)}>
-      {t('save')}
-    </Button>
-  )
-  function play() {
-    const audio = new AudioContext(),
-      tone = audio.createOscillator(),
-      gain = audio.createGain()
-    gain.gain.value = s.volume / 800
-    tone.connect(gain)
-    gain.connect(audio.destination)
-    tone.start()
-    tone.stop(audio.currentTime + 0.24)
-    tone.onended = () => void audio.close()
-  }
-  return (
-    <div className="dashboard">
-      <fieldset className="panel form" disabled={disabled}>
-        {blocked && <p>{t('powerBlocked')}</p>}
-        {page === 'lighting' && (
-          <>
-            <h2>
-              <Lightbulb />
-              {t('lights')}
-            </h2>
-            <p>{t('lightsHelp')}</p>
-            <div className="flex gap-4 py-4 justify-center">
-              {[1, 2, 3, 4, 5].map((n) => (
-                <div
-                  key={n}
-                  className="led"
-                  style={{ background: s.lights, boxShadow: '0 0 15px ' + s.lights }}
-                />
-              ))}
-            </div>
-            <label>
-              {t('color')} · {color}
-              <input type="color" value={color} onChange={(e) => setColor(e.target.value)} />
-            </label>
-            {controls({ lights: color })}
-            <Button
-              onClick={() => {
-                setColor('#000000')
-                void configure({ lights: '#000000' })
-              }}
-            >
-              {t('lightsOff')}
-            </Button>
-          </>
-        )}
-        {page === 'audio' && (
-          <>
-            <h2>
-              <Volume2 />
-              {t('audio')}
-            </h2>
-            <NumberBox
-              label="volume"
-              min={0}
-              max={100}
-              unit="%"
-              value={s.volume}
-              save={(volume) => void configure({ volume })}
-            />
-            <Button disabled={!s.volume} onClick={play}>
-              {t('tone')}
-            </Button>
-          </>
-        )}
-        {page === 'display' && (
-          <>
-            <h2>
-              <Monitor />
-              CyberPi
-            </h2>
-            <p>{t('screenHelp')}</p>
-            <div className="screen" style={{ filter: 'brightness(' + s.power.brightness + '%)' }}>
-              <div>
-                {screenLines(screen, text, { battery: sensorView(s).battery, mode: s.mode }).map(
-                  (line, i) => (
-                    <div key={i}>{line}</div>
-                  ),
-                )}
-              </div>
-            </div>
-            <div role="radiogroup" aria-label={t('screenShows')} className="swatches">
-              <span>{t('screenShows')}</span>
-              {screens.map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  role="radio"
-                  aria-checked={screen === m}
-                  onClick={() => setScreen(m)}
-                >
-                  {t('screen' + m[0].toUpperCase() + m.slice(1))}
-                </button>
-              ))}
-            </div>
-            <label>
-              {t('text')}
-              <input
-                value={text}
-                maxLength={80}
-                disabled={screen !== 'text'}
-                onChange={(e) => setText(e.target.value)}
-              />
-            </label>
-            {controls({ screen, display: text })}
-            <Button
-              onClick={() => {
-                setText('')
-                void configure({ display: '' })
-              }}
-            >
-              {t('clear')}
-            </Button>
-          </>
-        )}
-      </fieldset>
-      {page === 'lighting' && <RobotLights s={s} disabled={disabled} />}
-      {page === 'audio' && s.robot.paired && <RobotSpeaker s={s} disabled={disabled} />}
-      <Health s={s} />
-    </div>
-  )
-}
 function Report({ s }: { s: State }) {
   const data = useData('/diagnostics', 3000),
+    events = useData('/events', 3000),
     rtt = useLive((x) => x.rtt),
     beats = useLive((x) => x.beats)
   const exportData = () => {
@@ -562,12 +279,17 @@ function Report({ s }: { s: State }) {
               <Tag on={active}>{t(active ? 'online' : 'disconnected')}</Tag>
             </Pair>
           ))}
-          <Link to="/events" className="textlink mt-4">
-            {t('events')}
-          </Link>
         </section>
       </div>
-      <Telemetry />
+      <section className="panel">
+        <div className="panelHead">
+          <h2>
+            <Clock3 />
+            {t('events')}
+          </h2>
+        </div>
+        <ActivityLog events={events || []} />
+      </section>
     </>
   )
 }
@@ -664,26 +386,14 @@ function Assistant({ admin, s }: { admin: boolean; s: State }) {
     </>
   )
 }
-function Events() {
-  const events = useData('/events', 2000)
-  return (
-    <section className="panel">
-      <ActivityLog events={events || []} />
-    </section>
-  )
-}
 export default function Pages(props: Props) {
   const { page, s, user } = props,
     admin = user.role === 'admin'
   switch (page) {
     case 'hardware':
-      return (
-        <>
-          <RobotLink s={s} />
-          {admin && <PairingLink />}
-          <Hardware {...props} />
-        </>
-      )
+      return <RobotLink s={s} />
+    case 'simulator':
+      return admin ? <Simulator s={s} /> : <Navigate to="/" replace />
     case 'devices':
       return admin ? (
         <>
@@ -691,21 +401,12 @@ export default function Pages(props: Props) {
           <Clips admin bench />
         </>
       ) : (
-        <Navigate to="/hardware" replace />
+        <Navigate to="/" replace />
       )
     case 'settings':
       return <Settings admin={admin} />
     case 'camera':
-      return (
-        <div className="single">
-          <Feed s={s} pilot />
-          <p className="help">{t('testFeed')}</p>
-        </div>
-      )
-    case 'recordings':
-      return <Clips admin={admin} />
-    case 'events':
-      return <Events />
+      return <CameraPage s={s} admin={admin} />
     case 'assistant':
       return <Assistant admin={admin} s={s} />
     case 'automations':
@@ -715,7 +416,6 @@ export default function Pages(props: Props) {
     case 'sensors':
       return (
         <>
-          {admin && <PairingLink />}
           {s.hardware ? (
             <section className="panel rows liveSensors">
               <div>
@@ -760,15 +460,23 @@ export default function Pages(props: Props) {
       )
     case 'power':
       return <Power s={s} admin={admin} />
+    case 'outputs':
+      return (
+        <Outputs
+          key={s.mode + s.power.brightness + s.power.lighting + s.power.sound}
+          s={s}
+          user={user}
+        />
+      )
+    // Addresses from before the pages were merged.
+    case 'recordings':
+      return <Navigate to="/camera" replace />
+    case 'events':
+      return <Navigate to="/diagnostics" replace />
     case 'lighting':
     case 'audio':
     case 'display':
-      return (
-        <Devices
-          key={page + s.mode + String(s.power.brightness) + String(s.power.lighting)}
-          {...props}
-        />
-      )
+      return <Navigate to="/outputs" replace />
     default:
       return <Navigate to="/" replace />
   }

@@ -9,7 +9,7 @@ import swaggerUI from '@fastify/swagger-ui'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { mkdirSync, existsSync, readFileSync } from 'node:fs'
 import { networkInterfaces } from 'node:os'
-import { readFile, writeFile, unlink } from 'node:fs/promises'
+import { writeFile, unlink } from 'node:fs/promises'
 import { resolve, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isDeepStrictEqual } from 'node:util'
@@ -22,6 +22,7 @@ import {
   expiryMs,
   robotId,
   robotModel,
+  robotNetwork,
   robotSounds,
   lineLights,
   type LineLight,
@@ -41,7 +42,6 @@ import {
   type Hardware,
   type Level,
   type RobotStatus,
-  type RobotUpdate,
   type State,
 } from '@robos/protocol'
 import { SimulatedCameraAdapter, SimulatedRobotAdapter } from '@robos/simulator'
@@ -52,7 +52,8 @@ import { Control } from './control'
 import { deviceGateway } from './devices'
 import { Vision } from './vision'
 import { Rules, savedRules } from './rules'
-import { gaveWay, robotLink, type RobotLink } from './link'
+import { robotLink, type RobotLink } from './link'
+import { secrets } from './secrets'
 import { DriveSwitch, PhysicalRobotAdapter } from './physical'
 import { screenLines, suspended } from '@robos/shared'
 const root = fileURLToPath(new URL('../../../', import.meta.url))
@@ -66,8 +67,6 @@ export async function createServer(
     media?: string
     // The robot link listener. Without it the real robot cannot connect.
     robot?: { host: string; port: number }
-    // The robot program the panel installs over the link, firmware/cyberpi/robot.py.
-    program?: string
   } = {},
 ) {
   const data = resolve(options.data || join(root, 'data-' + (process.getuid?.() ?? 'local')))
@@ -187,8 +186,7 @@ export async function createServer(
     robotSeen: number | null = null,
     robotInfo: string | null = null,
     robotAddress: string | null = null,
-    robotDrop: RobotStatus['drop'] = null,
-    robotUpdate: RobotUpdate | null = null
+    robotDrop: RobotStatus['drop'] = null
   async function refreshRobot() {
     const rows = await store.devices.list(robotId)
     robotRow = rows.find((row) => row.model === robotModel) ?? null
@@ -199,15 +197,6 @@ export async function createServer(
       latest = physical.latest(now)
     if (session?.latest) robotSeen = session.latest.time
     if (session?.address) robotAddress = session.address
-    // The previous program is back and says why the installed version gave way. That can
-    // also come after the version was installed and ran for a while.
-    const why = robotUpdate && session ? gaveWay(session.info, robotUpdate.version) : null
-    if (robotUpdate && why && session!.program < robotUpdate.version && robotUpdate.reason !== why) {
-      robotUpdate.state = 'failed'
-      robotUpdate.reason = why
-      robotUpdate.time = now
-      log('robotUpdateFailed', 'warning', 'v' + robotUpdate.version + ' · ' + robotUpdate.reason)
-    }
     return {
       paired: !!robotRow?.pairedAt,
       pending: !!robotRow && !robotRow.pairedAt && (robotRow.expires ?? 0) > now,
@@ -219,7 +208,6 @@ export async function createServer(
       address: robotAddress,
       info: session?.info ?? robotInfo,
       drop: robotDrop,
-      update: robotUpdate,
     }
   }
   // A paired mBot2 is the real sensor source, also while the simulator is the drive target.
@@ -402,20 +390,13 @@ export async function createServer(
       .filter((i) => i && i.family === 'IPv4' && !i.internal)
       .map((i) => i!.address)
   }
-  const robotAdmin = { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }
-  // The robot program in this server's own files, without any settings filled in, so no
-  // Wi-Fi password or invitation ever leaves the server with it.
-  const programFile = options.program ?? join(root, 'firmware/cyberpi/robot.py')
-  async function robotProgram() {
-    const source = await readFile(programFile)
-    const text = source.toString('utf8')
-    const empty = ['WIFI_SSID', 'WIFI_PASSWORD', 'SERVER_HOST', 'INVITE_ID', 'INVITE'].every((name) =>
-      new RegExp('^' + name + ' = ""$', 'm').test(text),
-    )
-    const version = Number(/^VERSION = "(\d+)"$/m.exec(text)?.[1] ?? 0)
-    if (!empty || !version) throw new Error('Robot program template changed shape')
-    return { version, source }
+  // The robot's Wi-Fi network, encrypted in the database. Never logged.
+  const vault = secrets(join(data, 'secret.key'))
+  async function network() {
+    const sealed = await store.get<string | null>('robotNetwork', null)
+    return sealed ? (robotNetwork.safeParse(vault.open('robotNetwork', sealed)).data ?? null) : null
   }
+  const robotAdmin = { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }
   app.get(v + '/robot/link', async (req, res) => {
     if (req.account.role !== 'admin') return res.code(403).send({ error: 'denied' })
     await refreshRobot()
@@ -424,11 +405,28 @@ export async function createServer(
       port: link?.port ?? null,
       addresses: link ? addresses() : [],
       robotId: robotRow?.pairedAt ? robotRow.id : null,
-      program: await robotProgram().then(
-        (p) => p.version,
-        () => null,
-      ),
+      network: (await network())?.ssid ?? null,
     }
+  })
+  // The browser writes the network into the robot program, so only this route returns the
+  // password.
+  app.get(v + '/robot/network', robotAdmin, async (req, res) => {
+    if (req.account.role !== 'admin') return res.code(403).send({ error: 'denied' })
+    const saved = await network()
+    if (!saved) return res.code(404).send({ error: 'noNetwork' })
+    return res.header('cache-control', 'no-store').send(saved)
+  })
+  app.put(v + '/robot/network', robotAdmin, async (req, res) => {
+    if (req.account.role !== 'admin') return res.code(403).send({ error: 'denied' })
+    await store.set('robotNetwork', vault.seal('robotNetwork', robotNetwork.parse(req.body)))
+    log('networkSaved', 'info', req.account.name)
+    return { ok: true }
+  })
+  app.delete(v + '/robot/network', robotAdmin, async (req, res) => {
+    if (req.account.role !== 'admin') return res.code(403).send({ error: 'denied' })
+    await store.unset('robotNetwork')
+    log('networkForgotten', 'info', req.account.name)
+    return { ok: true }
   })
   app.post(v + '/robot/invitations', robotAdmin, async (req, res) => {
     if (req.account.role !== 'admin') return res.code(403).send({ error: 'denied' })
@@ -469,31 +467,6 @@ export async function createServer(
     log(row.pairedAt ? 'robotRevoked' : 'inviteCancelled', 'info', req.account.name + ' · ' + robotModel)
     control.publish()
     return { ok: true }
-  })
-  // Installs the server's robot program on the connected robot over the link. The robot
-  // restarts into it; the result shows in the robot status when it reconnects.
-  app.post(v + '/robot/program', robotAdmin, async (req, res) => {
-    if (req.account.role !== 'admin') return res.code(403).send({ error: 'denied' })
-    const session = link?.session
-    if (!session || session.closed) return res.code(409).send({ error: 'robotOffline' })
-    const { version, source } = await robotProgram()
-    const refused = session.install(version, source)
-    if (refused) return res.code(409).send({ error: refused })
-    // The robot restarts, so it leaves the drive first.
-    if (drive.target === robotModel) {
-      control.release('targetChanged')
-      drive.halt()
-      drive.target = 'simulator'
-    }
-    robotUpdate = session.update
-    session.onUpdate = (update) => {
-      if (update.state === 'failed')
-        log('robotUpdateFailed', 'warning', 'v' + version + ' · ' + update.reason)
-      control.publish()
-    }
-    log('robotUpdate', 'info', 'v' + version + ' · ' + req.account.name)
-    control.publish()
-    return res.code(202).send({ version, size: source.length })
   })
   // A sound on the CyberPi's speaker at the saved volume, unless the power mode is silent.
   app.post(
@@ -760,16 +733,6 @@ export async function createServer(
         } else {
           robotLights()
           robotScreen()
-          // After an update the robot comes back with the new version, or with its previous
-          // program if the new one did not start.
-          const session = link?.session
-          if (session && robotUpdate?.state === 'restarting') {
-            const done = session.program === robotUpdate.version
-            robotUpdate.state = done ? 'installed' : 'failed'
-            robotUpdate.reason = done ? null : 'fallback'
-            robotUpdate.time = Date.now()
-            log(done ? 'robotUpdated' : 'robotUpdateFailed', done ? 'ok' : 'warning', session.firmware)
-          }
         }
         void refreshRobot()
           .then(() => control.publish())

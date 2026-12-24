@@ -314,7 +314,7 @@ class TestRobot(unittest.TestCase):
         body = self.wire.sent[-1]
         self.assertRegex(
             body,
-            r"^I\|3\|v24 up=6 last=silent-3012ms n=13 sh=0 gap=\d+ win=5001 rx=0 tx=0 io=\d+ max=\d+ mo=0$",
+            r"^I\|3\|v27 up=6 last=silent-3012ms n=13 sh=0 gap=\d+ win=5001 rx=0 tx=0 io=\d+ max=\d+ mo=0$",
         )
         self.assertLessEqual(len(body.split("|")[2]), 96)
 
@@ -407,11 +407,20 @@ class TestRobot(unittest.TestCase):
             robot.check()
         self.assertEqual(len(lines), 1)
         self.assertRegex(
-            lines[0], r"^RobOS check v24 mhz=\S+ free=\S+ lost=3 spin=100 sha=\d+us hmac=\d+us lock=\d+us$"
+            lines[0], r"^RobOS check v27 mhz=\S+ free=\S+ lost=3 spin=100 sha=\d+us hmac=\d+us lock=\d+us$"
         )
 
     def sent(self, kind):
         return [text for text in self.wire.sent if text.startswith(kind + "|")]
+
+    def test_the_start_removes_what_wifi_updates_left_behind(self):
+        removed = []
+        with patch.object(self.robot, "remove", removed.append):
+            self.robot.tidy()
+        self.assertEqual(
+            removed,
+            ["/flash/robos_app.py", "/flash/robos_app.new", "/flash/robos_app.txt", "/flash/robos_main.txt"],
+        )
 
     def test_both_eyes_light_up(self):
         self.robot.eyes(100)
@@ -757,276 +766,10 @@ class TestSound(unittest.TestCase):
         self.assertEqual(self.driver.voice, [])
 
 
-NONCES = "a" * 32 + "|" + "b" * 32
-
-
-def update_mac(version, size, digest, key=KEY):
-    text = "|".join(["update", str(version), str(size), digest, NONCES])
-    return std.new(key, text.encode(), hashlib.sha256).hexdigest()
-
-
-class TestUpdate(unittest.TestCase):
-    def setUp(self):
-        self.hw = Hardware()
-        self.robot = load(self.hw)
-        self.robot.print = lambda *parts: None
-        self.folder = tempfile.TemporaryDirectory()
-        self.addCleanup(self.folder.cleanup)
-        for name, file in (("APP_FILE", "app.py"), ("NEW_FILE", "app.new"), ("APP_STATE", "app.txt")):
-            setattr(self.robot, name, os.path.join(self.folder.name, file))
-        self.wire = Wire()
-        self.wire.signer = self.robot.Signer(KEY)
-        self.wire.nonces = NONCES
-        self.driver = self.robot.Driver(self.wire, self.robot.Wheels(), self.robot.Sensors(), 1000)
-        self.seq = 0
-        # A program of three and a bit parts, as the server cuts it.
-        self.source = b"# RobOS test program\n" + bytes(range(256)) * 7
-
-    def send(self, *parts):
-        self.seq += 1
-        self.driver.handle("|".join([parts[0], str(self.seq)] + [str(p) for p in parts[1:]]), 1000)
-
-    def begin(self, version=25, size=None, digest=None, mac=None):
-        size = len(self.source) if size is None else size
-        digest = digest or hashlib.sha256(self.source).hexdigest()
-        self.send("U", version, size, digest, mac or update_mac(version, size, digest))
-
-    def parts(self, size=576):
-        import base64
-
-        for offset in range(0, len(self.source), size):
-            yield offset, base64.b64encode(self.source[offset : offset + size]).decode()
-
-    def replies(self):
-        return [line.split("|", 2)[2] for line in self.wire.sent if line.startswith("U|")]
-
-    def read(self, name):
-        with open(getattr(self.robot, name), "rb") as f:
-            return f.read()
-
-    def test_a_signed_update_is_written_in_parts_then_restarts(self):
-        self.send("D", 30, 30, 250)
-        self.driver.step(1000)
-        self.begin()
-        # The wheels stop and stay still until the update is done.
-        self.assertEqual(self.hw.calls[-1], ("stop",))
-        self.send("D", 30, 30, 250)
-        self.driver.step(1000)
-        self.assertEqual([c for c in self.hw.calls if c[0] == "power"], [("power", 30, -30)])
-        chunks = list(self.parts())
-        for offset, text in chunks[:-1]:
-            self.send("F", offset, text)
-        self.assertFalse(os.path.exists(self.robot.APP_FILE))
-        with self.assertRaises(self.robot.Restart):
-            self.send("F", *chunks[-1])
-        self.assertEqual(
-            self.replies(),
-            ["ready|0", "got|576", "got|1152", "got|1728", "done|25"],
-        )
-        self.assertEqual(self.read("APP_FILE"), self.source)
-        self.assertFalse(os.path.exists(self.robot.NEW_FILE))
-        digest = hashlib.sha256(self.source).hexdigest()
-        self.assertEqual(self.robot.installed(), ["25", digest, "new", 0])
-
-    def test_refuses_unsigned_old_or_oversized_updates(self):
-        self.begin(mac="0" * 64)
-        self.begin(mac=update_mac(25, len(self.source), hashlib.sha256(self.source).hexdigest(), b"x" * 32))
-        self.begin(version=24)
-        self.begin(size=65537)
-        self.begin(size=0)
-        self.begin(digest="z" * 64)
-        self.assertEqual(
-            self.replies(),
-            ["failed|denied", "failed|denied", "failed|version", "failed|size", "failed|size", "failed|digest"],
-        )
-        self.assertIsNone(self.driver.update)
-        self.assertFalse(os.path.exists(self.robot.NEW_FILE))
-        # A program on a link without a handshake key refuses any update.
-        self.wire.signer = None
-        self.begin()
-        self.assertEqual(self.replies()[-1], "failed|denied")
-
-    def test_a_wrong_part_or_digest_keeps_the_running_program(self):
-        with open(self.robot.APP_FILE, "wb") as f:
-            f.write(b"old")
-        self.robot.mark("25", "1" * 64, "good")
-        self.begin()
-        chunks = list(self.parts())
-        self.send("F", 576, chunks[1][1])
-        self.assertEqual(self.replies()[-1], "failed|offset")
-        self.assertFalse(os.path.exists(self.robot.NEW_FILE))
-        # Parts already on their way are dropped.
-        self.send("F", *chunks[0])
-        self.assertEqual(self.replies()[-1], "failed|offset")
-        self.begin(digest="0" * 64, mac=update_mac(25, len(self.source), "0" * 64))
-        for offset, text in chunks:
-            self.send("F", offset, text)
-        self.assertEqual(self.replies()[-1], "failed|digest")
-        self.begin()
-        self.send("F", 0, "not base64!")
-        self.assertEqual(self.replies()[-1], "failed|part")
-        self.assertEqual(self.read("APP_FILE"), b"old")
-        self.assertEqual(self.robot.installed(), ["25", "1" * 64, "good", 0])
-        # A malformed frame closes the session, which drops the update.
-        self.begin()
-        with self.assertRaises(self.robot.Closed):
-            self.send("F", "x", "AAAA")
-        self.driver.end()
-        self.assertFalse(os.path.exists(self.robot.NEW_FILE))
-
-    def test_a_session_end_drops_an_unfinished_update(self):
-        self.begin()
-        self.send("F", *next(self.parts()))
-        self.assertTrue(os.path.exists(self.robot.NEW_FILE))
-        self.driver.end()
-        self.assertIsNone(self.driver.update)
-        self.assertFalse(os.path.exists(self.robot.NEW_FILE))
-
-    def install(self, version, state, source=b"RAN = True\n", starts=0):
-        with open(self.robot.APP_FILE, "wb") as f:
-            f.write(source)
-        self.robot.mark(str(version), hashlib.sha256(source).hexdigest(), state, starts)
-
-    def launch(self, fails=None):
-        ran = []
-
-        def run(text, scope):
-            ran.append((text, scope))
-            if fails:
-                raise fails
-
-        self.robot.exec = run
-        self.robot.WIFI_SSID, self.robot.SERVER_HOST = "home", "192.168.0.246"
-        self.robot.last = "none"
-        self.robot.launch()
-        return ran
-
-    def test_launch_starts_a_newer_installed_version_with_the_settings_and_counts_it(self):
-        self.install(25, "new")
-        ran = self.launch()
-        self.assertEqual(len(ran), 1)
-        text, scope = ran[0]
-        self.assertEqual(text, "RAN = True\n")
-        self.assertEqual(scope["ROBOS_SETTINGS"][:3], ("home", "", "192.168.0.246"))
-        self.assertEqual(self.robot.installed()[2:], ["new", 1])
-        self.install(25, "good", starts=1)
-        self.assertEqual(len(self.launch()), 1)
-        self.assertEqual(self.robot.installed()[2:], ["good", 2])
-        self.assertEqual(self.robot.last, "none")
-
-    def test_a_version_that_keeps_restarting_the_cyberpi_gives_way(self):
-        # Each start is counted before the version runs, so a crash that resets the CyberPi
-        # still counts. The version that never ran steadily is not started a fourth time.
-        self.install(25, "good")
-        for starts in range(1, self.robot.MAX_STARTS + 1):
-            self.assertEqual(len(self.launch()), 1)
-            self.assertEqual(self.robot.installed()[2:], ["good", starts])
-        self.assertEqual(self.launch(), [])
-        self.assertEqual(self.robot.installed()[2:], ["bad", self.robot.MAX_STARTS])
-        self.assertEqual(self.robot.last, "app25-crashed")
-        self.assertEqual(self.launch(), [])
-        self.assertEqual(self.robot.last, "none")
-
-    def test_launch_falls_back_to_the_uploaded_program(self):
-        # A version that fails, or one that gives up waiting for the server.
-        for error, reason in ((SyntaxError("bad"), "app25-error"), (self.robot.Fallback("offline"), "app25-offline")):
-            self.install(25, "good")
-            self.assertEqual(len(self.launch(error)), 1)
-            self.assertEqual(self.robot.installed()[2:], ["bad", 1])
-            self.assertEqual(self.robot.last, reason)
-        # A changed file, or a version no newer than the uploaded one.
-        self.install(25, "good")
-        with open(self.robot.APP_FILE, "ab") as f:
-            f.write(b"# changed")
-        self.assertEqual(self.launch(), [])
-        self.assertEqual(self.robot.installed()[2], "bad")
-        self.assertEqual(self.robot.last, "app25-error")
-        self.install(24, "good")
-        self.assertEqual(self.launch(), [])
-        self.assertEqual(self.robot.installed()[2], "good")
-        # Versions 22 and 23 wrote three fields and left a version that did not come online
-        # as trying. It is not started again.
-        with open(self.robot.APP_STATE, "w") as f:
-            f.write("25 " + "1" * 64 + " trying\n")
-        self.assertEqual(self.robot.installed(), ["25", "1" * 64, "trying", 0])
-        self.assertEqual(self.launch(), [])
-
-    def installed_copy(self, version="25"):
-        path = Path(__file__).with_name("robot.py")
-        source = path.read_text().replace('VERSION = "24"', 'VERSION = "%s"' % version)
-        settings = ("home", "secret", "192.168.0.246", 4110, "id", "")
-        scope = {"__name__": "robos_app", "ROBOS_SETTINGS": settings}
-        with patch.dict(sys.modules, self.hw.modules()):
-            exec(compile(source, "robos_app.py", "exec"), scope)
-        scope["print"] = lambda *parts: None
-        scope["APP_STATE"] = self.robot.APP_STATE
-        return scope, settings
-
-    def test_an_installed_copy_takes_its_settings_and_confirms_itself(self):
-        scope, settings = self.installed_copy()
-        self.assertTrue(scope["INSTALLED"])
-        self.assertEqual(
-            [scope[n] for n in ("WIFI_SSID", "WIFI_PASSWORD", "SERVER_HOST", "SERVER_PORT", "INVITE_ID")],
-            list(settings[:5]),
-        )
-        self.assertFalse(self.robot.INSTALLED)
-        # Reaching the server confirms the version but keeps its starts.
-        self.robot.mark("25", "1" * 64, "new", 1)
-        scope["confirm"]()
-        self.assertEqual(self.robot.installed(), ["25", "1" * 64, "good", 1])
-        # A copy of another version changes nothing.
-        other, _ = self.installed_copy("26")
-        other["confirm"](True)
-        self.assertEqual(self.robot.installed(), ["25", "1" * 64, "good", 1])
-
-    def test_a_steady_session_counts_the_starts_afresh(self):
-        scope, _ = self.installed_copy()
-        self.robot.mark("25", "1" * 64, "good", 2)
-        scope["settle_due"] = True
-        driver = scope["Driver"](Wire(), scope["Wheels"](), scope["Sensors"](), 1000)
-        self.assertEqual(driver.settle, 1000 + scope["STABLE_MS"])
-        stable = 1000 + scope["STABLE_MS"]
-        # The server keeps the session alive.
-        driver.heard = stable - 1
-        driver.step(stable - 1)
-        self.assertEqual(self.robot.installed()[3], 2)
-        driver.heard = stable
-        driver.step(stable)
-        self.assertEqual(self.robot.installed(), ["25", "1" * 64, "good", 0])
-        self.assertFalse(scope["settle_due"])
-        self.assertIsNone(driver.settle)
-        # The next session of the same start has nothing more to count.
-        self.assertIsNone(scope["Driver"](Wire(), scope["Wheels"](), scope["Sensors"](), 5000).settle)
-        # The program uploaded with mBlock counts nothing.
-        self.assertIsNone(self.robot.Driver(Wire(), self.robot.Wheels(), self.robot.Sensors(), 1000).settle)
-
-
-# What the program uploaded with mBlock does after an update restarts the CyberPi: it runs
-# the installed version, if newer, with its own settings. The fake hardware stays.
-def restart(robot, hw):
-    app = robot.installed()
-    if not app or int(app[0]) <= int(robot.VERSION) or app[2] not in ("new", "good") or app[3] >= robot.MAX_STARTS:
-        return robot
-    with open(robot.APP_FILE, "rb") as f:
-        data = f.read()
-    if hashlib.sha256(data).hexdigest() != app[1]:
-        robot.mark(app[0], app[1], "bad")
-        return robot
-    robot.mark(app[0], app[1], app[2], app[3] + 1)
-    names = ("WIFI_SSID", "WIFI_PASSWORD", "SERVER_HOST", "SERVER_PORT", "INVITE_ID", "INVITE")
-    installed = importlib.util.module_from_spec(importlib.machinery.ModuleSpec("robos_app", None))
-    installed.ROBOS_SETTINGS = tuple(getattr(robot, name) for name in names)
-    with patch.dict(sys.modules, hw.modules()):
-        exec(compile(data.decode(), "robos_app.py", "exec"), installed.__dict__)
-    for name in ("print", "KEY_FILE", "APP_FILE", "NEW_FILE", "APP_STATE"):
-        setattr(installed, name, getattr(robot, name))
-    return installed
-
-
 def interop():
     # Called only by the Node tests, against a loopback server they started themselves.
     # Arguments: a program file, a key file, then optionally a port, robot id and token
-    # that replace the program's own settings. An installed version is kept beside the key.
+    # that replace the program's own settings.
     path, key_file = sys.argv[2:4]
     # Driving shakes the fake CyberPi, so the server also receives knocks.
     hw = Hardware(knock=55)
@@ -1034,7 +777,6 @@ def interop():
     # Standard output carries the JSON events for the Node test; console lines go aside.
     robot.print = lambda *parts: print(*parts, file=sys.stderr)
     robot.KEY_FILE = key_file
-    robot.APP_FILE, robot.NEW_FILE, robot.APP_STATE = (key_file + ext for ext in (".py", ".new", ".txt"))
     if len(sys.argv) > 4:
         robot.SERVER_HOST, robot.SERVER_PORT = "127.0.0.1", int(sys.argv[4])
         robot.INVITE_ID, robot.INVITE = sys.argv[5], sys.argv[6]
@@ -1067,24 +809,16 @@ def interop():
         print(json.dumps(["screen", text]), flush=True)
 
     console.println = report
-    # Two sessions, and one more after each update.
-    sessions = 2
-    while sessions:
-        sessions -= 1
+    # Two sessions.
+    for _ in range(2):
         sock = robot.socket.socket()
         sock.settimeout(5)
         sock.connect(("127.0.0.1", port))
         link = robot.Link(sock)
         try:
             robot.handshake(link, "robot%s-test" % robot.VERSION)
-            robot.confirm()
-            print(json.dumps(["online", robot.VERSION]), flush=True)
+            print(json.dumps(["online"]), flush=True)
             robot.session(link, robot.Wheels(), robot.Sensors())
-        except robot.Restart as version:
-            print(json.dumps(["restart", str(version)]), flush=True)
-            sock.close()
-            robot = restart(robot, hw)
-            sessions += 1
         except robot.Refused as reason:
             print(json.dumps(["refused", str(reason)]), flush=True)
         except (robot.Closed, OSError) as reason:

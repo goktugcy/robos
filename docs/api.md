@@ -22,7 +22,8 @@ Use the same origin as the browser. All paths below are relative to `/api/v1`. S
 | POST /ai/vision | Update camera analysis settings or enable status as admin with a configured worker |
 | GET or DELETE /ai/vision/history | Read simulator detection events or clear all as admin |
 | GET /diagnostics | Node CPU, RSS, uptime, storage, quota and free space |
-| GET /robot/link | Admin. Whether the robot link listens, its port, the suggested LAN addresses and `robotId` once paired, so the panel can build an updated program without pairing again |
+| GET /robot/link | Admin. Whether the robot link listens, its port, the suggested LAN addresses, the name of the saved Wi-Fi `network` and `robotId` once paired, so the panel can build an updated program without pairing again |
+| GET, PUT or DELETE /robot/network | Admin. The robot's Wi-Fi `ssid` and `password`, encrypted in the database. GET returns both for the program builder and is never cached, 404 noNetwork without one. At most 32 bytes and 63 characters |
 | POST /robot/invitations | Admin. Replaces an unused invitation and returns `id`, single-use `token`, `expires`, `port` and `addresses` for the robot program. 409 slotBusy while a robot is paired |
 | DELETE /robot | Admin. Unpairs or cancels, closes the link and returns the target to the simulator |
 | POST /robot/target | Admin. `{"target":"simulator"}` or `{"target":"mbot2"}`. Releases the current lease. 409 robotOffline without fresh robot telemetry |

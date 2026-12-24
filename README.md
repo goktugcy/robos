@@ -18,11 +18,11 @@ pnpm dev
 Visit [the local console](http://127.0.0.1:5173). The API listens on loopback port 4100. Use the Vite address for development. For a single server run `pnpm build && pnpm start` and open [the built app](http://127.0.0.1:4100) instead. Use one server per data directory. Native development uses `data-<uid>/` by default. Set an absolute `ROBOS_DATA` to override it.
 
 1. Create the first local administrator. Use a username of 2–32 letters, digits, hyphens or underscores and a unique password of at least 12 characters. There is no default password. Switch language before sign-in or under Settings.
-2. Select **Start pilot**. Hold W, A, S, D, an arrow, or a touch control. A/D pivot. Use two keys for an arc, or choose Joystick. Release to stop. The control session belongs to this tab only.
-3. To try a gamepad, connect it to the browser host and press a button, then take control with the triggers and the left stick let go. R2 drives forward and L2 backward, faster the harder you press, up to the speed setting. The left stick steers: the further it leans, the tighter the arc. Without a trigger it turns the robot on the spot, and both triggers together brake. Stopping at an obstacle or a knock vibrates the controller, harder for faster and harder impacts.
-4. Use **Hardware** to simulate packet delay on acknowledgements, controller or camera loss, stale samples, obstacles and battery changes. Restore the state and acquire a new session after a fault. Emergency stop latches through restarts. Only an administrator can reset it. Reset leaves motion stopped.
-5. Start recording from the camera toolbar. You can close the browser, return and stop recording. View, filter, download or delete clips in **Recordings**. Camera uses a fixed workshop test image with a live UTC clock and simulated heading. The scene does not represent the obstacle arena. No microphone is used.
-6. Try a rule under **Automations**, for example battery ≤ 20% → Eco. Set the simulated battery to 19% under Hardware. Verify the event and mode, then restore the battery and power profile.
+2. Select **Start driving** on any page. The drive controls stay in the corner while you move between pages; **Pilot** has the larger view. Hold W, A, S, D, an arrow, or a touch control. A/D pivot. Use two keys for an arc, or choose Joystick. Release to stop. Escape stops at once, also while typing. The control session belongs to this tab and ends with **End driving** or when the tab is hidden.
+3. To try a gamepad, connect it to the browser host and press a button, then start driving with the triggers and the left stick let go. R2 drives forward and L2 backward, faster the harder you press, up to the speed setting. The left stick steers: the further it leans, the tighter the arc. Without a trigger it turns the robot on the spot, and both triggers together brake. Stopping at an obstacle or a knock vibrates the controller, harder for faster and harder impacts.
+4. Use **Simulator** to simulate packet delay on acknowledgements, controller or camera loss, stale samples, obstacles and battery changes. Restore the state and acquire a new session after a fault. Emergency stop latches through restarts. Only an administrator can reset it. Reset leaves motion stopped.
+5. Start recording from the camera toolbar. You can close the browser, return and stop recording. View, filter, download or delete clips under the picture on **Camera**. Camera uses a fixed workshop test image with a live UTC clock and simulated heading. The scene does not represent the obstacle arena. No microphone is used.
+6. Try a rule under **Automations**, for example battery ≤ 20% → Eco. Set the simulated battery to 19% under **Simulator**. Verify the event and mode, then restore the battery and power profile.
 
 ## Check a gamepad
 
@@ -38,9 +38,9 @@ Use **Power management** to compare the simulator presets or save one custom pro
 
 ## Device monitoring and recording
 
-Open **Hardware → Manage devices** as administrator. Pair an independent test camera or test controller by following the [device guide in English and Turkish](docs/device-pairing.md). You can use either one on its own. There is no automatic discovery or physical driving. Bench media lives on the Devices page, separate from the simulator.
+Open **Devices** as administrator. Pair an independent test camera or test controller by following the [device guide in English and Turkish](docs/device-pairing.md). You can use either one on its own. There is no automatic discovery or physical driving. Bench media lives on the Devices page, separate from the simulator.
 
-For CyberPi, see the [mBlock Upload program and USB setup in Turkish and English](firmware/cyberpi/README.md). **Sensors → Manage devices → CyberPi · mBot2** offers the source file and host command. The dashboard includes recent distance, light and sound levels, four line channels, motion sensors, buttons and encoder readings when declared. The program and USB transport still need an on-device trial.
+For CyberPi, see the [mBlock Upload program and USB setup in Turkish and English](firmware/cyberpi/README.md). **Devices → CyberPi · mBot2** offers the source file and host command. The dashboard includes recent distance, light and sound levels, four line channels, motion sensors, buttons and encoder readings when declared. The program and USB transport still need an on-device trial.
 
 Open **Manual recording** in either library to choose an automatic stop time and video quality for future manual recordings on this browser. A simulator automation with a recording action has its own settings. Browse clips by day, local start time and trigger. Thumbnails, playback, interruption indicators, download and deletion share the archive's access checks.
 
@@ -58,7 +58,7 @@ Rules run on the server even when the browser is closed. A rule can have one pen
 
 ## Remote driving the mBot2
 
-The real robot drives through the robot link. Create its program under **Hardware → mBot2 remote driving**, upload it with mBlock and select **mBot2** as the drive target in **Pilot**. From robot program version 22, later versions install from the panel over Wi-Fi. Test with the wheels lifted first. See [remote driving](docs/robot-link.md) for setup, safety and troubleshooting.
+The real robot drives through the robot link. Save its Wi-Fi network and create its program under **Robot connection**, upload it with mBlock and select **mBot2** as the drive target there or in **Pilot**. Test with the wheels lifted first. See [remote driving](docs/robot-link.md) for setup, safety and troubleshooting.
 
 ## Server and Compose
 

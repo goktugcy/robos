@@ -156,7 +156,7 @@ test('controller badge, local notices and the live diagram work before taking co
       await monitor.screenshot({ path: test.info().outputPath('card-' + width + '.png') })
     }
     await fit(1440)
-    await expect(page.getByRole('button', { name: 'Take control' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Start driving' })).toBeVisible()
     await expect(page.getByTestId('left')).toHaveText('0.00 m/s')
     await page.screenshot({ path: test.info().outputPath('pilot-1440.png'), fullPage: true })
     await page.evaluate(() => {
@@ -184,7 +184,7 @@ test('controller badge, local notices and the live diagram work before taking co
     // Triggers held when control starts must be let go before they drive.
     const left = page.getByTestId('left'),
       right = page.getByTestId('right')
-    await page.getByRole('button', { name: 'Take control' }).click()
+    await page.getByRole('button', { name: 'Start driving' }).click()
     await expect(page.getByTestId('padReady')).toHaveText('Release the triggers and the left stick')
     await page.waitForTimeout(200)
     await expect(left).toHaveText('0.00 m/s')
@@ -220,7 +220,7 @@ test('controller badge, local notices and the live diagram work before taking co
     await press({ 6: 0 }, { 0: 0 })
     await expect(left).toHaveText('0.00 m/s')
     await monitor.getByLabel('Vibrate on impacts').uncheck()
-    await page.getByRole('button', { name: 'Release control' }).click()
+    await page.getByRole('button', { name: 'End driving' }).click()
     await page.evaluate(() => {
       localStorage.lang = 'tr'
     })

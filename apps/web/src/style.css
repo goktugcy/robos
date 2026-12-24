@@ -476,7 +476,9 @@ article {
 }
 .title > div {
   display: flex;
+  align-items: center;
   gap: 12px;
+  min-height: 38px;
 }
 .mode {
   position: relative;
@@ -1173,6 +1175,7 @@ input {
   color: #041625;
 }
 .stick {
+  position: relative;
   width: 180px;
   height: 180px;
   border-radius: 50%;
@@ -1180,8 +1183,10 @@ input {
   background: radial-gradient(#294460, #151c28);
 }
 .stick span {
-  width: 54px;
-  height: 54px;
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 30%;
+  height: 30%;
   border-radius: 50%;
   background: var(--blue);
 }
@@ -1646,17 +1651,12 @@ input {
   padding: 2px 5px;
   white-space: nowrap;
 }
-.benchLink,
 .benchIntro {
   display: flex;
   align-items: center;
   gap: 16px;
   padding: 21px;
 }
-.benchLink:hover {
-  border-color: #2f80a7;
-}
-.benchLink p,
 .benchIntro p,
 .benchHint {
   font-size: 13px;
@@ -1862,21 +1862,15 @@ input {
   .benchSlots {
     grid-template-columns: 1fr;
   }
-  .benchLink,
   .benchIntro {
     flex-wrap: wrap;
   }
-  .benchLink > div:nth-child(2),
   .benchIntro > div {
     flex: 1;
     min-width: 65%;
   }
-  .benchLink .textlink,
   .benchIntro .textlink {
     margin-left: 0;
-  }
-  .benchLink .textlink {
-    width: 100%;
   }
 }
 @media (max-width: 600px) {
@@ -1895,9 +1889,6 @@ input {
     width: 34px;
     height: 34px;
   }
-}
-.benchHeader {
-  white-space: nowrap;
 }
 .benchSlot.joined {
   gap: 12px;
@@ -1939,37 +1930,13 @@ input {
   .benchLive .benchSlots {
     grid-template-columns: minmax(0, 1fr);
   }
-  .benchHeader a span {
-    display: none;
-  }
-  .benchHeader a {
-    padding: 10px;
-  }
   .benchFrame {
     height: clamp(192px, 62vw, 410px);
   }
 }
 @media (max-width: 480px) {
-  .benchHeader {
-    gap: 8px;
-    font-size: 13px;
-  }
-  .benchHeader .rec {
-    font-size: 11px;
-  }
-  .benchHeader .sim {
-    font-size: 10px;
-  }
-  .benchHeader > span:first-of-type svg {
-    display: none;
-  }
   .benchSlot.joined {
     padding: 14px;
-  }
-}
-@media (max-width: 350px) {
-  .benchHeader .sim {
-    display: none;
   }
 }
 .libraryFilters,
@@ -2749,21 +2716,42 @@ header:has(.padPopover) .estop {
   }
 }
 /* Real robot link and drive target */
-.robotLink {
-  margin-bottom: 16px;
+.robotSetup {
+  align-items: start;
+}
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  min-width: 0;
+}
+.cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gap);
 }
 .robotLink .rows {
   padding: 0;
 }
 .robotForm {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  display: flex;
+  flex-direction: column;
   gap: 14px;
-  align-items: end;
 }
 .robotForm .help {
-  grid-column: 1 / -1;
   margin: 0;
+}
+.wifiSaved {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.wifiSaved > b {
+  flex: 1 1 120px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 15px;
 }
 .robotActions {
   display: flex;
@@ -2844,4 +2832,132 @@ header:has(.padPopover) .estop {
   height: 12px;
   border-radius: 50%;
   border: 1px solid #0006;
+}
+@media (max-width: 880px) {
+  .robotSetup,
+  .cards {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.drivePad {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+/* The drive controls that follow the driver from page to page */
+.driveDock {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 20;
+  width: 392px;
+  padding: 12px 14px;
+  background: var(--card);
+  border-color: #2d5a75;
+  box-shadow: 0 14px 40px #000a;
+}
+.dockHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dockHead .btn {
+  margin-left: auto;
+  height: 36px;
+}
+.dockFold {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  color: var(--muted);
+}
+.dockValues {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 10px 0 0;
+}
+.dockValues dt {
+  font-size: 11px;
+  color: var(--muted);
+}
+.dockValues dd {
+  margin: 0;
+  font: 14px var(--mono);
+}
+.dockBody {
+  display: grid;
+  grid-template-columns: 176px minmax(0, 1fr);
+  gap: 16px;
+  margin-top: 12px;
+}
+.dockBody .form {
+  padding: 0;
+  justify-content: center;
+}
+.dockBody .drivePad {
+  gap: 10px;
+}
+.dockBody .stick {
+  width: 160px;
+  height: 160px;
+}
+.dockBody .dpad {
+  grid-template-columns: repeat(3, 50px);
+  gap: 5px;
+}
+.dockBody .dpad button {
+  width: 50px;
+  height: 50px;
+}
+/* The end of a page can still scroll clear of the dock. */
+.docked article {
+  padding-bottom: 340px;
+}
+.docked:has(.dockFold[aria-expanded='false']) article {
+  padding-bottom: 140px;
+}
+body:has(.driveDock) .toast {
+  top: calc(var(--top, 60px) + 12px);
+  bottom: auto;
+}
+@media (max-width: 570px) {
+  .driveDock {
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: auto;
+    border-radius: 14px 14px 0 0;
+    padding-bottom: calc(12px + env(safe-area-inset-bottom));
+  }
+}
+@media (max-width: 350px) {
+  .dockBody {
+    grid-template-columns: 160px minmax(0, 1fr);
+    gap: 10px;
+  }
+}
+/* A phone on its side has room for the controls or the page, so the dock shrinks. */
+@media (max-height: 480px) {
+  .driveDock {
+    max-height: calc(100dvh - 66px);
+    overflow-y: auto;
+    bottom: 0;
+    padding-block: 8px;
+  }
+  .dockValues {
+    display: none;
+  }
+  .dockBody .dpad {
+    grid-template-columns: repeat(3, 44px);
+  }
+  .dockBody .dpad button {
+    width: 44px;
+    height: 44px;
+  }
+  .dockBody .stick {
+    width: 140px;
+    height: 140px;
+  }
 }

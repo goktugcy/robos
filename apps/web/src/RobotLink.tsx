@@ -1,20 +1,20 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Bot, Check, Copy, Download, RefreshCw, Unlink, Wifi } from 'lucide-react'
+import { Bot, Check, Copy, Download, FileCode2, Pencil, Trash2, Unlink, Wifi } from 'lucide-react'
 import { get, request } from '@robos/sdk'
 import {
   driveTargets,
-  updatableFrom,
   type RobotInvitation,
   type RobotLinkInfo,
+  type RobotNetwork,
   type State,
 } from '@robos/protocol'
 import { Button } from '@robos/ui'
 import { Tag } from './Dashboard'
 import { t } from './i18n'
-import { attempt, download, timeOf, useLive, warn } from './store'
+import { attempt, client, download, timeOf, useLive, warn } from './store'
 
-type Program = { ssid: string; password: string; host: string; port: number }
+type Program = RobotNetwork & { host: string; port: number }
 const host = /^[A-Za-z0-9.-]{1,253}$/
 // Python string literals. JSON escapes are valid Python escapes.
 const literal = (value: string) => JSON.stringify(value)
@@ -52,23 +52,24 @@ const latest = () =>
 const runningVersion = (firmware: string | null) =>
   firmware ? Number(/^robot(\d+)-/.exec(firmware)?.[1] ?? 1) : null
 
+// The versions of the running and of the bundled program, once both are known.
+function useVersions(s: State) {
+  const bundled = useQuery({ queryKey: ['robot.py'], queryFn: latest, staleTime: Infinity }).data
+  const version = bundled ? Number(bundled) : null,
+    running = runningVersion(s.robot.firmware)
+  return { version, running, outdated: !!version && !!running && running < version }
+}
+
 // The link details, for administrators. Keyed by pairing, so a cached answer never mixes
 // the two cases.
-const useLinkInfo = (s: State, admin: boolean) =>
+const useLinkInfo = (s: State) =>
   useQuery({
     queryKey: ['/robot/link', s.robot.paired],
     queryFn: () => get('/robot/link') as Promise<RobotLinkInfo>,
-    enabled: admin,
   }).data
 
-function Status({ s, program }: { s: State; program: number | null }) {
+function Status({ s }: { s: State }) {
   const r = s.robot
-  const bundled = useQuery({ queryKey: ['robot.py'], queryFn: latest, staleTime: Infinity }).data
-  // The server's own program for administrators, otherwise the one in this panel.
-  const version = program ?? (bundled ? Number(bundled) : null)
-  const running = runningVersion(r.firmware)
-  const outdated = !!version && !!running && running < version
-  const u = r.update
   const label = r.online ? 'online' : r.paired ? 'disconnected' : r.pending ? 'robotPending' : 'unpaired'
   return (
     <div className="rows">
@@ -98,33 +99,6 @@ function Status({ s, program }: { s: State; program: number | null }) {
             <span>{t('firmware')}</span>
             <b className="mono">{r.firmware ?? '—'}</b>
           </div>
-          {outdated && (
-            <div>
-              <span>{t('robotProgram')}</span>
-              <b className="amber">
-                v{running} → v{version} ·{' '}
-                {t(running! >= updatableFrom ? 'programOutdatedWifi' : 'programOutdated')}
-              </b>
-            </div>
-          )}
-          {u && (
-            <div>
-              <span>{t('programUpdate')}</span>
-              <b className={u.state === 'failed' ? 'amber' : ''}>
-                v{u.version} ·{' '}
-                {u.state === 'sending'
-                  ? t('update_sending') + ' ' + Math.round(u.progress * 100) + ' %'
-                  : t('update_' + u.state)}
-                {u.reason && ' · ' + t('updateWhy_' + u.reason)}
-              </b>
-            </div>
-          )}
-          {r.info && (
-            <div>
-              <span>{t('robotTiming')}</span>
-              <b className="mono">{r.info}</b>
-            </div>
-          )}
         </>
       )}
       {r.drop && (
@@ -139,11 +113,91 @@ function Status({ s, program }: { s: State; program: number | null }) {
   )
 }
 
+// The network the robot joins. The server keeps it encrypted and the browser reads it back
+// only to fill in a program.
+function NetworkCard({ info }: { info: RobotLinkInfo }) {
+  const saved = info.network
+  const [editing, edit] = useState(false),
+    [busy, setBusy] = useState(false)
+  const refresh = () => client.invalidateQueries({ queryKey: ['/robot/link'] })
+  // A preview build kept the network readable in this browser. Move it to the server once.
+  useEffect(() => {
+    const old = localStorage.wifi as string | undefined
+    if (!old) return
+    void attempt(
+      (saved ? Promise.resolve() : request('/robot/network', JSON.parse(old), 'PUT')).then(() => {
+        localStorage.removeItem('wifi')
+        return refresh()
+      }),
+    )
+  }, [])
+  async function save(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    setBusy(true)
+    try {
+      await request('/robot/network', Object.fromEntries(new FormData(e.currentTarget)), 'PUT')
+      await refresh()
+      edit(false)
+    } catch (err) {
+      warn(err)
+    } finally {
+      setBusy(false)
+    }
+  }
+  async function forget() {
+    if (!confirm(t('confirmForgetWifi'))) return
+    await attempt(request('/robot/network', undefined, 'DELETE').then(refresh))
+  }
+  return (
+    <section className="panel form" aria-labelledby="robot-wifi">
+      <h2 id="robot-wifi">
+        <Wifi />
+        {t('robotWifi')}
+      </h2>
+      {saved && !editing ? (
+        <div className="wifiSaved">
+          <b>{saved}</b>
+          <Button onClick={() => edit(true)}>
+            <Pencil size={16} />
+            {t('changeWifi')}
+          </Button>
+          <Button onClick={() => void forget()}>
+            <Trash2 size={16} />
+            {t('forgetWifi')}
+          </Button>
+        </div>
+      ) : (
+        <form className="robotForm" onSubmit={save}>
+          <label>
+            {t('wifiName')}
+            <input required name="ssid" maxLength={32} autoComplete="off" defaultValue={saved ?? ''} />
+          </label>
+          <label>
+            {t('wifiPassword')}
+            <input name="password" type="password" maxLength={63} autoComplete="new-password" />
+          </label>
+          <div className="robotActions">
+            <Button variant="primary" disabled={busy}>
+              {t('save')}
+            </Button>
+            {saved && (
+              <Button type="button" onClick={() => edit(false)}>
+                {t('cancel')}
+              </Button>
+            )}
+          </div>
+        </form>
+      )}
+      <p>{t('robotWifiHelp')}</p>
+    </section>
+  )
+}
+
 // A new robot gets a single-use invitation. A paired robot gets the same identity back,
 // so a new program version keeps its stored key and needs no pairing.
-function Generator({ s }: { s: State }) {
-  const info = useLinkInfo(s, true)
-  const [form, setForm] = useState<Program>({ ssid: '', password: '', host: '', port: 0 })
+function ProgramCard({ s, info }: { s: State; info: RobotLinkInfo }) {
+  const { version, running, outdated } = useVersions(s)
+  const [address, setAddress] = useState(info.addresses[0] ?? '')
   const [program, setProgram] = useState<{ text: string; expires: number | null } | null>(null)
   const [copied, setCopied] = useState(false),
     [busy, setBusy] = useState(false)
@@ -153,27 +207,25 @@ function Generator({ s }: { s: State }) {
     const timer = setInterval(() => tick(Date.now()), 1000)
     return () => clearInterval(timer)
   }, [program])
-  useEffect(() => {
-    if (info?.addresses[0] && !form.host) setForm((f) => ({ ...f, host: info.addresses[0] }))
-  }, [info])
-  // A paired robot or an expired code ends the pairing view. The text holds the Wi-Fi password.
+  // The text holds the Wi-Fi password, so it goes once the robot has paired, the code has
+  // expired or the network has changed.
   useEffect(() => {
     if (program?.expires && (s.robot.paired || now >= program.expires)) setProgram(null)
   }, [s.robot.paired, now, program])
-  if (!info) return null
-  if (!info.enabled) return <p className="help">{t('linkDisabled')}</p>
+  useEffect(() => setProgram(null), [info.network])
   async function create(e: FormEvent) {
     e.preventDefault()
-    if (!host.test(form.host)) return warn(t('serverAddress'))
+    if (!host.test(address)) return warn(t('serverAddress'))
     setBusy(true)
     try {
-      const [{ default: template }, invite] = await Promise.all([
+      const [{ default: template }, network] = await Promise.all([
         import('../../../firmware/cyberpi/robot.py?raw'),
-        info!.robotId
-          ? { id: info!.robotId, token: '', expires: null, port: info!.port! }
-          : request<RobotInvitation>('/robot/invitations', {}),
+        request<RobotNetwork>('/robot/network'),
       ])
-      const text = robotProgram(template, { ...form, port: invite.port }, invite)
+      const invite = info.robotId
+        ? { id: info.robotId, token: '', expires: null, port: info.port! }
+        : await request<RobotInvitation>('/robot/invitations', {})
+      const text = robotProgram(template, { ...network, host: address, port: invite.port }, invite)
       setProgram({ text, expires: invite.expires })
       setCopied(false)
       tick(Date.now())
@@ -198,36 +250,27 @@ function Generator({ s }: { s: State }) {
   }
   const left = program?.expires ? Math.max(0, Math.ceil((program.expires - now) / 1000)) : 0
   return (
-    <>
+    <section className="panel form" aria-labelledby="robot-program">
+      <h2 id="robot-program">
+        <FileCode2 />
+        {t('robotProgram')}
+      </h2>
+      {outdated ? (
+        <p className="amber">
+          v{running} → v{version} · {t('programOutdated')}
+        </p>
+      ) : (
+        <p>{t(s.robot.paired ? 'programCurrent' : 'robotLinkHelp')}</p>
+      )}
       <form className="robotForm" onSubmit={create}>
-        <label>
-          {t('wifiName')}
-          <input
-            required
-            maxLength={32}
-            autoComplete="off"
-            value={form.ssid}
-            onChange={(e) => setForm({ ...form, ssid: e.target.value })}
-          />
-        </label>
-        <label>
-          {t('wifiPassword')}
-          <input
-            type="password"
-            maxLength={63}
-            autoComplete="off"
-            value={form.password}
-            onChange={(e) => setForm({ ...form, password: e.target.value })}
-          />
-        </label>
         <label>
           {t('serverAddress')}
           <input
             required
             list="robotAddresses"
             autoComplete="off"
-            value={form.host}
-            onChange={(e) => setForm({ ...form, host: e.target.value.trim() })}
+            value={address}
+            onChange={(e) => setAddress(e.target.value.trim())}
           />
           <datalist id="robotAddresses">
             {info.addresses.map((a) => (
@@ -238,7 +281,8 @@ function Generator({ s }: { s: State }) {
         <p className="help">
           {t('serverAddressHelp')} {t('port')}: <b className="mono">{info.port}</b>
         </p>
-        <Button variant="primary" disabled={busy}>
+        {!info.network && <p className="amber">{t('noNetwork')}</p>}
+        <Button variant="primary" disabled={busy || !info.network}>
           <Bot size={16} />
           {t(info.robotId ? 'updateProgram' : 'createProgram')}
         </Button>
@@ -264,62 +308,53 @@ function Generator({ s }: { s: State }) {
           </div>
         </div>
       )}
-    </>
+    </section>
+  )
+}
+
+function Setup({ s }: { s: State }) {
+  const info = useLinkInfo(s)
+  if (!info) return null
+  if (!info.enabled)
+    return (
+      <section className="panel form">
+        <p>{t('linkDisabled')}</p>
+      </section>
+    )
+  return (
+    <div className="stack">
+      <NetworkCard info={info} />
+      <ProgramCard s={s} info={info} />
+    </div>
   )
 }
 
 export function RobotLink({ s }: { s: State }) {
   const admin = useLive((x) => x.user.role === 'admin')
-  const [updating, setUpdating] = useState(false)
-  const program = useLinkInfo(s, admin)?.program ?? null
-  const running = runningVersion(s.robot.firmware)
-  const busy = s.robot.update?.state === 'sending' || s.robot.update?.state === 'restarting'
-  // From version 22 the robot takes the server's program over the link, without mBlock.
-  const wifi =
-    s.robot.online && !!program && !!running && running >= updatableFrom && running < program && !busy
   async function unpair() {
     if (!confirm(t('confirmUnpairRobot'))) return
     await attempt(request('/robot', undefined, 'DELETE'))
   }
-  async function install() {
-    if (!confirm(t('confirmInstall').replace('{version}', String(program)))) return
-    await attempt(request('/robot/program', {}))
-  }
   return (
-    <section className="panel form robotLink">
-      <h2>
-        <Bot />
-        {t('robotLink')}
-      </h2>
-      <p>{t('robotLinkHelp')}</p>
-      <Status s={s} program={program} />
-      {admin &&
-        (s.robot.paired ? (
-          <>
-            {updating && <Generator s={s} />}
-            <div className="robotActions">
-              {wifi && (
-                <Button variant="primary" onClick={install}>
-                  <Wifi size={16} />
-                  {t('installProgram')}
-                </Button>
-              )}
-              {!updating && (
-                <Button onClick={() => setUpdating(true)}>
-                  <RefreshCw size={16} />
-                  {t('updateProgram')}
-                </Button>
-              )}
-              <Button onClick={unpair}>
-                <Unlink size={16} />
-                {t('unpairRobot')}
-              </Button>
-            </div>
-          </>
-        ) : (
-          <Generator s={s} />
-        ))}
-    </section>
+    <div className={admin ? 'cards robotSetup' : 'stack'}>
+      <section className="panel form robotLink">
+        <h2>
+          <Bot />
+          {t('robotLink')}
+        </h2>
+        <Status s={s} />
+        <TargetSwitch s={s} />
+        {admin && s.robot.paired && (
+          <div className="robotActions">
+            <Button onClick={unpair}>
+              <Unlink size={16} />
+              {t('unpairRobot')}
+            </Button>
+          </div>
+        )}
+      </section>
+      {admin && <Setup s={s} />}
+    </div>
   )
 }
 

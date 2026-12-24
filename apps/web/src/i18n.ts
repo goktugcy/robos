@@ -11,7 +11,9 @@ sensors|Sensors|Sensörler
 lighting|Lighting|Aydınlatma
 audio|Audio|Ses
 display|Display|Ekran
-hardware|Hardware|Donanım
+hardware|Robot connection|Robot bağlantısı
+outputs|Lights, sound, screen|Işık, ses ve ekran
+simulator|Simulator|Simülatör
 power|Power management|Güç yönetimi
 diagnostics|Diagnostics|Tanılama
 settings|Settings|Ayarlar
@@ -54,9 +56,10 @@ eco|Eco|Ekonomi
 standby|Standby|Bekleme
 cameraOnly|Camera only|Yalnızca kamera
 independent|Independent camera|Bağımsız kamera
-enterPilot|Start pilot|Sürüşü başlat
-take|Take control|Kontrolü al
-leave|Release control|Kontrolü bırak
+startDriving|Start driving|Sürüşü başlat
+endDriving|End driving|Sürüşü bitir
+driveDock|Show or hide the drive controls|Sürüş kontrollerini göster veya gizle
+fullPilot|Open Pilot|Sürüş ekranını aç
 owner|Control owner|Sürücü
 free|Available|Uygun
 you|You|Siz
@@ -71,6 +74,7 @@ unavailable|Unavailable|Kullanılamıyor
 status|Robot status|Robot durumu
 connected|CyberPi connected|CyberPi bağlandı
 camConnected|Camera connected|Kamera bağlandı
+camStatus|Camera status|Kamera durumu
 camOffline|Camera disconnected|Kamera bağlantısı kesildi
 motors|Motors|Motorlar
 idle|Idle|Boşta
@@ -97,7 +101,7 @@ released|Pilot session ended|Sürüş oturumu bitti
 connectionLost|Control connection lost|Kontrol bağlantısı kesildi
 expired|Command expired|Komut zaman aşımına uğradı
 blocked|Obstacle detected|Engel algılandı
-lease|Pilot session ended. Take control again.|Sürüş oturumu bitti. Kontrolü yeniden alın.
+lease|The driving session ended. Start driving again.|Sürüş oturumu bitti. Sürüşü yeniden başlatın.
 notReady|The robot is not ready to drive|Robot sürüşe hazır değil
 refused|Command refused|Komut reddedildi
 watchdog|Watchdog stopped movement|Güvenlik zamanlayıcısı hareketi durdurdu
@@ -128,7 +132,7 @@ denied|Permission denied|İzin verilmedi
 limited|Too many requests. Try again later.|Çok fazla istek. Sonra tekrar deneyin.
 origin|Origin does not match server settings|Adres sunucu ayarlarıyla eşleşmiyor
 busy|Control unavailable|Kontrol kullanılamıyor
-reconnecting|Connecting to simulator…|Simülatöre bağlanıyor…
+reconnecting|Connecting to the server…|Sunucuya bağlanıyor…
 menu|Toggle sidebar|Kenar çubuğunu aç veya kapat
 close|Close|Kapat
 locale|Language|Dil
@@ -166,7 +170,7 @@ heading|Heading|Yön
 controls|Drive controls|Sürüş kontrolleri
 keyboard|Hold WASD, arrows or a direction. Release to stop.|WASD, ok veya yön tuşlarını basılı tutun. Durmak için bırakın.
 precision|Precision mode|Hassas mod
-stick|Joystick|Kumanda kolu
+stick|Joystick|Çubuk
 keys|Buttons|Düğmeler
 gamepad|Gamepad|Oyun kumandası
 releasePad|Release the triggers and the left stick|Tetikleri ve sol çubuğu bırakın
@@ -209,21 +213,19 @@ padBrowserId|Browser device ID|Tarayıcıdaki cihaz kimliği
 padVendor|Vendor ID|Üretici kodu
 padProduct|Product ID|Ürün kodu
 padPrivacy|The timer starts when this tab detects the controller. The Gamepad API does not report battery level or distinguish USB from Bluetooth. These details stay in this tab.|Süre, bu sekme kumandayı algıladığında başlar. Gamepad API pil seviyesini ve USB veya Bluetooth bağlantı türünü bildirmez. Bu bilgiler sekmede kalır.
-latched|Release controls and start a new session to drive.|Sürüş için düğmeleri bırakıp yeni bir oturum başlatın.
-simControls|Simulator controls|Simülatör kontrolleri
+simValues|Simulated values|Benzetilen değerler
 simulate|Fault injection|Hata benzetimi
+simulateHelp|Try how the panel reacts to a fault. Switch it off again to carry on.|Panelin bir arızada nasıl davrandığını deneyin. Devam etmek için işareti kaldırın.
 obstacle|Obstacle|Engel
 fault|Camera failure|Kamera arızası
 disconnect|Disconnect CyberPi|CyberPi bağlantısını kes
 threshold|Stop distance|Durma mesafesi
+thresholdHelp|Forward driving stops this far from an obstacle, on the simulator and on the mBot2. A change ends the driving session.|İleri sürüş engele bu kadar kala durur. Simülatörde ve mBot2’de geçerlidir. Değiştirmek sürüş oturumunu bitirir.
 warning|Battery warning|Pil uyarısı
 history|History|Geçmiş
 current|Current|Anlık
 devices|Devices|Cihazlar
-local|Local server|Yerel sunucu
 unverified|These controls change the simulator only.|Bu kontroller yalnızca simülatörü etkiler.
-devicesHelp|Pair devices and monitor CyberPi sensors or a camera separately from the simulator.|CyberPi sensörlerini veya kamerayı simülatörden ayrı izlemek için cihazları eşleştirin.
-manageDevices|Manage devices|Cihazları yönet
 controller|Controller|Kontrolcü
 readOnly|Monitoring only|Yalnızca izleme
 separateDevices|Bench-01 groups one controller and one camera. Pairing never enables motors or automatic recording.|Bench-01 bir kontrolcü ve bir kamerayı birleştirir. Eşleştirme motorları veya otomatik kaydı etkinleştirmez.
@@ -286,7 +288,7 @@ lights|CyberPi LEDs|CyberPi LED'leri
 lightsHelp|The CyberPi's five LEDs take this colour while the mBot2 is connected. After a stop with button A they stay red until button B.|mBot2 bağlıyken CyberPi'nin beş LED'i bu renge döner. A düğmesiyle durdurulunca B'ye basılana kadar kırmızı kalır.
 color|Color|Renk
 robotLights|mBot2 lights|mBot2 ışıkları
-robotLightsHelp|Sent to the mBot2 whenever it is connected. Power modes without lighting turn them off. The eyes are blue LEDs: only their brightness changes. The light under the robot needs robot program version 24. While it is on, the line sensor is not read, because reading it takes over the light.|mBot2 her bağlandığında ona gönderilir. Aydınlatmanın kapalı olduğu güç modları bunları söndürür. Gözler mavi LED'dir; yalnızca parlaklıkları değişir. Alttaki ışık için robot programının 24. sürümü gerekir. Alttaki ışık yanarken çizgi sensörü okunmaz, çünkü okuma ışığın kontrolünü alır.
+robotLightsHelp|The eyes are blue LEDs: only their brightness changes. While the light under the robot is on, the line sensor is not read.|Gözler mavi LED’dir, yalnızca parlaklıkları değişir. Robotun altındaki ışık yanarken çizgi sensörü okunmaz.
 lineLight|Light under the robot|Robotun altındaki ışık
 lineOff|Off|Kapalı
 lineRed|Red|Kırmızı
@@ -295,24 +297,26 @@ lineBlue|Blue|Mavi
 eyeLight|Distance sensor eyes|Mesafe sensörü gözleri
 volume|Speaker volume|Hoparlör sesi
 tone|Play test tone in browser|Tarayıcıda test sesi çal
-robotSpeaker|mBot2 speaker|mBot2 hoparlörü
-robotSpeakerHelp|Plays on the CyberPi at the speaker volume set on this page, once the wheels stand still.|Bu sayfadaki hoparlör ses seviyesiyle, tekerlekler durunca CyberPi'de çalar.
+speaker|Speaker|Hoparlör
+robotScreen|CyberPi screen|CyberPi ekranı
+robotSpeakerHelp|Plays on the CyberPi at the volume above, once the wheels stand still.|Yukarıdaki ses seviyesiyle, tekerlekler durunca CyberPi’de çalar.
 robotSound|Sound|Ses
 playOnRobot|Play on mBot2|mBot2'de çal
 toneOnRobot|Beep on mBot2|mBot2'de bip
-soundNeedsProgram|The robot plays sounds from program version 23. Install it on the Hardware page.|Robot 23. program sürümünden itibaren ses çalar. Donanım sayfasından yükleyin.
+soundNeedsProgram|The robot plays sounds from program version 23. Update it under Robot connection.|Robot 23. program sürümünden itibaren ses çalar. Robot bağlantısı sayfasından güncelleyin.
 muted|Sound is off: raise the volume or choose a power mode with sound.|Ses kapalı: ses seviyesini artırın ya da sesli bir güç modu seçin.
 soundUnsupported|This robot program cannot play sounds.|Bu robot programı ses çalamaz.
-clear|Clear screen|Ekranı temizle
 text|Screen text|Ekran metni
 screenShows|The screen shows|Ekranda gösterilen
 screenStatus|Connection and battery|Bağlantı ve şarj
 screenText|Text|Metin
 screenOff|Nothing|Hiçbir şey
-screenHelp|On the mBot2, the CyberPi redraws only while the wheels stand still, because a redraw holds it up for up to a few seconds. The status redraws at most once a minute. Letters are shown without accents.|mBot2'de CyberPi ekranı yalnızca tekerler dururken yeniden çizer, çünkü çizim onu birkaç saniyeye kadar bekletebilir. Durum en fazla dakikada bir yenilenir. Harfler aksansız gösterilir.
+screenHelp|The mBot2 redraws its screen only while the wheels stand still, and the status at most once a minute. Letters are shown without accents.|mBot2 ekranını yalnızca tekerlekler dururken, durumu da en fazla dakikada bir yeniler. Harfler aksansız gösterilir.
 quiet|Drive, lights, display and sound are disabled in this mode.|Bu modda sürüş, ışıklar, ekran ve ses kapalı.
 offHelp|The simulator disconnects CyberPi. Physical devices cannot be remotely powered on.|Simülatör CyberPi bağlantısını keser. Fiziksel cihazlar uzaktan açılamaz.
 users|Local users|Yerel kullanıcılar
+addUser|Add user|Kullanıcı ekle
+role|Role|Yetki
 loading|Loading…|Yükleniyor…
 add|Add|Ekle
 userCreated|Account created|Hesap oluşturuldu
@@ -391,8 +395,8 @@ drive|Drive|Sürüş
 hours|h|sa
 minutes|min|dk
 seconds|s|sn
-robotLink|mBot2 remote driving|mBot2 uzaktan sürüş
-robotLinkHelp|The robot connects to this server over Wi-Fi. Create a program here, upload it to the CyberPi on the mBot2, and the robot pairs itself.|Robot bu sunucuya Wi-Fi üzerinden bağlanır. Burada bir program oluşturup mBot2 üzerindeki CyberPi'ye yükleyin, robot kendini eşleştirir.
+robotLink|mBot2|mBot2
+robotLinkHelp|Create a program, upload it to the CyberPi with mBlock, and the robot connects to this server and pairs itself.|Bir program oluşturup mBlock ile CyberPi’ye yükleyin. Robot bu sunucuya bağlanıp kendini eşleştirir.
 connection|Connection|Bağlantı
 safety|Robot safety|Robot güvenliği
 link_ok|Ready|Hazır
@@ -402,12 +406,20 @@ link_latch|Stopped with button A. Press B on the robot.|A tuşuyla durduruldu. R
 robotPending|Waiting for the robot|Robot bekleniyor
 wifiName|Wi-Fi name|Wi-Fi adı
 wifiPassword|Wi-Fi password|Wi-Fi şifresi
+robotWifi|Robot Wi-Fi|Robotun Wi-Fi ağı
+robotWifiHelp|The robot joins this network. The server keeps it encrypted and fills it into every new program.|Robot bu ağa bağlanır. Sunucu bilgileri şifreli saklar ve her yeni programa kendisi yazar.
+noNetwork|Save the robot’s Wi-Fi network first.|Önce robotun Wi-Fi ağını kaydedin.
+networkSaved|Robot Wi-Fi saved|Robotun Wi-Fi ağı kaydedildi
+networkForgotten|Robot Wi-Fi forgotten|Robotun Wi-Fi ağı unutuldu
+changeWifi|Change|Değiştir
+forgetWifi|Forget|Unut
+confirmForgetWifi|Forget the saved Wi-Fi network? The program already on the robot keeps it.|Kayıtlı Wi-Fi ağı unutulsun mu? Robottaki program bu ağı kullanmaya devam eder.
 serverAddress|Server address|Sunucu adresi
 serverAddressHelp|The LAN address of the computer serving this panel. The robot must reach it on this port.|Bu paneli sunan bilgisayarın yerel ağ adresi. Robot bu porta erişebilmelidir.
 port|Port|Port
 createProgram|Create robot program|Robot programını oluştur
 programSteps|In mBlock choose CyberPi, Python and Upload mode. Replace the code with this program and upload it. The invitation inside works once and expires in 5 minutes.|mBlock'ta CyberPi, Python ve Yükle (Upload) modunu seçin. Kodu bu programla değiştirip yükleyin. İçindeki davet tek kullanımlıktır ve 5 dakikada geçersiz olur.
-programPrivate|The program contains your Wi-Fi password. It is created in this browser and never sent to the server.|Program Wi-Fi şifrenizi içerir. Bu tarayıcıda oluşturulur, sunucuya gönderilmez.
+programPrivate|The program contains your Wi-Fi password. Keep it private.|Program Wi-Fi şifrenizi içerir. Kimseyle paylaşmayın.
 linkDisabled|The robot link is off on this server (ROBOS_ROBOT_PORT=0).|Bu sunucuda robot bağlantısı kapalı (ROBOS_ROBOT_PORT=0).
 unpairRobot|Unpair robot|Robot eşleşmesini kaldır
 confirmUnpairRobot|Unpair the mBot2? It disconnects at once and needs a new program to pair again.|mBot2 eşleşmesi kaldırılsın mı? Bağlantı hemen kesilir, yeniden eşleşmek için yeni program gerekir.
@@ -430,35 +442,9 @@ lastKnown|last known|son bilinen
 lastDrop|Last disconnect|Son kopma
 updateProgram|Update robot program|Robot programını güncelle
 robotProgram|Robot program|Robot programı
-programOutdated|A newer version is ready: choose Update robot program and upload it with mBlock once. From version 22 it updates over Wi-Fi.|Yeni sürüm hazır: Robot programını güncelle'yi seçip bir kez mBlock ile yükleyin. 22. sürümden sonra Wi-Fi ile güncellenir.
-updateSteps|This program keeps the robot's pairing. Upload it with mBlock in Upload mode, as before. From version 22 on, later versions install over Wi-Fi.|Bu program robotun eşleşmesini korur. Önceki gibi mBlock'ta Yükle (Upload) moduyla yükleyin. 22. sürümden sonra yeni sürümler Wi-Fi ile kurulur.
-installProgram|Install over Wi-Fi|Wi-Fi ile yükle
-confirmInstall|Install robot program v{version} over Wi-Fi? The robot stops, leaves the drive and restarts into the new version within about a minute. If that version does not start or reach the server, the robot goes back to the program uploaded with mBlock.|Robot programı v{version} Wi-Fi ile yüklensin mi? Robot durur, sürüşten çıkar ve yaklaşık bir dakika içinde yeni sürümle yeniden başlar. Bu sürüm başlamaz ya da sunucuya ulaşamazsa robot mBlock ile yüklenen programa döner.
-programOutdatedWifi|A newer version is ready: choose Install over Wi-Fi|Yeni sürüm hazır: Wi-Fi ile yükle'yi seçin
-programUpdate|Program update|Program güncellemesi
-update_sending|Sending|Gönderiliyor
-update_restarting|Restarting|Yeniden başlıyor
-update_installed|Installed|Yüklendi
-update_failed|Failed|Başarısız
-updateWhy_denied|the robot refused the signature|robot imzayı reddetti
-updateWhy_version|the robot already runs this version or a newer one|robotta bu sürüm ya da daha yenisi var
-updateWhy_size|the program is too large|program çok büyük
-updateWhy_digest|the received file was damaged|alınan dosya bozuk
-updateWhy_part|a part was damaged|bir parça bozuk
-updateWhy_offset|parts arrived out of order|parçalar sırasız geldi
-updateWhy_storage|the robot could not write its flash|robot belleğine yazamadı
-updateWhy_stalled|the robot stopped answering|robot yanıt vermeyi bıraktı
-updateWhy_disconnected|the connection dropped|bağlantı koptu
-updateWhy_fallback|the new version did not start; the previous program runs|yeni sürüm başlamadı, önceki program çalışıyor
-updateWhy_crashed|the new version kept restarting the robot; the previous program runs|yeni sürüm robotu sürekli yeniden başlattı, önceki program çalışıyor
-updateWhy_offline|the new version did not reach the server; the previous program runs|yeni sürüm sunucuya ulaşamadı, önceki program çalışıyor
-updateWhy_error|the new version stopped with an error; the previous program runs|yeni sürüm bir hatayla durdu, önceki program çalışıyor
-programUnsupported|Robot programs before version 22 cannot update over Wi-Fi. Upload the new one with mBlock once.|22. sürümden önceki robot programları Wi-Fi ile güncellenemez. Yenisini bir kez mBlock ile yükleyin.
-programCurrent|The robot already runs this version.|Robot zaten bu sürümü çalıştırıyor.
-updateBusy|An update is already on its way.|Zaten bir güncelleme sürüyor.
-robotUpdate|Robot program update started|Robot programı güncellemesi başladı
-robotUpdated|Robot program updated|Robot programı güncellendi
-robotUpdateFailed|Robot program update failed|Robot programı güncellemesi başarısız
+programOutdated|A newer version is ready.|Yeni sürüm hazır.
+programCurrent|The program on the robot can be renewed here, for example for another network.|Robottaki programı buradan yenileyebilirsiniz, örneğin Wi-Fi ağı değiştiğinde.
+updateSteps|This program keeps the robot's pairing. Upload it with mBlock in Upload mode, as before.|Bu program robotun eşleşmesini korur. Önceki gibi mBlock'ta Yükle (Upload) moduyla yükleyin.
 `
   .trim()
   .split('\n')

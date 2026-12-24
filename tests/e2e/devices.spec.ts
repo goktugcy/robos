@@ -24,10 +24,8 @@ test('admin pairs a synthetic camera and controller, monitors both and revokes t
     await page.getByLabel('Username').fill('Lab')
     await page.getByLabel('Password').fill(randomUUID())
     await page.getByRole('button', { name: 'Create administrator' }).click()
-    await page.locator('nav a[href="/hardware"]').click()
-    await page.getByRole('link', { name: /Manage devices/ }).click()
-    await expect(page.getByText('Bench-01', { exact: true })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Start pilot' })).toHaveCount(0)
+    await page.locator('nav a[href="/devices"]').click()
+    await expect(page.getByText('Bench-01 · Monitoring only')).toBeVisible()
     for (const model of ['testController', 'testCamera']) {
       const slot = page.getByRole('region', {
         name: model === 'testCamera' ? 'Camera' : 'Controller',
@@ -46,7 +44,7 @@ test('admin pairs a synthetic camera and controller, monitors both and revokes t
       await expect(slot.getByText('Online', { exact: true })).toBeVisible({ timeout: 12000 })
       await expect(slot.getByLabel('Pairing code', { exact: true })).toHaveCount(0)
     }
-    await expect(page.getByText('84%', { exact: true })).toBeVisible()
+    await expect(page.locator('article').getByText('84%', { exact: true })).toBeVisible()
     await expect
       .poll(() =>
         page.getByAltText('Paired camera').evaluate((img: HTMLImageElement) => img.naturalWidth),
@@ -115,8 +113,7 @@ test('CyberPi upload file and read-only bridge reach the admin panel with emulat
     await page.getByLabel('Username').fill('Lab')
     await page.getByLabel('Password').fill(randomUUID())
     await page.getByRole('button', { name: 'Create administrator' }).click()
-    await page.locator('nav a[href="/hardware"]').click()
-    await page.getByRole('link', { name: /Manage devices/ }).click()
+    await page.locator('nav a[href="/devices"]').click()
     const slot = page.getByRole('region', { name: 'Controller', exact: true })
     await slot.getByRole('combobox').selectOption('cyberpi')
     await expect(slot.getByText('Hardware untested')).toBeVisible()

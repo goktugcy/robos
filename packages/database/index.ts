@@ -62,6 +62,9 @@ export async function database(file: string) {
         .values({ key, value })
         .onConflictDoUpdate({ target: settings.key, set: { value } })
     },
+    async unset(key: string) {
+      await db.delete(settings).where(eq(settings.key, key))
+    },
     async log(event: string, detail: string, level: string) {
       return (await db.insert(audit).values({ event, detail, level, time: Date.now() }).returning())[0]
     },

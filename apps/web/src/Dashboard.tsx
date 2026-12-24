@@ -27,11 +27,10 @@ import {
   Zap,
   ShieldCheck,
 } from 'lucide-react'
-import { Link, useNavigate } from 'react-router-dom'
-import { Button } from '@robos/ui'
+import { Link } from 'react-router-dom'
 import { modes, sampleSource, sensorView, type Mode, type State, type Event } from '@robos/protocol'
 import { t } from './i18n'
-import { useLive, link, configure, record, usable, download, timeOf } from './store'
+import { useLive, configure, record, usable, download, timeOf } from './store'
 const Plot = lazy(() => import('./Plot'))
 export const Dot = ({ active = true }: { active?: boolean }) => (
   <span className={'dot ' + (active ? '' : 'inactive')} />
@@ -78,31 +77,6 @@ export function ModeSelect({ s }: { s: State }) {
         </>
       )}
     </label>
-  )
-}
-export function PilotButton({ s, pilot = false }: { s: State; pilot?: boolean }) {
-  const navigate = useNavigate()
-  const user = useLive((x) => x.user)
-  const blocked = user.role === 'viewer' || !s.ready || !s.capabilities.includes('drive') || !!s.owner
-  if (pilot && s.lease)
-    return (
-      <Button onClick={() => link.send('release')}>
-        <Power size={17} />
-        {t('leave')}
-      </Button>
-    )
-  return (
-    <Button
-      variant="primary"
-      disabled={blocked}
-      onClick={() => {
-        if (!pilot) navigate('/pilot')
-        link.send('acquire')
-      }}
-    >
-      <Gamepad2 size={19} />
-      {t(pilot ? 'take' : 'enterPilot')}
-    </Button>
   )
 }
 export function Feed({ s, pilot = false }: { s: State; pilot?: boolean }) {
@@ -522,7 +496,7 @@ export function Overview({ s }: { s: State }) {
               <Clock3 />
               {t('activity')}
             </h2>
-            <Link className="textlink" to="/events">
+            <Link className="textlink" to="/diagnostics">
               {t('all')}
               <MoveRight size={15} />
             </Link>

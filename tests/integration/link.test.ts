@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, test, vi } from 'vitest'
-import { createHash, randomBytes, randomUUID } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { spawn, type ChildProcess } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { once } from 'node:events'
@@ -11,15 +11,12 @@ import { fileURLToPath } from 'node:url'
 import { WebSocket } from 'ws'
 import { createServer } from '@robos/api'
 import { robotId, sensorView, TTL, type Kind, type State } from '@robos/protocol'
-import { deriveKey, gaveWay, linkVersion, proof, readings, RobotSession } from '../../apps/api/src/link'
+import { deriveKey, linkVersion, proof, readings, RobotSession } from '../../apps/api/src/link'
+import { secrets } from '../../apps/api/src/secrets'
 import { screenLines } from '../../packages/shared'
 
 const data = mkdtempSync(join(tmpdir(), 'robos-link-'))
 const firmware = fileURLToPath(new URL('../../firmware/cyberpi', import.meta.url))
-// The server installs a copy of the robot program one version ahead of the robot's.
-const current = readFileSync(join(firmware, 'robot.py'), 'utf8')
-const next = Number(/^VERSION = "(\d+)"$/m.exec(current)![1]) + 1
-const program = join(data, 'robot-next.py')
 const api = '/api/v1'
 const password = randomUUID()
 let app: Awaited<ReturnType<typeof createServer>>
@@ -52,8 +49,7 @@ async function until<T>(
   }
 }
 beforeAll(async () => {
-  writeFileSync(program, current.replace(/^VERSION = "\d+"$/m, 'VERSION = "' + next + '"'))
-  app = await createServer({ data, quiet: true, robot: { host: '127.0.0.1', port: 0 }, program })
+  app = await createServer({ data, quiet: true, robot: { host: '127.0.0.1', port: 0 } })
   origin = await app.listen({ port: 0, host: '127.0.0.1' })
   cookie = session(await call('POST', '/auth/register', { name: 'admin', password }, ''))
   await call('POST', '/auth/users', { name: 'viewer', password, role: 'viewer' })
@@ -213,130 +209,50 @@ test('pairs the CyberPi program over the link, drives it under a lease and stops
   expect(after.target).toBe('simulator')
 })
 
-test('installs a newer robot program over the link, and the robot restarts into it', async () => {
-  const { id, token, port } = await (await call('POST', '/robot/invitations', {})).json()
-  const events = robot(port, id, token, 'update-key')
-  const version = Number(/^VERSION = "(\d+)"$/m.exec(current)![1])
-  await until(async () => (await state()).robot.firmware === 'robot' + version + '-test')
-  expect((await (await call('GET', '/robot/link')).json()).program).toBe(next)
-  expect((await call('POST', '/robot/program', {}, viewer)).status).toBe(403)
-  expect((await call('POST', '/robot/target', { target: 'mbot2' })).status).toBe(200)
-
-  const started = await call('POST', '/robot/program', {})
-  expect(started.status).toBe(202)
-  expect(await started.json()).toEqual({ version: next, size: Buffer.byteLength(current) })
-  // The robot restarts, so it leaves the drive at once.
-  expect((await state()).target).toBe('simulator')
-  expect((await call('POST', '/robot/program', {})).status).toBe(409)
-  await until(() => events.some((e) => e.join() === 'restart,' + next))
-  await until(() => events.some((e) => e.join() === 'online,' + next))
-  const done = await until(async () => {
-    const { robot } = await state()
-    return robot.update?.state === 'installed' && robot
-  })
-  expect(done).toMatchObject({
-    online: true,
-    firmware: 'robot' + next + '-test',
-    update: { version: next, progress: 1, reason: null },
-  })
-  // The robot stored the server's file, which carries no settings, and confirmed it once
-  // the new version reached the server.
-  const stored = readFileSync(join(data, 'update-key.py'))
-  expect(stored.equals(readFileSync(program))).toBe(true)
-  expect(stored.toString()).toMatch(/^WIFI_PASSWORD = ""$/m)
-  const digest = createHash('sha256').update(stored).digest('hex')
-  expect(readFileSync(join(data, 'update-key.txt'), 'utf8')).toBe(next + ' ' + digest + ' good 1\n')
-  const again = await call('POST', '/robot/program', {})
-  expect(again.status).toBe(409)
-  expect(await again.json()).toEqual({ error: 'programCurrent' })
-
-  expect((await call('DELETE', '/robot')).status).toBe(200)
-  await until(() => events.some((e) => e[0] === 'refused'))
-}, 20000)
-
-test('reads from the previous program why an installed version gave way', () => {
-  expect(gaveWay('v24 up=6 last=app25-crashed n=13', 25)).toBe('crashed')
-  expect(gaveWay('v24 up=6 last=app25-offline n=13', 25)).toBe('offline')
-  expect(gaveWay('v24 up=6 last=app25-error n=13', 25)).toBe('error')
-  expect(gaveWay('v24 up=6 last=app25-crashed n=13', 26)).toBeNull()
-  expect(gaveWay('v24 up=6 last=silent-3012ms n=13', 25)).toBeNull()
-  expect(gaveWay(null, 25)).toBeNull()
-})
-
-test('sends an update in acknowledged parts and keeps the wheels still meanwhile', () => {
-  const written: string[] = []
-  const key = randomBytes(32),
-    sn = '1'.repeat(32),
-    dn = '2'.repeat(32)
-  const open = (firmware: string) => {
-    const socket = {
-      destroyed: false,
-      write: (text: string) => written.push(text),
-      destroy: () => (socket.destroyed = true),
-    }
-    return new RobotSession(randomUUID(), firmware, ['distance'], socket as never, (text) =>
-      proof(key, text, sn, dn),
-    )
-  }
-  const source = randomBytes(2000)
-  expect(open('robot21-44.01.011').install(22, source)).toBe('programUnsupported')
-  expect(open('robot22-44.01.011').install(22, source)).toBe('programCurrent')
-  const session = open('robot22-44.01.011')
-  const results: string[] = []
-  session.onUpdate = (u) => results.push(u.state + ' ' + u.reason)
-  expect(session.install(23, source)).toBeNull()
-  const digest = createHash('sha256').update(source).digest('hex')
-  expect(written).toEqual([
-    'S|1\n',
-    'U|2|23|2000|' + digest + '|' + proof(key, 'update|23|2000|' + digest, sn, dn) + '\n',
-  ])
-  expect(session.install(23, source)).toBe('updateBusy')
-  expect(session.drive(30, 30, 250)).toBe(false)
-  // Four parts go out once the robot is ready, and together they are the program.
-  expect(session.receive('U|1|ready|0')).toBe(true)
-  const parts = written.slice(2).map((w) => w.trim().split('|'))
-  expect(parts.map((p) => [p[0], p[2]])).toEqual([
-    ['F', '0'],
-    ['F', '576'],
-    ['F', '1152'],
-    ['F', '1728'],
-  ])
-  expect(Buffer.concat(parts.map((p) => Buffer.from(p[3], 'base64'))).equals(source)).toBe(true)
-  expect(session.receive('U|2|got|1152')).toBe(true)
-  expect(session.update).toMatchObject({ state: 'sending', progress: 0.576 })
-  expect(session.receive('U|3|done|23')).toBe(true)
-  expect(session.update).toMatchObject({ state: 'restarting', progress: 1 })
-  expect(results).toEqual(['restarting null'])
-  expect(session.drive(30, 30, 250)).toBe(true)
-
-  // The robot's refusal, an answer that does not fit, silence and a lost connection.
-  const refused = open('robot22-44.01.011')
-  refused.install(23, source)
-  expect(refused.receive('U|1|failed|denied')).toBe(true)
-  expect(refused.update).toMatchObject({ state: 'failed', reason: 'denied', progress: 0 })
-  const odd = open('robot22-44.01.011')
-  odd.install(23, source)
-  expect(odd.receive('U|1|got|576')).toBe(false)
-  expect(odd.reason).toBe('rejected update')
-  const quiet = open('robot22-44.01.011')
-  quiet.install(23, source, 1000)
-  expect(quiet.stalled(16000)).toBe(false)
-  expect(quiet.stalled(16001)).toBe(true)
-  expect(quiet).toMatchObject({
-    reason: 'update stalled',
-    update: { state: 'failed', reason: 'stalled' },
-  })
-  const lost = open('robot22-44.01.011')
-  lost.install(23, source)
-  lost.ended()
-  expect(lost.update).toMatchObject({ state: 'failed', reason: 'disconnected' })
-})
-
 async function lines(socket: Socket) {
   const queue: string[] = []
   createInterface({ input: socket }).on('line', (l) => queue.push(l))
   return () => until(() => queue.shift())
 }
+
+test('keeps the Wi-Fi network encrypted and for administrators only', async () => {
+  const wifi = { ssid: 'Lab ağı', password: 'wifi-' + randomUUID() }
+  expect((await call('GET', '/robot/network')).status).toBe(404)
+  for (const method of ['GET', 'PUT', 'DELETE'])
+    expect(
+      (await call(method, '/robot/network', method === 'PUT' ? wifi : undefined, viewer)).status,
+    ).toBe(403)
+  // 32 bytes is the limit: 17 two-byte letters are too long.
+  for (const body of [{ ...wifi, ssid: '' }, { ...wifi, ssid: 'ğ'.repeat(17) }, { ssid: 'Lab' }])
+    expect((await call('PUT', '/robot/network', body)).status).toBe(400)
+  expect((await call('PUT', '/robot/network', wifi)).status).toBe(200)
+  const link = await (await call('GET', '/robot/link')).text()
+  expect(JSON.parse(link).network).toBe(wifi.ssid)
+  expect(link).not.toContain(wifi.password)
+  const full = await call('GET', '/robot/network')
+  expect(full.headers.get('cache-control')).toBe('no-store')
+  expect(await full.json()).toEqual(wifi)
+  // Neither the database, its log nor the audit trail holds the password or the name.
+  const files = readdirSync(data).filter((name) => name.startsWith('robos.sqlite'))
+  expect(files.length).toBeGreaterThan(0)
+  for (const name of files)
+    for (const text of Object.values(wifi))
+      expect(readFileSync(join(data, name)).includes(text)).toBe(false)
+  expect(statSync(join(data, 'secret.key')).mode & 0o777).toBe(0o600)
+  expect(await (await call('GET', '/events')).text()).not.toContain(wifi.ssid)
+  expect((await call('DELETE', '/robot/network')).status).toBe(200)
+  expect((await call('GET', '/robot/network')).status).toBe(404)
+})
+
+test('opens a sealed setting only with its key and its name', () => {
+  const vault = secrets(join(data, 'one.key')),
+    sealed = vault.seal('a', { x: 1 })
+  expect(vault.open('a', sealed)).toEqual({ x: 1 })
+  expect(vault.seal('a', { x: 1 })).not.toBe(sealed)
+  expect(vault.open('b', sealed)).toBeNull()
+  expect(vault.open('a', 'AAAA' + sealed.slice(4))).toBeNull()
+  expect(secrets(join(data, 'missing.key')).open('a', sealed)).toBeNull()
+})
 
 test('refuses unknown robots, wrong proofs, garbage and replayed frames', async () => {
   const { id, token, port } = await (await call('POST', '/robot/invitations', {})).json()

@@ -8,13 +8,10 @@ import {
   Gamepad2,
   UserRound,
   Video,
-  Clapperboard,
   Sparkles,
   Workflow,
   Radio,
   Lightbulb,
-  Volume2,
-  Monitor,
   Cpu,
   Zap,
   Settings,
@@ -32,7 +29,6 @@ import {
   Languages,
   LoaderCircle,
   AlertTriangle,
-  SlidersHorizontal,
   ChevronUp,
 } from 'lucide-react'
 import { Button } from '@robos/ui'
@@ -41,15 +37,19 @@ import { request, get, type Endpoints } from '@robos/sdk'
 import { useTranslation } from 'react-i18next'
 import { suspended } from '@robos/shared'
 import i18n, { t } from './i18n'
-import { client, useLive, connect, emergency, attempt, warn, usable, link } from './store'
-import { ModeSelect, Overview, PilotButton, Tag, ActivityLog } from './Dashboard'
+import { client, useLive, connect, emergency, attempt, warn, usable } from './store'
+import { ModeSelect, Overview, Tag, ActivityLog } from './Dashboard'
+import { DriveDock, EndDriving, StartDriving } from './DriveControls'
+import { useDriver } from './driver'
 import Pilot from './Pilot'
+import { TargetSwitch } from './RobotLink'
 import { PadBadge, PadDetails, PadToast } from './GamepadStatus'
 import { usePad, watchPads } from './gamepad'
 import '@fontsource-variable/inter'
 import '@fontsource/jetbrains-mono/400.css'
 import './style.css'
 const Pages = lazy(() => import('./Pages'))
+// Pages by what they are for: using the robot, setting it up, and the system around it.
 const groups = [
   {
     name: 'workspace',
@@ -57,24 +57,20 @@ const groups = [
       overview: LayoutGrid,
       pilot: Gamepad2,
       camera: Video,
-      recordings: Clapperboard,
-      assistant: Sparkles,
       automations: Workflow,
+      assistant: Sparkles,
     },
   },
   {
     name: 'robot',
-    sections: {
-      sensors: Radio,
-      lighting: Lightbulb,
-      audio: Volume2,
-      display: Monitor,
-      hardware: Cpu,
-      power: Zap,
-    },
+    sections: { hardware: Bot, sensors: Radio, outputs: Lightbulb, power: Zap },
   },
-  { name: 'system', sections: { diagnostics: Activity, settings: Settings } },
+  {
+    name: 'system',
+    sections: { devices: Cpu, simulator: Box, diagnostics: Activity, settings: Settings },
+  },
 ]
+const adminOnly = ['devices', 'simulator']
 function Logo() {
   return (
     <span className="logo">
@@ -159,7 +155,6 @@ function Auth({ data }: { data: Endpoints['/auth/status'] }) {
 }
 function Sidebar({ user, toggle, close }: { user: User; toggle: () => void; close: () => void }) {
   const [opened, set] = useState(false)
-  const bench = useLocation().pathname === '/devices'
   return (
     <aside>
       <div className="brand">
@@ -174,20 +169,19 @@ function Sidebar({ user, toggle, close }: { user: User; toggle: () => void; clos
         {groups.map((g) => (
           <div className="navgroup" key={g.name}>
             <h4>{t(g.name)}</h4>
-            {Object.entries(g.sections).map(([key, Icon]) => (
-              <NavLink
-                onClick={close}
-                key={key}
-                title={t(key)}
-                className={({ isActive }) =>
-                  isActive || (bench && key === 'hardware') ? 'active' : undefined
-                }
-                to={key === 'overview' ? '/' : '/' + key}
-              >
-                <Icon />
-                <span>{t(key)}</span>
-              </NavLink>
-            ))}
+            {Object.entries(g.sections)
+              .filter(([key]) => user.role === 'admin' || !adminOnly.includes(key))
+              .map(([key, Icon]) => (
+                <NavLink
+                  onClick={close}
+                  key={key}
+                  title={t(key)}
+                  to={key === 'overview' ? '/' : '/' + key}
+                >
+                  <Icon />
+                  <span>{t(key)}</span>
+                </NavLink>
+              ))}
           </div>
         ))}
       </nav>
@@ -233,23 +227,6 @@ function Top({ s, user, toggle }: { s: State; user: User; toggle: () => void }) 
     document.addEventListener('keydown', esc)
     return () => document.removeEventListener('keydown', esc)
   }, [])
-  if (location.pathname === '/devices' && user.role === 'admin')
-    return (
-      <header className="benchHeader">
-        <button onClick={toggle} className="mobile" aria-label={t('menu')}>
-          <Menu />
-        </button>
-        <span className="flex items-center gap-2 font-semibold">
-          <Cpu size={18} />
-          Bench-01
-        </span>
-        <span className="sim">{t('readOnly')}</span>
-        {s.benchRecording && <span className="rec mono">● REC</span>}
-        <Link to="/" aria-label={t('overview')} className="textlink ml-auto">
-          <span>{t('overview')}</span> <LayoutGrid size={17} />
-        </Link>
-      </header>
-    )
   return (
     <header>
       <button onClick={toggle} className="mobile" aria-label={t('menu')}>
@@ -271,15 +248,10 @@ function Top({ s, user, toggle }: { s: State; user: User; toggle: () => void }) 
             <span>
               {t(s.mode)} · {t(s.camera ? 'camConnected' : 'camOffline')}
             </span>
-            {user.role === 'admin' && (
-              <Link to="/devices">
-                <Cpu size={15} />
-                {t('devices')}
-              </Link>
-            )}
+            <TargetSwitch s={s} />
             <Link to="/hardware">
-              <SlidersHorizontal size={15} />
-              {t('simControls')}
+              <Bot size={15} />
+              {t('hardware')}
             </Link>
           </div>
         )}
@@ -287,14 +259,15 @@ function Top({ s, user, toggle }: { s: State; user: User; toggle: () => void }) 
       <div className="connection">
         <Tag on={usable(s)}>{t(usable(s) ? 'online' : 'disconnected')}</Tag>
       </div>
-      <Link
-        to="/hardware"
+      <button
         className={'sim' + (s.target === 'mbot2' ? ' realTarget' : '')}
         title={t('driveTarget')}
+        aria-expanded={popup === 'robot'}
+        onClick={() => set('robot')}
       >
         {s.target === 'mbot2' ? <Bot /> : <Box />}
         {s.target === 'mbot2' ? 'mBot2' : t('simulation')}
-      </Link>
+      </button>
       <PadBadge open={popup === 'pad'} toggle={() => set(popup === 'pad' ? '' : 'pad')} />
       {popup === 'pad' && (
         <section className="popover padPopover" aria-label={t('padDrawing')}>
@@ -308,7 +281,7 @@ function Top({ s, user, toggle }: { s: State; user: User; toggle: () => void }) 
           </Link>
         )}
         {s.recording && (
-          <Link to="/recordings" className="rec">
+          <Link to="/camera" className="rec">
             ● REC
           </Link>
         )}
@@ -360,7 +333,7 @@ function Top({ s, user, toggle }: { s: State; user: User; toggle: () => void }) 
         <div className="popover notices">
           <h2>{t('notifications')}</h2>
           <ActivityLog events={[...padEvents, ...s.events].sort((a, b) => b.time - a.time)} />
-          <Link to="/events">
+          <Link to="/diagnostics">
             {t('all')}
             <ChevronRight size={15} />
           </Link>
@@ -392,24 +365,25 @@ function Shell({ user }: { user: User }) {
     window.scrollTo(0, 0)
     show(false)
   }, [page])
-  // Control is held only on Pilot. React Router renders a new page in a transition, after
-  // the address has already changed: a lease that arrives in between, as after
-  // **Start pilot** on a slow device, belongs to Pilot and is kept.
-  useEffect(() => {
-    if (s?.lease && page !== 'pilot' && window.location.pathname !== '/pilot') link.send('release')
-  }, [s?.lease, page])
+  // Beside the pages, so the driver keeps control and moving while the page changes.
+  useDriver(s)
   if (!s) return <Loading />
   // A battery the robot has not read yet is unknown, not empty.
   const charge = sensorView(s).battery
   const low = charge !== null && charge <= s.low
+  const docked = !!s.lease && page !== 'pilot'
   return (
-    <div className={'shell ' + (collapsed ? 'compact ' : '') + (drawer ? 'drawer' : '')}>
+    <div
+      className={
+        'shell' + (collapsed ? ' compact' : '') + (drawer ? ' drawer' : '') + (docked ? ' docked' : '')
+      }
+    >
       {drawer && <div className="shade" onClick={() => show(false)} />}
       <Sidebar user={user} toggle={toggle} close={() => show(false)} />
       <main>
         <Top s={s} user={user} toggle={toggle} />
         <article>
-          {page === 'devices' ? null : s.emergency ? (
+          {s.emergency ? (
             <div className="banner alert">
               <OctagonX />
               {t('emergency')}
@@ -420,6 +394,7 @@ function Shell({ user }: { user: User }) {
               )}
             </div>
           ) : (
+            page !== 'devices' &&
             (!usable(s) || low || !s.camera || suspended(s.mode) || s.obstacle) && (
               <div className="banner">
                 <AlertTriangle size={18} />
@@ -444,10 +419,9 @@ function Shell({ user }: { user: User }) {
           <div className="title">
             <h1>{t(page)}</h1>
             <div>
-              {page !== 'devices' && <ModeSelect s={s} />}
-              {['overview', 'pilot', 'camera'].includes(page) && user.role !== 'viewer' && (
-                <PilotButton s={s} pilot={page === 'pilot'} />
-              )}
+              {page === 'devices' && <span className="sim">Bench-01 · {t('readOnly')}</span>}
+              {['overview', 'pilot', 'camera', 'outputs'].includes(page) && <ModeSelect s={s} />}
+              {!s.lease ? <StartDriving s={s} /> : page === 'pilot' && <EndDriving />}
             </div>
           </div>
           {page === 'overview' ? (
@@ -461,6 +435,7 @@ function Shell({ user }: { user: User }) {
           )}
         </article>
       </main>
+      {docked && <DriveDock s={s} />}
     </div>
   )
 }

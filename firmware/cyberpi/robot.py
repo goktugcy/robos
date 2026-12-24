@@ -1,21 +1,12 @@
 # RobOS robot link 2 - mBlock Python, CyberPi, Upload mode.
 # The RobOS panel fills in the six settings below. This file contains your Wi-Fi
 # password, so keep it private. The invitation works once and expires after 5 minutes.
-# From version 22 the panel installs later versions over the link: see launch() below.
 WIFI_SSID = ""
 WIFI_PASSWORD = ""
 SERVER_HOST = ""
 SERVER_PORT = 4110
 INVITE_ID = ""
 INVITE = ""
-
-# A version installed over the link runs inside the program uploaded with mBlock, which
-# hands it the settings above. The installed file itself carries none.
-try:
-    WIFI_SSID, WIFI_PASSWORD, SERVER_HOST, SERVER_PORT, INVITE_ID, INVITE = ROBOS_SETTINGS  # pyright: ignore
-    INSTALLED = True
-except NameError:
-    INSTALLED = False
 
 import gc
 import time
@@ -61,22 +52,10 @@ except ImportError:
 
 LINK = "2"
 KEY_FILE = "/flash/robos_link.txt"
-VERSION = "24"
-# A newer version sent by the server: written to NEW_FILE, then moved to APP_FILE. APP_STATE
-# holds its version, SHA-256, state and starts. The state is new until the version first
-# reaches the server, then good, or bad once it has failed. Starts counts the starts since
-# the version last stayed online for STABLE_MS.
-APP_FILE = "/flash/robos_app.py"
-NEW_FILE = "/flash/robos_app.new"
-APP_STATE = "/flash/robos_app.txt"
-MAX_PROGRAM = 65536
-# A new version that has not reached the server this long after its start gives way to the
-# program uploaded with mBlock, and so does one that restarted the CyberPi MAX_STARTS times
-# without staying online for STABLE_MS. Version 22 counted no starts, so a version that
-# crashed after its first session restarted the CyberPi over and over.
-CONFIRM_MS = 90000
-STABLE_MS = 120000
-MAX_STARTS = 3
+VERSION = "27"
+# What the Wi-Fi updates of versions 22 to 26 left behind. Version 27 dropped them: a version
+# installed that way kept restarting the CyberPi, or did not start.
+LEFTOVERS = ("robos_app.py", "robos_app.new", "robos_app.txt", "robos_main.txt")
 # The robot stops on its own when commands stop, the link goes quiet or button A is pressed.
 WATCHDOG_MS = 300
 SILENCE_MS = 3000
@@ -150,16 +129,6 @@ class Refused(Exception):
 
 
 class Closed(Exception):
-    pass
-
-
-# A new version is installed: the session ends and the CyberPi restarts.
-class Restart(Exception):
-    pass
-
-
-# The installed version never reached the server: back to the program uploaded with mBlock.
-class Fallback(Exception):
     pass
 
 
@@ -475,9 +444,6 @@ class Link:
         self.buf = b""
         self.rx = 0
         self.tx = 0
-        # Set by the handshake: the link key and the session's nonces, which sign an update.
-        self.signer = None
-        self.nonces = ""
         self.poller = select.poll()
         self.poller.register(sock, select.POLLIN)
 
@@ -568,13 +534,10 @@ def handshake(link, firmware):
         proof = hexs(hmac(key, "auth|" + sn + "|" + dn))
     link.send("PROOF|" + proof)
     got = link.expect("OK", 3)
-    signer = Signer(key)
-    if got[0] != robot or not same(got[1], hexs(signer.sign("ready|" + sn + "|" + dn))):
+    if got[0] != robot or not same(got[1], hexs(hmac(key, "ready|" + sn + "|" + dn))):
         raise Closed("server")
     if enroll:
         save(robot, key)
-    link.signer = signer
-    link.nonces = sn + "|" + dn
 
 
 def clamp(value):
@@ -588,83 +551,9 @@ def remove(path):
         pass
 
 
-# The installed version's [version, sha256, state, starts], or None. Versions 22 and 23
-# wrote no starts.
-def installed():
-    try:
-        with open(APP_STATE) as f:
-            parts = f.read().split()
-        if len(parts) == 3:
-            parts.append("0")
-        if len(parts) == 4 and parts[0].isdigit() and len(parts[1]) == 64 and parts[3].isdigit():
-            return parts[:3] + [int(parts[3])]
-    except (OSError, ValueError):
-        pass
-    return None
-
-
-def mark(version, digest, state, starts=0):
-    with open(APP_STATE, "w") as f:
-        f.write(" ".join([version, digest, state, str(starts)]) + "\n")
-
-
-# A newer version of this program, which the server sends in parts after the robot has
-# checked its version, size and SHA-256 against the link key. The parts are written beside
-# the running program, which stays until the file is whole and its digest matches.
-class Update:
-    def __init__(self, version, size, digest):
-        self.version = version
-        self.size = size
-        self.digest = digest
-        self.got = 0
-        self.hash = hashlib.sha256()
-        self.file = open(NEW_FILE, "wb")
-
-    # True once the last part is written.
-    def add(self, offset, text):
-        if offset != self.got:
-            raise ValueError("offset")
-        try:
-            data = binascii.a2b_base64(text)
-        except ValueError:
-            raise ValueError("part")
-        if not data or self.got + len(data) > self.size:
-            raise ValueError("size")
-        self.file.write(data)
-        self.hash.update(data)
-        self.got += len(data)
-        return self.got == self.size
-
-    def finish(self):
-        self.close()
-        if hexs(self.hash.digest()) != self.digest:
-            raise ValueError("digest")
-        remove(APP_FILE)
-        os.rename(NEW_FILE, APP_FILE)
-        mark(self.version, self.digest, "new")
-
-    def close(self):
-        if self.file:
-            self.file.close()
-            self.file = None
-
-    def drop(self):
-        self.close()
-        remove(NEW_FILE)
-
-
-# Why the robot refused an update, or None. The MAC binds it to this session.
-def refuse(link, version, size, digest, mac):
-    text = "|".join(["update", version, size, digest, link.nonces])
-    if not link.signer or len(mac) != 64 or not same(mac, hexs(link.signer.sign(text))):
-        return "denied"
-    if not version.isdigit() or int(version) <= int(VERSION):
-        return "version"
-    if not size.isdigit() or not 0 < int(size) <= MAX_PROGRAM:
-        return "size"
-    if len(digest) != 64 or [c for c in digest if c not in HEX]:
-        return "digest"
-    return None
+def tidy():
+    for name in LEFTOVERS:
+        remove("/flash/" + name)
 
 
 class Driver:
@@ -709,10 +598,6 @@ class Driver:
         self.turns = 0
         self.window = now
         self.collected = now
-        # A new version being received. The wheels stay still until it is done.
-        self.update = None
-        # When this installed version will have stayed online for STABLE_MS.
-        self.settle = now + STABLE_MS if settle_due else None
 
     def halt(self, state):
         # Stopping in front of an obstacle while driving forward is a hit for the panel.
@@ -752,12 +637,6 @@ class Driver:
             self.drawing = (parts[2], screen_lines(parts[3]))
         elif kind == "A" and len(parts) == 5 and parts[2] in ("sound", "tone"):
             self.sound(parts[2], parts[3], whole_number(parts[4], 1, 100))
-        elif kind == "U" and len(parts) == 6:
-            self.begin(parts[2], parts[3], parts[4], parts[5])
-        elif kind == "F" and len(parts) == 4:
-            # Parts still on their way after a failed update are dropped.
-            if self.update:
-                self.part(parts[2], parts[3])
         else:
             raise Closed("frame")
 
@@ -771,62 +650,13 @@ class Driver:
             play = lambda: cyberpi.audio.play(name)
         self.voice = [lambda: loudness(level), play]
 
-    def begin(self, version, size, digest, mac):
-        self.pending = None
-        self.halt("ok")
-        self.end()
-        reason = refuse(self.link, version, size, digest, mac)
-        if not reason:
-            try:
-                self.update = Update(version, int(size), digest)
-            except OSError:
-                reason = "storage"
-        if reason:
-            print("RobOS update refused", reason)
-            self.frame(["U", "failed", reason])
-            return
-        print("RobOS update to v" + version, size, "bytes")
-        self.frame(["U", "ready", "0"])
-
-    # Each part is acknowledged, so the server sends only a few ahead.
-    def part(self, offset, text):
-        update = self.update
-        try:
-            done = update.add(whole_number(offset, 0, MAX_PROGRAM), text)
-            if done:
-                update.finish()
-        except Closed:
-            raise
-        except Exception as error:
-            update.drop()
-            self.update = None
-            reason = str(error)
-            if reason not in ("offset", "size", "digest", "part"):
-                reason = "storage" if isinstance(error, OSError) else "part"
-            print("RobOS update failed", reason, why(error))
-            self.frame(["U", "failed", reason])
-            return
-        if not done:
-            self.frame(["U", "got", str(update.got)])
-            return
-        self.update = None
-        print("RobOS update to v" + update.version, "stored")
-        self.frame(["U", "done", update.version])
-        raise Restart(update.version)
-
-    # An unfinished update is dropped when the session ends.
-    def end(self):
-        if self.update:
-            self.update.drop()
-            self.update = None
-
     # Older commands from the same burst are dropped, never replayed.
     def apply(self, now):
         if self.pending is None:
             return
         left, right, deadline = self.pending
         self.pending = None
-        if self.latched or self.update or (not left and not right):
+        if self.latched or (not left and not right):
             self.halt("ok")
         elif left + right > 0 and self.sensors.near():
             self.halt("obstacle")
@@ -879,9 +709,6 @@ class Driver:
             self.halt("watchdog")
         if ticks_diff(now, self.heard) > SILENCE_MS:
             raise Closed("silent")
-        if self.settle is not None and ticks_diff(now, self.settle) >= 0:
-            self.settle = None
-            settle()
         if ticks_diff(now, self.report) >= 0:
             self.send_report(now)
         elif ticks_diff(now, self.info) >= 0:
@@ -1032,12 +859,9 @@ def session(link, wheels, sensors):
     # The first note follows soon, so the panel learns why the previous session ended.
     driver.info = ticks_ms() + 1000
     led(0, 40, 0)
-    try:
-        while True:
-            driver.service()
-            driver.step(ticks_ms())
-    finally:
-        driver.end()
+    while True:
+        driver.service()
+        driver.step(ticks_ms())
 
 
 # In status mode the screen says when the link is down. The drawing holds up the reconnect,
@@ -1160,45 +984,12 @@ def check():
     )
 
 
-# The first session of a newly installed version shows that it works, and a session of
-# STABLE_MS that it runs steadily: its starts are counted afresh.
-def confirm(stable=False):
-    app = installed()
-    if not app or app[0] != VERSION:
-        return
-    starts = 0 if stable else app[3]
-    if app[2] != "good" or starts != app[3]:
-        mark(app[0], app[1], "good", starts)
-        print("RobOS installed v" + VERSION, "stable" if stable else "confirmed")
-
-
-# Set by run() while this installed version has yet to stay online for STABLE_MS.
-settle_due = False
-
-
-def settle():
-    global settle_due
-    settle_due = False
-    confirm(True)
-
-
-# After an update: give the last frame time to leave, then start again. The program uploaded
-# with mBlock runs first and starts the new version.
-def reboot():
-    sleep_ms(1000)
-    if machine:
-        machine.reset()
-
-
 def run():
-    global last, settle_due
-    app = installed() if INSTALLED else None
-    mine = bool(app) and app[0] == VERSION
-    trial = mine and app[2] == "new"
-    settle_due = mine and app[3] > 0
+    global last
     wheels = Wheels()
     wheels.stop()
     memory()
+    tidy()
     # Both of the ultrasonic sensor's eyes light up when the CyberPi reaches the sensor. The
     # server then sends the brightness saved in RobOS.
     read(eyes, 100)
@@ -1209,11 +1000,8 @@ def run():
     print("RobOS radio", read(radio))
     show("RobOS link " + VERSION, SERVER_HOST, "LEDs: RobOS colour", "A stop, B release")
     while True:
-        if trial and ticks_diff(ticks_ms(), STARTED) > CONFIRM_MS:
-            raise Fallback("offline")
         wheels.stop()
         sock = None
-        restart = False
         try:
             wifi()
             led(0, 0, 40)
@@ -1223,15 +1011,8 @@ def run():
             link = Link(sock)
             handshake(link, firmware)
             print("RobOS online", SERVER_HOST)
-            if trial:
-                confirm()
-                trial = False
             delay = 1000
             session(link, wheels, sensors)
-        except Restart as new:
-            led(0, 0, 40)
-            show("RobOS", "Updated to v" + str(new), "Restarting")
-            restart = True
         except Refused as reason:
             led(40, 0, 0)
             show("RobOS", "Not paired", str(reason), "Pair again in RobOS")
@@ -1249,48 +1030,8 @@ def run():
                     sock.close()
                 except OSError:
                     pass
-        if restart:
-            reboot()
         sleep_ms(delay)
         delay = min(delay * 2, 10000)
-
-
-# The program uploaded with mBlock starts a newer installed version if there is one, with
-# its own settings, and counts the start. The version is marked bad, and this program runs
-# instead until the panel sends another, when it fails to start, does not reach the server
-# within CONFIRM_MS of its first start, or has restarted the CyberPi MAX_STARTS times without
-# staying online for STABLE_MS. The reason goes to the panel in the first note.
-def launch():
-    global last
-    app = installed()
-    if not app or int(app[0]) <= int(VERSION):
-        return
-    number, digest, state, starts = app
-    if state not in ("new", "good"):
-        return
-    if starts >= MAX_STARTS:
-        print("RobOS installed v" + number, "restarted", starts, "times")
-        mark(number, digest, "bad", starts)
-        last = "app" + number + "-crashed"
-        return
-    try:
-        with open(APP_FILE, "rb") as f:
-            data = f.read()
-        if hexs(sha(data)) != digest:
-            raise ValueError("digest")
-        mark(number, digest, state, starts + 1)
-        print("RobOS starting installed v" + number, "start", starts + 1)
-        text = data.decode()
-        data = None
-        collect()
-        settings = (WIFI_SSID, WIFI_PASSWORD, SERVER_HOST, SERVER_PORT, INVITE_ID, INVITE)
-        exec(text, {"__name__": "robos_app", "ROBOS_SETTINGS": settings})
-    except Exception as error:
-        # The installed program defines its own Fallback class.
-        offline = type(error).__name__ == "Fallback"
-        print("RobOS installed v" + number, "failed", why(error))
-        mark(number, digest, "bad", starts + 1)
-        last = "app" + number + ("-offline" if offline else "-error")
 
 
 # Started directly, not from cyberpi.event.start: on firmware 44.01.011 that start crashed
@@ -1299,9 +1040,5 @@ def launch():
 # not switch threads within it. That did not speed the loop up, and it may have kept mBlock
 # from uploading: an upload runs short scripts through the interpreter, and Ctrl-C cannot
 # reach a scheduled callback.
-# The uploaded program starts an installed version from here rather than from a function,
-# so that version runs as few calls deep as possible.
 if not getattr(cyberpi, "ROBOS_TEST", False):
-    if not INSTALLED:
-        launch()
     run()
