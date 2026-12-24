@@ -246,14 +246,12 @@ describe('control and recording lifecycle', () => {
     const c = await connect()
     expect(await c.send('acquire')).toBe('ok')
     expect(await c.send('drive')).toBe('ok')
+    const speed = async () => (await state()).speed
+    await expect.poll(speed, { interval: 5 }).toBeGreaterThan(0)
     expect((await post('/settings', { mode: 'custom', custom, low: 35 })).status).toBe(200)
-    expect(await state()).toMatchObject({
-      owner: null,
-      mode: 'custom',
-      speed: 0,
-      low: 35,
-      power: custom,
-    })
+    expect(await state()).toMatchObject({ owner: null, mode: 'custom', low: 35, power: custom })
+    // The speed is the robot's own report, which follows the stop. Sooner than its 300 ms watchdog.
+    await expect.poll(speed, { interval: 5, timeout: 200 }).toBe(0)
     expect(await c.send('acquire')).toBe('ok')
     await post('/settings', { custom: { ...custom, fps: 2 } })
     expect((await state()).owner).toBeNull()
