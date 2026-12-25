@@ -23,6 +23,7 @@ services:
       - api-keys:/keys/api
       - mqtt-key:/keys/broker
       - worker-key:/keys/worker
+      - ai-bridge:/bridge
   robos:
     <<: *server
     depends_on:
@@ -51,12 +52,16 @@ services:
       MQTT_PASSWORD_FILE: /keys/mqtt
       VISION_SECRET_FILE: /keys/vision
       ROBOS_VISION_URL: http://vision:8100
+      # Assistants on this host: through the bridge below, or on Docker Desktop by the host's name.
+      ROBOS_AI_BRIDGE: /bridge/ai.sock
+      ROBOS_PANEL_PORT: ${ROBOS_PORT:-8080}
       OLLAMA_URL: ${OLLAMA_URL:-}
-      OLLAMA_MODEL: ${OLLAMA_MODEL:-}
+    extra_hosts: ['host.docker.internal:host-gateway']
     volumes:
       - database:/storage
       - ${ROBOS_RECORDINGS:-recordings}:/media
       - api-keys:/keys:ro
+      - ai-bridge:/bridge:ro
     healthcheck:
       test:
         ['CMD', 'node', '-e', "fetch('http://127.0.0.1:4100/health').then(r=>process.exit(r.ok?0:1))"]
@@ -78,6 +83,26 @@ services:
       - mqtt-key:/keys:ro
     logging: *logs
     mem_limit: 96m
+  # Reaches Hermes Agent, Ollama and the like, which listen on the host's loopback only. It passes
+  # requests from its socket file to those programs' ports, and opens no port. For Linux hosts.
+  bridge:
+    <<: *server
+    profiles: [assistant]
+    command: ['node', '--import', 'tsx', 'apps/api/src/bridge.ts']
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    network_mode: host
+    restart: unless-stopped
+    init: true
+    environment:
+      ROBOS_AI_BRIDGE: /bridge/ai.sock
+    volumes:
+      - ai-bridge:/bridge
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 192m
+    logging: *logs
   # Finds people and things in the camera's pictures, on this host only. The installer starts it.
   vision:
     profiles: [ai]
@@ -108,3 +133,4 @@ volumes:
   api-keys:
   mqtt-key:
   worker-key:
+  ai-bridge:

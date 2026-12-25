@@ -3,6 +3,8 @@ import { z } from 'zod'
 import { modes, powerProfile, type Mode, type PowerProfile, type EffectivePower } from './power'
 export * from './power'
 export * from './vision'
+export * from './assistant'
+import { permissionMinutes, type Permission } from './assistant'
 import { detectionLabel, type Analysis } from './vision'
 import type { CameraStatus, Hardware, RobotStatus } from './devices'
 export const robotId = 'mbot2-01'
@@ -119,6 +121,13 @@ const control = z.discriminatedUnion('messageType', [
       payload: z.object({ left: axis, right: axis, lease: z.uuid() }).strict(),
     })
     .strict(),
+  // The driver lets the assistant make short movements for this many minutes.
+  base
+    .extend({
+      messageType: z.literal('delegate'),
+      payload: z.object({ minutes: z.literal(permissionMinutes) }).strict(),
+    })
+    .strict(),
 ])
 export const command = control
 export type Command = z.infer<typeof command>
@@ -227,7 +236,9 @@ export type State = Telemetry & {
   benchRecording: boolean
   recording: number | null
   events: Event[]
-  ai: boolean
+  // Whether an assistant is switched on, and its permission to drive.
+  assistant: boolean
+  autopilot: Permission | null
   broker: boolean
   recorder: boolean
 }

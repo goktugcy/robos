@@ -18,7 +18,7 @@ def post(monkeypatch):
     monkeypatch.setattr(main, "net", None)
     client = TestClient(main.app)
     assert client.post("/detect").status_code == 403
-    return lambda content: client.post("/detect", headers={"Authorization": "Bearer " + key}, content=content)
+    return lambda content, query="": client.post("/detect" + query, headers={"Authorization": "Bearer " + key}, content=content)
 
 
 def picture(level, width=1280, height=720):
@@ -47,7 +47,19 @@ def test_takes_every_size_of_the_camera(post):
 def test_health_names_the_model(monkeypatch):
     monkeypatch.setattr(main, "name", "YOLOX-Tiny")
     monkeypatch.setattr(main, "labels", ["cup", "ball"])
-    assert TestClient(main.app).get("/health").json() == {"model": "YOLOX-Tiny", "labels": ["cup", "ball"]}
+    assert TestClient(main.app).get("/health").json() == {
+        "model": "YOLOX-Tiny", "labels": ["cup", "ball"], "models": main.choices}
+
+
+def test_loads_another_model_only_when_it_is_chosen(post, monkeypatch):
+    loads = []
+    monkeypatch.setattr(main, "choices", ["fast", "balanced", "accurate"])
+    monkeypatch.setattr(main, "chosen", "balanced")
+    monkeypatch.setattr(main, "load", lambda choice: loads.append(choice) or (None, [], None, choice))
+    for model in ["balanced", "accurate", "accurate", "fast"]:
+        assert post(picture(0), "?model=" + model).status_code == 200
+    assert loads == ["accurate", "fast"]
+    assert post(picture(0), "?model=other").status_code == 400
 
 
 def test_own_detector_postprocessing_with_synthetic_outputs(monkeypatch):

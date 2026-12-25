@@ -5,12 +5,18 @@ import type { AddressInfo } from 'node:net'
 
 export async function fixture() {
   const secret = randomUUID()
-  const requests: { confidence: string | null; time: number }[] = []
+  const requests: { confidence: string | null; model: string | null; time: number }[] = []
   const worker = createServer(async (req, res) => {
     const url = new URL(req.url || '/', 'http://localhost')
     if (url.pathname === '/health') {
       res.setHeader('content-type', 'application/json')
-      res.end(JSON.stringify({ model: 'Test', labels: ['person', 'cup'] }))
+      res.end(
+        JSON.stringify({
+          model: 'Test',
+          labels: ['person', 'cup'],
+          models: ['fast', 'balanced', 'accurate'],
+        }),
+      )
       return
     }
     let bytes = 0
@@ -20,7 +26,8 @@ export async function fixture() {
       res.end()
       return
     }
-    requests.push({ confidence: url.searchParams.get('confidence'), time: Date.now() })
+    const { confidence, model } = Object.fromEntries(url.searchParams)
+    requests.push({ confidence, model, time: Date.now() })
     const box = { x: 0.15, y: 0.25, w: 0.18, h: 0.3 }
     res.setHeader('content-type', 'application/json')
     res.end(

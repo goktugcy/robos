@@ -124,9 +124,8 @@ export class PhysicalRobotAdapter implements RobotAdapter {
     return typeof distance === 'number' && distance <= this.threshold
   }
   drive(command: Drive, now: number) {
-    const session = this.session
     if (
-      !session ||
+      !this.session ||
       !this.ready ||
       !this.lease ||
       this.lease !== command.payload.lease ||
@@ -136,6 +135,15 @@ export class PhysicalRobotAdapter implements RobotAdapter {
       return false
     this.seq = command.sequence
     const { left, right } = command.payload
+    return this.run(left, right, Math.min(WATCHDOG, command.commandExpiration - now), now)
+  }
+  // One short step of the assistant, on the lease of the driver who allowed it.
+  push(left: number, right: number, now: number) {
+    return !!this.lease && this.ready && this.run(left, right, WATCHDOG, now)
+  }
+  private run(left: number, right: number, ttl: number, now: number) {
+    const session = this.session
+    if (!session) return false
     if ((left + right > 0 && this.blocked(now)) || Math.max(Math.abs(left), Math.abs(right)) > 1) {
       if (left + right > 0 && this.blocked(now)) this.strike(now)
       this.halt()
@@ -146,14 +154,13 @@ export class PhysicalRobotAdapter implements RobotAdapter {
       return true
     }
     const cap = Math.min(maxPower, this.settings.power.maxSpeedCm)
-    const ttl = Math.min(WATCHDOG, command.commandExpiration - now)
     const power = [motorPower(left, cap), motorPower(right, cap)]
     if (!session.drive(power[0], power[1], ttl)) {
       this.halt()
       return false
     }
     this.power = Math.max(...power.map(Math.abs))
-    this.until = Math.min(command.commandExpiration, now + WATCHDOG)
+    this.until = now + ttl
     this.forward = left + right > 0
     return true
   }

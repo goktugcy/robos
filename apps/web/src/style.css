@@ -3030,3 +3030,209 @@ body:has(.driveDock) .toast {
     height: 140px;
   }
 }
+.delegate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 13px;
+}
+.delegate > svg {
+  color: var(--blue);
+}
+.delegate > span {
+  flex: 1 1 110px;
+}
+.delegate b {
+  margin-left: 8px;
+}
+.delegate .btn {
+  height: 36px;
+  padding-inline: 11px;
+}
+.delegate.on {
+  border-color: var(--amber);
+  background: #2a210f;
+}
+.delegate.on > svg {
+  color: var(--amber);
+}
+.assistantLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: var(--gap);
+  align-items: start;
+}
+.chatHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.chatHead small {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.chatLog {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: clamp(260px, 46vh, 520px);
+  overflow-y: auto;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+}
+.chatLog .say {
+  max-width: 88%;
+  padding: 9px 13px;
+  border-radius: 12px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  color: #dbe4f0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.chatLog .say.user {
+  align-self: flex-end;
+  background: #102938;
+  border-color: #1b435c;
+}
+.chatLog .say.assistant {
+  align-self: flex-start;
+}
+.chatLog .step {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.chatLog .step.amber {
+  color: var(--amber);
+}
+.thinking {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--blue);
+  animation: thinking 1.2s ease-in-out infinite;
+}
+@keyframes thinking {
+  50% {
+    opacity: 0.25;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .thinking {
+    animation: none;
+  }
+}
+.chatAsk {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 10px;
+}
+.chatAsk textarea {
+  height: 64px;
+}
+.aiModels {
+  display: grid;
+  gap: 6px;
+  max-height: 300px;
+  overflow-y: auto;
+}
+.form .aiModels label {
+  flex-wrap: nowrap;
+  gap: 11px;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.aiModels label:has(:checked) {
+  border-color: var(--blue);
+}
+.aiModels label > span:not(.origin) {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.aiModels small {
+  display: block;
+  color: var(--muted);
+  font-weight: 400;
+}
+.form.hermes {
+  padding: 16px 0 0;
+  gap: 12px;
+  border-top: 1px solid var(--line);
+}
+.hermes h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.hermes h3 span {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 400;
+}
+.command {
+  display: block;
+  padding: 11px 13px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  font: 12px/1.6 var(--mono);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.photoGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(190px, 46%), 1fr));
+  gap: 12px;
+}
+.photoGrid figure {
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.photoGrid img {
+  width: 100%;
+  aspect-ratio: 4/3;
+  object-fit: cover;
+  background: #06090e;
+}
+.photoGrid figcaption {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 4px 4px 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.photoGrid figcaption span {
+  flex: 1;
+}
+.photoGrid figcaption :is(a, button) {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+}
+@media (max-width: 1000px) {
+  .assistantLayout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

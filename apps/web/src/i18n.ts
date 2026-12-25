@@ -179,12 +179,12 @@ padBlocked|This browser has blocked gamepad access. Check site permissions.|Tara
 padDrawing|Live gamepad inputs|Canlı kumanda görünümü
 padPressed|Pressed buttons|Basılan tuşlar
 padRaw|Nonstandard layout. Use button and axis numbers to check the mapping.|Standart dışı düzen. Eşlemeyi tuş ve eksen numaralarından kontrol edin.
-padInstructions|R2 drives forward and L2 backward: the harder you press, the faster, up to the speed limit. The left stick steers, and the further it leans, the tighter the turn. Without a trigger the stick turns the robot on the spot.|R2 ileri, L2 geri sürer: ne kadar bastırırsanız hız sınırına kadar o kadar hızlanır. Sol çubuk yön verir; ne kadar yatırırsanız dönüş o kadar keskinleşir. Tetiğe basmadan çubuk robotu olduğu yerde döndürür.
+padInstructions|R2 drives forward and L2 backward unless you assign other buttons: the harder you press, the faster, up to the speed limit. The left stick steers, and the further it leans, the tighter the turn. Without a trigger the stick turns the robot on the spot.|Başka tuş atamadıysanız R2 ileri, L2 geri sürer: ne kadar bastırırsanız hız sınırına kadar o kadar hızlanır. Sol çubuk yön verir; ne kadar yatırırsanız dönüş o kadar keskinleşir. Tetiğe basmadan çubuk robotu olduğu yerde döndürür.
 dead|Dead zone|Ölü bölge
 sensitivity|Sensitivity|Hassasiyet
 invert|Invert steering|Yönü ters çevir
 padConfig|Controller settings|Kumanda ayarları
-padNoTriggers|This controller does not use the standard layout, so R2 and L2 may not be recognised.|Bu kumanda standart düzeni kullanmıyor; R2 ve L2 tanınmayabilir.
+padNoTriggers|This controller does not use the standard layout, so R2 and L2 may not be recognised. Assign its buttons by number below.|Bu kumanda standart düzeni kullanmıyor; R2 ve L2 tanınmayabilir. Tuşlarını aşağıda numaralarına göre atayın.
 padVibrate|Vibrate on impacts|Çarpmalarda titret
 padTestVibration|Test vibration|Titreşimi dene
 padNoVibration|This controller reports no vibration.|Bu kumanda titreşim bildirmiyor.
@@ -344,6 +344,11 @@ vision|Camera analysis|Kamera analizi
 motion|Motion detected|Hareket algılandı
 object|Object detected|Nesne algılandı
 objectLabel|Object|Nesne
+visionModel|Model|Model
+model_fast|Fast|Hızlı
+model_balanced|Balanced|Dengeli
+model_accurate|Accurate|Hassas
+visionModelHelp|Accurate finds smaller and more distant things but takes several times as long. If the server cannot keep up with the rate, it analyses less often; driving goes first.|Hassas model daha küçük ve uzak şeyleri bulur ama kat kat uzun sürer. Sunucu seçilen hıza yetişemezse daha seyrek analiz eder; öncelik sürüştedir.
 analysisRate|Analysis rate limit|Analiz hızı sınırı
 confidence|Minimum confidence|Minimum güven
 classFilter|Objects to report|Bildirilecek nesneler
@@ -363,19 +368,100 @@ visionHelp|This server has no camera analysis service configured. See docs/opera
 visionStopped|The analysis service is not running. On the server, run the RobOS installer again; it starts it.|Analiz hizmeti çalışmıyor. Sunucuda RobOS kurulum komutunu yeniden çalıştırın, hizmeti başlatır.
 knownObjects|What it recognises|Tanıyabildikleri
 motionOnly|Motion detection only. No object model is loaded.|Yalnızca hareket algılanıyor. Nesne modeli yüklenmedi.
-yes|Yes|Evet
-no|No|Hayır
 waitingAnalysis|Waiting for a fresh analysis result.|Yeni analiz sonucu bekleniyor.
 person|Person detected|İnsan algılandı
 visionError|Camera analysis unavailable|Kamera analizi kullanılamıyor
-aiOff|AI unavailable or disabled|YZ kullanılamıyor veya kapalı
-aiOn|AI online|YZ çevrimiçi
+aiOff|Assistant switched off|YZ asistanı kapatıldı
+aiOn|Assistant switched on|YZ asistanı açıldı
 aiQuery|Assistant consulted|Asistana soruldu
-aiAction|AI action confirmed|YZ eylemi onaylandı
-aiHelp|Set OLLAMA_URL and OLLAMA_MODEL on the server to enable local assistance.|Yerel yardım için sunucuda OLLAMA_URL ve OLLAMA_MODEL ayarlayın.
-ask|Ask about the robot telemetry|Robot verilerini sorun
+aiAction|AI assistant|YZ asistanı
+padAssign|Button functions|Tuş atamaları
+padAssignHelp|They work while you are driving, and are kept in this browser. Gas and reverse belong to one button each: choosing them elsewhere moves them.|Yalnızca siz sürerken çalışır ve bu tarayıcıda saklanır. Gaz ve geri birer tuşa aittir; başka tuşa atarsanız oraya taşınır.
+padUnassigned|No button is assigned to:|Hiçbir tuşa atanmadı:
+pad_none|Nothing|Boş
+pad_gas|Gas (forward)|Gaz (ileri)
+pad_reverse|Brake / reverse|Fren / geri
+pad_stop|Stop the wheels|Dur
+pad_end|End driving|Sürüşü bitir
+pad_emergency|Emergency stop|Acil durdur
+pad_horn|Horn|Korna
+pad_photo|Take a photo|Fotoğraf çek
+pad_record|Start / stop recording|Kaydı başlat / durdur
+pad_precision|Precision mode|Hassas mod
+pad_faster|Speed limit up|Hız sınırını artır
+pad_slower|Speed limit down|Hız sınırını azalt
+pad_lights|LEDs on or off|LED'leri aç / kapat
+pad_eyes|Eyes on or off|Gözleri aç / kapat
+pad_floor|Next floor light colour|Alt ışık rengini değiştir
+photo|Photo|Fotoğraf
+photos|Photos|Fotoğraflar
+photoTake|Take a photo|Fotoğraf çek
+photosEmpty|No photos yet. Take one here, with the controller or through the assistant.|Henüz fotoğraf yok. Buradan, kumandayla ya da asistana söyleyerek çekebilirsiniz.
+photoDeleteConfirm|Delete this photo?|Bu fotoğraf silinsin mi?
+photoTaken|Photo taken|Fotoğraf çekildi
+photoDeleted|Photo deleted|Fotoğraf silindi
+chat|Conversation|Sohbet
+chatEmpty|Ask about the robot or tell it what to do, for example: "How is the battery?", "Turn the lights red", "Take a photo".|Robotu sorun ya da ne yapacağını söyleyin. Örneğin: "Pil nasıl?", "Işıkları kırmızı yap", "Fotoğraf çek".
+chatOff|Choose an assistant and switch it on.|Bir asistan seçip açın.
+chatBusy|Working|Çalışıyor
+chatStop|Stop|Durdur
+chatClear|Clear the conversation|Sohbeti temizle
+aiBusy|The assistant is still answering.|Asistan hâlâ yanıtlıyor.
+aiStopped|Stopped.|Durduruldu.
+aiSlow|No answer within five minutes. Try a smaller model.|Beş dakika içinde yanıt gelmedi. Daha küçük bir model deneyin.
+aiFailed|The assistant did not answer|Asistan yanıt vermedi
+aiFound|Assistants on the server|Sunucudaki asistanlar
+aiSearch|Search again|Yeniden ara
+aiNone|None found. RobOS looks for Hermes Agent, Ollama, LM Studio, llama.cpp and vLLM on the computer it runs on.|Bulunamadı. RobOS, çalıştığı bilgisayarda Hermes Agent, Ollama, LM Studio, llama.cpp ve vLLM arar.
+aiGone|Not reachable now:|Şu an ulaşılamıyor:
+aiCloud|Cloud|Bulut
+aiNoTools|cannot use tools, only talks|araç kullanamaz, yalnızca konuşur
+aiEnabled|Assistant on|Asistan açık
+aiCan|It may read the sensors and what the camera analysis recognises, change lights, sound, screen and power mode, take photos and record. Driving needs your permission each time.|Sensörleri ve kamera analizinin tanıdıklarını okuyabilir; ışık, ses, ekran ve güç modunu değiştirebilir, fotoğraf çekip kayıt yapabilir. Sürüş için her seferinde sizin izniniz gerekir.
+aiPictures|May look at the camera picture|Kamera görüntüsüne bakabilsin
+aiPicturesHelp|With a cloud model, and with Hermes if it uses one, the pictures then leave your home and go to that provider. Switched off, the assistant only gets the names of what the analysis recognises.|Bulut modelde (Hermes bulut model kullanıyorsa onda da) görüntüler evinizden çıkıp o sağlayıcıya gider. Kapalıyken asistan yalnızca analizin tanıdığı nesnelerin adını alır.
+aiDrive|Let the assistant drive|YZ sürüş izni
+aiDriveHelp|Short, slow movements only. The obstacle brake stays on, and touching any control ends the permission.|Yalnızca kısa ve yavaş hareketler. Engel freni açık kalır; herhangi bir kontrole dokunmanız izni bitirir.
+aiMayDrive|The assistant may drive|YZ sürebilir
+aiDriving|The assistant is driving|YZ sürüyor
+aiDriveEnd|End permission|İzni bitir
+aiDriveHere|To let it drive, open the driving permission in the driving panel below.|Sürmesini istiyorsanız aşağıdaki sürüş panelinden YZ sürüş iznini açın.
+aiDriveHow|To let it drive, press Start driving, then open the driving permission for 1, 5 or 15 minutes. Keep this tab visible.|Sürmesini istiyorsanız önce Sürüşü başlat'a basın, sonra 1, 5 ya da 15 dakikalık YZ sürüş iznini açın. Bu sekme görünür kalmalı.
+aiDriveOn|Assistant may drive|YZ sürüş izni açıldı
+aiDriveOff|Assistant's driving permission ended|YZ sürüş izni bitti
+aiTool|Assistant|YZ asistanı
+hermesPaired|Hermes Agent connected|Hermes Agent bağlandı
+hermesRemoved|Hermes Agent disconnected|Hermes Agent bağlantısı kaldırıldı
+hermesConnected|connected|bağlı
+hermesApart|not connected|bağlı değil
+hermesLocked|Found, but not connected yet. Connect it below.|Bulundu ama henüz bağlanmadı. Aşağıdan bağlayın.
+hermesModel|uses its own model and memory|kendi modelini ve hafızasını kullanır
+hermesIntro|Connected, Hermes answers here, and it can also use the robot from its terminal, Telegram and its other channels.|Bağlayınca Hermes burada yanıt verir; terminalden, Telegram'dan ve diğer kanallarından da robotu kullanabilir.
+hermesHelp|Hermes can also use the robot from its terminal, Telegram and its other channels while the assistant is on here.|Asistan burada açıkken Hermes robotu terminalden, Telegram'dan ve diğer kanallarından da kullanabilir.
+hermesRun|Run this command on the server, as the user who runs Hermes and without sudo. The code works once, for ten minutes.|Bu komutu sunucuda, Hermes'i çalıştıran kullanıcıyla ve sudo olmadan çalıştırın. Kod bir kez ve on dakika geçerlidir.
+hermesConnect|Connect Hermes|Hermes'i bağla
+hermesAgain|Connect again|Yeniden bağla
+hermesNewCode|New code|Yeni kod
+hermesRemove|Disconnect|Bağlantıyı kaldır
+hermesRemoveConfirm|Disconnect Hermes? It loses access to the robot at once.|Hermes bağlantısı kaldırılsın mı? Robota erişimi hemen kesilir.
+tool_look|Looked at the camera|Kameraya baktı
+tool_move|Drove|Sürdü
+tool_turn|Turned|Döndü
+tool_set_lights|Lights|Işıklar
+tool_play_sound|Sound|Ses
+tool_show_text|Screen|Ekran
+tool_take_photo|Took a photo|Fotoğraf çekti
+tool_record_video|Recording|Kayıt
+tool_set_power_mode|Power mode|Güç modu
+toolStart|started|başladı
+toolFinish|finished|bitti
+back|back|geri
+off|off|kapalı
+red|red|kırmızı
+green|green|yeşil
+blue|blue|mavi
+ask|Message to the assistant|Asistana mesaj
 send|Send|Gönder
-confirm|Confirm|Onayla
 freeSpace|Free disk space|Boş disk alanı
 memory|API memory|API belleği
 uptime|Uptime|Çalışma süresi

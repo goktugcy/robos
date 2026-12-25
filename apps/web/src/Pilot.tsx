@@ -2,7 +2,7 @@ import { lazy, Suspense } from 'react'
 import { Gamepad2, ScanLine } from 'lucide-react'
 import type { State } from '@robos/protocol'
 import { Feed } from './Dashboard'
-import { DrivePad, SpeedControls, wheel } from './DriveControls'
+import { Delegate, DrivePad, SpeedControls, wheel } from './DriveControls'
 import { NumberBox } from './Fields'
 import { updateProfile, useDrive } from './driver'
 import { t } from './i18n'
@@ -51,6 +51,7 @@ export default function Pilot({ s }: { s: State }) {
           </div>
           <p className="amber">{t('realDriveWarning')}</p>
           <DrivePad s={s} />
+          <Delegate s={s} />
           <p>{t('keyboard')}</p>
           <SpeedControls />
           {admin && (

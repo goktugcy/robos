@@ -208,5 +208,9 @@ jobs:
         run: >-
           sudo bash /opt/robos/current/scripts/check-vision.sh
           docker compose -f /opt/robos/current/docker-compose.yml --env-file /opt/robos/.env
+      - name: The way to assistants on the host
+        run: >-
+          sudo bash /opt/robos/current/scripts/check-bridge.sh
+          docker compose -f /opt/robos/current/docker-compose.yml --env-file /opt/robos/.env
       - if: failure()
-        run: sudo docker compose -f /opt/robos/current/docker-compose.yml --env-file /opt/robos/.env --profile ai logs --tail 100
+        run: sudo docker compose -f /opt/robos/current/docker-compose.yml --env-file /opt/robos/.env --profile ai --profile assistant logs --tail 100

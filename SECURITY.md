@@ -8,13 +8,20 @@ This development preview is intended for trusted operators on an isolated host o
 | Drive the paired mBot2 and emergency stop | No | Yes | Yes |
 | Reset, modify devices, manage recordings, AI, rules and users | No | No | Yes |
 | Pair devices, view bench data, snapshots, clips and thumbnails | No | No | Yes |
-| Autonomous motion | No | No | No |
+| Talk to the assistant and choose it | No | No | Yes |
+| Let the assistant drive for 1, 5 or 15 minutes | No | While driving | While driving |
 
 A viewer can download camera recordings. Finer-grained camera and archive permissions are outstanding. First registration is local-only by default. Non-loopback binds also require a server-side setup key. Never reuse passwords. User registration beyond the first account requires an administrator. Session tokens are random, stored as digests and sent via HttpOnly SameSite=Strict cookies. The Secure flag depends on the configured HTTPS origin. Sessions expire after 12 hours. Browser state changes and WebSocket upgrades check Origin. Input limits and rate limits apply. Password hashing uses per-user random salts and scrypt with N=131072, r=8, p=1. See the [OWASP password storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html) and [WebSocket security](https://cheatsheetseries.owasp.org/cheatsheets/WebSocket_Security_Cheat_Sheet.html) guidance.
 
 ## Detection privacy
 
 Only the main camera's frames go to the configured private worker, never those of the bench group. That worker keeps a reduced grayscale frame in memory for motion detection. Detection history stores timestamps, event types, temporary IDs, object labels and scores. All signed-in users can read the last 24 hours, capped at 500 events. Expired rows are pruned on startup and hourly. Only administrators can change the settings or clear history. The audit log, saved recordings and backups have separate retention. Keep the worker secret and model files private.
+
+## Assistants
+
+An assistant can read the state, change lights, sound, screen and power mode, take photos, record, and drive in short steps while a driver has opened the permission. It cannot clear the emergency stop or touch pairing, accounts, rules or files. A model can misunderstand you or be misled by text in a picture or a message, so stay beside the robot while it may drive. Pictures reach a model only after an administrator allows it; questions, sensor values and object names always do, and a cloud model sends them to its provider. Anyone who can write to your Hermes Agent can use the robot's tools through it: keep its channels private.
+
+Hermes and the server hold a key of each other's. The server keeps Hermes's encrypted and only the digest of its own. /mcp takes that key and nothing else, refuses requests from web pages and opens no other route. The bridge container shares the host's network, holds no rights and passes only the fixed ports of these programs.
 
 ## Device credentials and media
 

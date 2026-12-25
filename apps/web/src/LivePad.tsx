@@ -45,6 +45,11 @@ export function buttonName(device: Controller | null, index: number) {
   if (!device?.standard || !labels[index]) return 'B' + index
   return labels[index] + ' · B' + index
 }
+// The name printed on the button. Without a controller, those of a PS5 one.
+export function buttonLabel(device: Controller | null, index: number) {
+  if (device && !device.standard) return 'B' + index
+  return (!device || device.dualSense ? psLabels : baseLabels)[index] ?? 'B' + index
+}
 type Inputs = { axes: number[]; buttons: number[]; touches: number[]; pressed: number[] }
 function same(a: number[], b: number[]) {
   return a.length === b.length && a.every((v, i) => v === b[i])

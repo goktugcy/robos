@@ -3,6 +3,7 @@ import { command, validTime, robotId, type Level, type ServerFrame, type State }
 import type { RobotAdapter } from '@robos/shared'
 import type { Auth } from './auth'
 import type { WebSocket } from 'ws'
+import type { Autopilot } from './autopilot'
 
 export class Control {
   private peers = new Map<WebSocket, Auth>()
@@ -28,6 +29,7 @@ export class Control {
     private snapshot: () => State,
     private log: (event: string, level?: Level, detail?: string) => void,
     private emergency: () => void,
+    private autopilot: Autopilot,
   ) {}
   get name() {
     return this.owner ? this.peers.get(this.owner)?.name || null : null
@@ -42,9 +44,16 @@ export class Control {
   release(event = 'released') {
     if (!this.owner) return
     const old = this.name
+    this.autopilot.end()
     this.bot.disarm()
     this.owner = undefined
     this.log(event, event === 'released' ? 'info' : 'warning', old || '')
+  }
+  // Whatever the driver does with the controls ends the assistant's permission.
+  private takeOver() {
+    if (!this.autopilot.permission) return
+    this.autopilot.end()
+    this.log('aiDriveOff', 'info', this.name || '')
   }
   private drop(ws: WebSocket) {
     if (this.owner === ws) this.release('connectionLost')
@@ -58,6 +67,7 @@ export class Control {
       this.release('connectionLost')
     const before = this.bot.moving
     this.bot.tick(now)
+    this.autopilot.tick(now)
     if (
       before &&
       !this.bot.moving &&
@@ -134,7 +144,10 @@ export class Control {
       // stays quiet does, after 1.2 s.
       if (msg.sequence <= seq || !validTime(msg, now)) {
         if (msg.messageType === 'heartbeat') return
-        if (this.owner === ws) this.bot.halt()
+        if (this.owner === ws) {
+          this.autopilot.cancel()
+          this.bot.halt()
+        }
         reply('expired')
         return
       }
@@ -160,8 +173,15 @@ export class Control {
         reply('denied')
         return
       } else if (msg.messageType === 'release') this.release()
-      else if (msg.messageType === 'stop') this.bot.halt()
-      else if (msg.messageType === 'drive') {
+      else if (msg.messageType === 'delegate') {
+        this.bot.halt()
+        this.autopilot.allow(msg.payload.minutes, now)
+        this.log('aiDriveOn', 'warning', user.name + ' · ' + msg.payload.minutes + ' min')
+      } else if (msg.messageType === 'stop') {
+        this.takeOver()
+        this.bot.halt()
+      } else if (msg.messageType === 'drive') {
+        this.takeOver()
         if (!this.bot.drive(msg, now)) {
           // A lease from an earlier session ends control. Any other refusal only stops the
           // wheels, and the reply names the cause so the driver is not misled.

@@ -52,7 +52,7 @@ it('logs a person who comes and goes once, and says when the worker is not runni
     await at(113000, true)
     expect(log).toHaveBeenCalledTimes(2)
     answer = () => Response.json({ model: null, labels: [] })
-    expect(await vision.worker()).toEqual({ model: null, labels: [] })
+    expect(await vision.worker()).toEqual({ model: null, labels: [], models: [] })
     answer = () => new Response('', { status: 502 })
     clock.mockReturnValue(119000)
     expect(await vision.worker()).toBeNull()
@@ -165,11 +165,11 @@ it('filters worker labels and confidence, triggers a rule and persists only even
     const viewer = (await api('auth/login', { name: 'other', password })).headers
       .get('set-cookie')!
       .split(';')[0]
-    const settings = { fps: 2, confidence: 0.8, classes: ['CUP'] }
+    const settings = { model: 'accurate', fps: 2, confidence: 0.8, classes: ['CUP'] }
     expect((await api('ai/vision/history', undefined, 'GET', '')).status).toBe(401)
     expect((await api('ai/vision/history', undefined, 'DELETE', viewer)).status).toBe(403)
     expect((await api('ai/vision', { enabled: true }, 'POST', viewer)).status).toBe(403)
-    for (const invalid of [{ fps: 30 }, { confidence: 0.02 }, { classes: [''] }])
+    for (const invalid of [{ fps: 30 }, { confidence: 0.02 }, { classes: [''] }, { model: 'huge' }])
       expect((await api('ai/vision', { settings: { ...settings, ...invalid } })).status).toBe(400)
     const rule = {
       id: randomUUID(),
@@ -186,7 +186,7 @@ it('filters worker labels and confidence, triggers a rule and persists only even
     await expect.poll(() => worker.requests.length, { timeout: 5000 }).toBeGreaterThan(1)
     const result = (await state()).vision!
     expect(result.objects).toHaveLength(1)
-    expect(worker.requests[0].confidence).toBe('0.8')
+    expect(worker.requests[0]).toMatchObject({ confidence: '0.8', model: 'accurate' })
     expect(worker.requests[1].time - worker.requests[0].time).toBeGreaterThan(350)
     await expect
       .poll(async () => (await state()).events.some((e) => e.event === 'notification'))

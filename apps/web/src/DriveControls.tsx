@@ -10,10 +10,11 @@ import {
   Gamepad2,
   Maximize2,
   Power,
+  Sparkles,
   Square,
 } from 'lucide-react'
 import { Button } from '@robos/ui'
-import type { State } from '@robos/protocol'
+import { permissionMinutes, type State } from '@robos/protocol'
 import { halt, steer, touch, updateProfile, useDrive, type Axes } from './driver'
 import { Range } from './Range'
 import { t } from './i18n'
@@ -162,6 +163,47 @@ export function SpeedControls() {
   )
 }
 
+// Lets the assistant drive for a few minutes, and shows how long it still may. Touching any drive
+// control ends it, so the button to end it only stops the wheels.
+export function Delegate({ s }: { s: State }) {
+  const until = s.autopilot?.until
+  const [now, set] = useState(Date.now)
+  useEffect(() => {
+    if (!until) return
+    set(Date.now())
+    const timer = setInterval(() => set(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [until])
+  if (!s.lease || (!s.assistant && !until)) return null
+  if (until) {
+    // The server's clock ends the permission; the browser's may differ from it.
+    const left = Math.max(0, Math.round((until - now) / 1000))
+    return (
+      <div className="delegate on" role="status">
+        <Sparkles size={17} />
+        <span>
+          {t(s.autopilot!.moving ? 'aiDriving' : 'aiMayDrive')}
+          <b className="mono">
+            {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}
+          </b>
+        </span>
+        <Button onClick={halt}>{t('aiDriveEnd')}</Button>
+      </div>
+    )
+  }
+  return (
+    <div className="delegate" role="group" aria-label={t('aiDrive')} title={t('aiDriveHelp')}>
+      <Sparkles size={17} />
+      <span>{t('aiDrive')}</span>
+      {permissionMinutes.map((minutes) => (
+        <Button key={minutes} onClick={() => link.send('delegate', { minutes })}>
+          {minutes} {t('minutes')}
+        </Button>
+      ))}
+    </div>
+  )
+}
+
 // The power of one wheel's motor.
 export const wheel = (s: State, side: 'left' | 'right') => {
   const value = s[side]
@@ -208,6 +250,7 @@ export function DriveDock({ s }: { s: State }) {
           </dd>
         </div>
       </dl>
+      <Delegate s={s} />
       {open && (
         <div className="dockBody">
           <DrivePad s={s} />

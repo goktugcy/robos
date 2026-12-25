@@ -138,10 +138,11 @@ describe('access boundary', () => {
       expect(error.message).toMatch(/401|403/)
     }
   })
-  it('prevents re-registration, viewer changes, and AI motion', async () => {
+  it('prevents re-registration, and viewers from changing anything or using the assistant', async () => {
     expect((await post('/auth/register', { name: 'user', password })).status).toBe(409)
     expect((await post('/settings', { mode: 'eco' }, viewer)).status).toBe(403)
-    expect((await post('/ai/confirm', 'drive', viewer)).status).toBe(403)
+    for (const path of ['/ai/chat', '/ai/chat/stop', '/ai/hermes', '/ai/assistant/search', '/photos'])
+      expect((await post(path, {}, viewer)).status, path).toBe(403)
     expect((await post('/automations', [{ actions: ['drive'] }])).status).toBe(400)
     const c = await connect(viewer)
     expect(await c.send('acquire')).toBe('denied')

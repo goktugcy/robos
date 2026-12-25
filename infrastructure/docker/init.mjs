@@ -1,6 +1,13 @@
 import { randomBytes } from 'node:crypto'
 import { mkdirSync, chownSync, existsSync, writeFileSync } from 'node:fs'
-for (const path of ['/storage/server', '/media/robos', '/keys/api', '/keys/broker', '/keys/worker']) {
+for (const path of [
+  '/storage/server',
+  '/media/robos',
+  '/keys/api',
+  '/keys/broker',
+  '/keys/worker',
+  '/bridge',
+]) {
   mkdirSync(path, { recursive: true, mode: 0o750 })
   chownSync(path, 1000, 1000)
 }

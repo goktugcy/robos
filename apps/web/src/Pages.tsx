@@ -1,20 +1,18 @@
-import { useState, type FormEvent } from 'react'
+import type { FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link, Navigate } from 'react-router-dom'
 import { get, request, type Endpoints } from '@robos/sdk'
-import { role, sensorView, type Action, type Measurements, type State, type User } from '@robos/protocol'
-import { suspended, percentile } from '@robos/shared'
+import { role, type Measurements, type State, type User } from '@robos/protocol'
+import { percentile } from '@robos/shared'
 import { Button } from '@robos/ui'
 import {
   Activity,
-  Bot,
   Clock3,
   Download,
   Languages,
   Plus,
   Radio,
   Server,
-  Sparkles,
   UserPlus,
   Users,
   Video,
@@ -23,11 +21,13 @@ import { Feed, Telemetry, ActivityLog, Tag, SourceTag } from './Dashboard'
 import { CameraLookCard, CameraRows, CardCard, ServerCard } from './CameraSetup'
 import { Reading } from './CyberPi'
 import { Pairing } from './Pairing'
-import { Flag, Pair } from './Fields'
+import { Pair } from './Fields'
 import { Outputs } from './Outputs'
 import { RobotLink } from './RobotLink'
 import { Clips } from './Library'
 import { Rules } from './Rules'
+import { AssistantPanels } from './Assistant'
+import { Photos } from './Photos'
 import { VisionPanel } from './VisionPanel'
 import { Power } from './Power'
 import i18n, { t } from './i18n'
@@ -95,6 +95,7 @@ function CameraPage({ s, admin }: { s: State; admin: boolean }) {
           </div>
         </div>
       )}
+      <Photos />
       <Clips admin={admin} />
     </>
   )
@@ -235,7 +236,7 @@ function Report({ s }: { s: State }) {
             CamS3: s.camera,
             MQTT: s.broker,
             recorder: s.recorder,
-            aiService: s.ai,
+            aiService: s.assistant,
           }).map(([label, active]) => (
             <Pair key={label} label={label}>
               <Tag on={active}>{t(active ? 'online' : 'disconnected')}</Tag>
@@ -255,95 +256,13 @@ function Report({ s }: { s: State }) {
     </>
   )
 }
-function Assistant({ admin, s }: { admin: boolean; s: State }) {
+// Finding things in the picture beside the assistant, which only administrators use.
+function AssistantPage({ admin, s }: { admin: boolean; s: State }) {
   const ai = useData('/ai', 3000)
-  const [result, set] = useState<{ answer: string; suggest: Action | null }>(),
-    [busy, wait] = useState(false)
-  async function ask(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault()
-    wait(true)
-    set(
-      await attempt(
-        request<{ answer: string; suggest: Action | null }>('/ai', {
-          question: new FormData(e.currentTarget).get('q'),
-          language: i18n.language,
-        }),
-      ),
-    )
-    wait(false)
-  }
   return (
     <>
-      <div className="dashboard aiWorkspace">
-        {ai?.analyze && ai.vision && s.power.vision && !ai.configured ? (
-          <Feed s={s} />
-        ) : (
-          <section className="panel form">
-            <h2>
-              <Sparkles />
-              Ollama · {ai?.model || t('disabled')}
-            </h2>
-            {!ai?.configured ? (
-              <p>{t('aiHelp')}</p>
-            ) : admin && !suspended(s.mode) ? (
-              <>
-                <Flag
-                  label="enabled"
-                  value={ai.enabled}
-                  toggle={(enabled) => void update('/ai', request('/ai', { enabled }))}
-                />
-                {s.ai ? (
-                  <form className="form" onSubmit={ask}>
-                    <label>
-                      {t('ask')}
-                      <textarea name="q" maxLength={1200} required />
-                    </label>
-                    <Button disabled={busy}>{busy ? '…' : t('send')}</Button>
-                  </form>
-                ) : (
-                  <p>{t('aiOff')}</p>
-                )}
-                {result && (
-                  <>
-                    <p>{result.answer}</p>
-                    {result.suggest && (
-                      <Button
-                        onClick={() => {
-                          void attempt(request('/ai/confirm', result.suggest))
-                          set(undefined)
-                        }}
-                      >
-                        {t('confirm')} · {t(result.suggest)}
-                      </Button>
-                    )}
-                  </>
-                )}
-              </>
-            ) : (
-              <p>{t('aiOff')}</p>
-            )}
-          </section>
-        )}
-        <section className="panel rows">
-          <h2>
-            <Bot />
-            mBot2-01
-          </h2>
-          {ai?.vision && <Pair label="OpenCV">{s.vision ? s.vision.ms + ' ms' : t('disabled')}</Pair>}
-          {s.vision && (
-            <>
-              <Pair label="YOLO">{t(s.vision.model ? 'enabled' : 'disabled')}</Pair>
-              <Pair label="motion">{t(s.vision.motion ? 'yes' : 'no')}</Pair>
-            </>
-          )}
-          <Pair label="battery">{sensorView(s).battery ?? '—'}%</Pair>
-          <Pair label="distance">{s.distance ?? '—'} cm</Pair>
-          <Pair label="profile">{t(s.mode)}</Pair>
-          {ai?.analyze && ai.vision && s.power.vision && !ai.configured && (
-            <Pair label="Ollama">{t('disabled')}</Pair>
-          )}
-        </section>
-      </div>
+      {admin && <AssistantPanels s={s} />}
+      {ai?.analyze && ai.vision && s.power.vision && <Feed s={s} />}
       <VisionPanel admin={admin} ai={ai} s={s} />
     </>
   )
@@ -368,7 +287,7 @@ export default function Pages(props: Props) {
     case 'camera':
       return <CameraPage s={s} admin={admin} />
     case 'assistant':
-      return <Assistant admin={admin} s={s} />
+      return <AssistantPage admin={admin} s={s} />
     case 'automations':
       return <Rules admin={admin} />
     case 'diagnostics':

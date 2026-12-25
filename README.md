@@ -1,10 +1,10 @@
 # RobOS
 
-RobOS is a self-hosted robotics console for a private network. It drives one real [mBot2](docs/robot-link.md) over Wi-Fi from the browser, shows its sensors live and keeps their history. It runs without a cloud account or an AI model.
+RobOS is a self-hosted robotics console for a private network. It drives one real [mBot2](docs/robot-link.md) over Wi-Fi from the browser, shows its sensors live and keeps their history. It runs without a cloud account or an AI model. If you like, an assistant of your own, Hermes Agent or a local model, can use it too.
 
 ![RobOS overview with a connected robot, here the test robot of the browser tests](docs/dashboard.png)
 
-**Development preview, MIT.** The [camera](docs/robot-link.md#connect-the-camera), an M5Stack Unit CamS3-5MP, has its firmware, USB setup and place on the main screens, but none of it has run on a real camera yet. A separate read-only device group supports bench tests. RobOS is an independent project with no official affiliation to Makeblock or M5Stack. See [development status](docs/development-status.md) and [hardware compatibility](docs/hardware-compatibility.md) before connecting equipment.
+**Development preview, MIT.** The [camera](docs/robot-link.md#connect-the-camera), an M5Stack Unit CamS3-5MP, runs our firmware on the robot and feeds the main screens; its SD card and long drives are untested. A separate read-only device group supports bench tests. RobOS is an independent project with no official affiliation to Makeblock or M5Stack. See [development status](docs/development-status.md) and [hardware compatibility](docs/hardware-compatibility.md) before connecting equipment.
 
 ## Start locally
 
@@ -20,7 +20,7 @@ Visit [the local console](http://127.0.0.1:5173). The API listens on loopback po
 1. Create the first local administrator. Use a username of 2–32 letters, digits, hyphens or underscores and a unique password of at least 12 characters. There is no default password. Switch language before sign-in or under Settings.
 2. Pair the robot under **Robot connection**: save its Wi-Fi network, create its program and upload it with mBlock. See [remote driving](docs/robot-link.md). Until then every reading stays empty and **Start driving** is off.
 3. Lift the wheels for the first try: these are real motors. Select **Start driving** on any page. The drive controls stay in the corner while you move between pages; **Pilot** has the larger view. Hold W, A, S, D, an arrow, or a touch control. A/D pivot. Use two keys for an arc, or choose Joystick. Release to stop. Escape stops at once, also while typing. The control session belongs to this tab and ends with **End driving** or when the tab is hidden.
-4. To use a gamepad, connect it to the browser host and press a button, then start driving with the triggers and the left stick let go. R2 drives forward and L2 backward, faster the harder you press, up to the speed setting. The left stick steers: the further it leans, the tighter the arc. Without a trigger it turns the robot on the spot, and both triggers together brake. Stopping at an obstacle or a knock vibrates the controller, harder for faster and harder impacts.
+4. To use a gamepad, connect it to the browser host and press a button, then start driving with the triggers and the left stick let go. R2 drives forward and L2 backward, faster the harder you press, up to the speed setting. ✕ is the horn, ○ stops, □ takes a photo, △ starts and stops a recording, L1 switches precision, R1 the lights, and up and down change the speed limit. **Pilot → Gamepad → Button functions** assigns every button, gas and reverse included. The left stick steers: the further it leans, the tighter the arc. Without a trigger it turns the robot on the spot, and both triggers together brake. Stopping at an obstacle or a knock vibrates the controller, harder for faster and harder impacts.
 5. **Emergency stop** latches through restarts. Only an administrator can reset it. Reset leaves motion stopped.
 
 ## Check a gamepad
@@ -45,9 +45,13 @@ Open **Manual recording** in either library to choose an automatic stop time and
 
 ## Local camera analysis
 
-The camera analysis finds people and 79 kinds of things, such as cups, chairs, dogs and cars, in the picture of the main camera. It runs on the server itself; no picture leaves it. The installer starts the service, and `ROBOS_AI=0` leaves it out. As administrator open **AI Assistant**, enable **Camera analysis** and save, in a profile that permits analysis. The model is [YOLOX-Tiny](https://github.com/Megvii-BaseDetection/YOLOX), small enough for a Raspberry Pi: it misses small and distant things and sometimes confuses similar ones. See [operations](docs/operations.md#optional-intelligence) for a checkout and for a model of your own.
+The camera analysis finds people and 79 kinds of things, such as cups, chairs, dogs and cars, in the picture of the main camera. It runs on the server itself; no picture leaves it. The installer starts the service, and `ROBOS_AI=0` leaves it out. As administrator open **AI Assistant**, enable **Camera analysis** and save, in a profile that permits analysis. Three models of [YOLOX](https://github.com/Megvii-BaseDetection/YOLOX) are included: **Fast**, **Balanced** and **Accurate**. The small ones miss small and distant things and sometimes confuse similar ones; Accurate is better at both and slower. See [operations](docs/operations.md#optional-intelligence) for a checkout and for a model of your own.
 
 Choose an analysis rate, a minimum confidence and optional comma-separated objects such as `person, cup`, in English or Turkish. Leave them blank for everything. Filters apply to overlays, history and object rules. With a detector running, use **Automations → Object detected** and enter one object to trigger an action such as **Notify**. History shows up to 500 events from the last 24 hours. Short codes associate overlapping boxes across recent frames. The worker gets frames while the main camera sends them.
+
+## AI assistant
+
+**AI Assistant** finds Hermes Agent, Ollama, LM Studio, llama.cpp and vLLM on the computer RobOS runs on. Choose one, switch it on and write to it: "How is the battery?", "Turn the lights red", "Take a photo". Hermes can use the robot from its terminal, Telegram and other channels as well, after **Connect Hermes**. An assistant drives only while you let it, for 1, 5 or 15 minutes, in short slow steps, and any drive control takes over. It sees the camera picture only if you allow that. See [operations](docs/operations.md#assistant).
 
 ## Automations
 
@@ -63,11 +67,13 @@ The real robot drives through the robot link. Save its Wi-Fi network under **Rob
 
 The server can be any always-on machine on the robot's network, such as a Raspberry Pi 5 or a Mac. Use a 64-bit OS on the central server. The server and recording service stay on the host.
 
-On a Raspberry Pi or another 64-bit Linux host, one command installs the latest release with Docker and publishes the panel privately over HTTPS with Tailscale. See [remote driving](docs/robot-link.md#1-prepare-the-server).
+On a Raspberry Pi or another 64-bit Linux host such as Debian or Ubuntu, one command installs the latest release with Docker and publishes the panel privately over HTTPS with Tailscale. See [remote driving](docs/robot-link.md#1-prepare-the-server).
 
 ```sh
 curl -fsSL https://github.com/goktugcy/robos/releases/latest/download/install.sh | sudo bash
 ```
+
+On a Mac, or on Windows in a WSL 2 terminal, start Docker Desktop and run the same command with `| bash` instead of `| sudo bash`. This way has not been tried on a real Mac or Windows computer yet.
 
 Releases are numbered by year, month and count, for example `2026.12.1`. **Actions → release → Run workflow** on GitHub releases `main` under the next number: it runs every check, builds the images for amd64 and arm64, pushes them to GitHub Container Registry and publishes `install.sh` with the release. See [operations](docs/operations.md#releases-and-the-installer).
 

@@ -45,7 +45,10 @@ beforeEach(() => {
     join(root, 'tree'),
     'robos-2026.12.1',
   ])
-  stub('uname', '[ "$1" = -s ] && echo Linux || echo aarch64')
+  stub(
+    'uname',
+    'case "$1" in -s) echo "${STUB_OS:-Linux}" ;; -r) echo "${STUB_KERNEL:-6.12.47-rpi}" ;; *) echo aarch64 ;; esac',
+  )
   stub('id', 'echo "${STUB_UID:-0}"')
   stub(
     'curl',
@@ -58,7 +61,7 @@ beforeEach(() => {
   stub('nproc', 'echo "${STUB_CORES:-4}"')
   stub(
     'docker',
-    'case "$*" in *" pull "*) exit "${STUB_PULL:-0}" ;; *" up "*vision) exit "${STUB_AI:-0}" ;; *"exec -T robos cat"*) echo setupkey123 ;; esac',
+    'case "$*" in *" pull "*) exit "${STUB_PULL:-0}" ;; *" up "*vision) exit "${STUB_AI:-0}" ;; *" up "*bridge) exit "${STUB_BRIDGE:-0}" ;; *"exec -T robos cat"*) echo setupkey123 ;; info*) echo "${STUB_DOCKER:-Docker Desktop}" ;; esac',
   )
   stub(
     'tailscale',
@@ -137,6 +140,50 @@ test('keeps the panel when the camera analysis fails, and one core for it on a s
   expect(run.stderr).toContain('camera analysis did not start')
   expect(run.stdout).toContain('https://pi.tail1234.ts.net')
   expect(settings()).toContain('VISION_CPUS=1\n')
+})
+
+test('starts the way to the host’s assistants, and keeps the panel without it', () => {
+  let run = install()
+  expect(run.status, run.stderr).toBe(0)
+  expect(calls()).toContain('--profile assistant up -d --no-build bridge\n')
+  run = install({ STUB_BRIDGE: '1' })
+  expect(run.status, run.stderr).toBe(0)
+  expect(run.stderr).toContain('cannot reach assistants')
+})
+
+test('installs with Docker Desktop on a Mac, for the user and without Tailscale', () => {
+  stub('route', 'printf "   route to: default\\n  interface: en1\\n"')
+  stub('ipconfig', '[ "$2" = en1 ] && echo 192.168.0.70')
+  stub('sysctl', 'echo 8')
+  stub('nproc', 'exit 1')
+  const mac = { STUB_OS: 'Darwin', STUB_UID: '501', HOME: root, ROBOS_DIR: '' }
+  dir = join(root, 'robos')
+  const run = install(mac)
+  expect(run.status, run.stderr).toBe(0)
+  for (const line of [
+    'ROBOS_ORIGIN=http://127.0.0.1:8080',
+    'ROBOS_ROBOT_BIND=192.168.0.70',
+    'VISION_CPUS=2',
+  ])
+    expect(settings().split('\n')).toContain(line)
+  expect(calls()).not.toMatch(/tailscale|bridge|get\.docker\.com/)
+  expect(install({ ...mac, STUB_UID: '0' }).stderr).toContain('without sudo')
+})
+
+test('installs in WSL with the address of Windows, and only with Docker Desktop', () => {
+  stub('powershell.exe', 'printf "192.168.0.80\\r\\n"')
+  const wsl = {
+    STUB_KERNEL: '6.6.87.2-microsoft-standard-WSL2',
+    STUB_UID: '1000',
+    HOME: root,
+    ROBOS_DIR: '',
+  }
+  dir = join(root, 'robos')
+  const run = install(wsl)
+  expect(run.status, run.stderr).toBe(0)
+  expect(settings()).toContain('ROBOS_ROBOT_BIND=192.168.0.80\n')
+  expect(calls()).not.toContain('tailscale')
+  expect(install({ ...wsl, STUB_DOCKER: 'Ubuntu 24.04' }).stderr).toContain('Docker Desktop is required')
 })
 
 test('running it again keeps the settings, without duplicate lines', () => {

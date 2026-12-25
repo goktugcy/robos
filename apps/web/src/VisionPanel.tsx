@@ -3,13 +3,27 @@ import { useQuery } from '@tanstack/react-query'
 import { Eye, History, Save, Scan, Trash2 } from 'lucide-react'
 import { Button } from '@robos/ui'
 import { get, request, type Endpoints } from '@robos/sdk'
-import { visionSettings, type VisionSettings, type State } from '@robos/protocol'
+import {
+  visionRates,
+  visionSettings,
+  type State,
+  type VisionSettings,
+  type VisionWorker,
+} from '@robos/protocol'
 import i18n, { t } from './i18n'
 import { attempt, client } from './store'
 import { labelName, labelOf } from './labels'
 const path = '/ai/vision/history'
 
-function Settings({ settings, enabled }: { settings: VisionSettings; enabled: boolean }) {
+function Settings({
+  settings,
+  enabled,
+  models,
+}: {
+  settings: VisionSettings
+  enabled: boolean
+  models: VisionWorker['models']
+}) {
   const [busy, wait] = useState(false),
     [error, setError] = useState(false),
     [saved, mark] = useState(false)
@@ -18,6 +32,7 @@ function Settings({ settings, enabled }: { settings: VisionSettings; enabled: bo
     const data = new FormData(e.currentTarget)
     const classes = [...new Set(String(data.get('classes')).split(',').map(labelOf).filter(Boolean))]
     const next = visionSettings.safeParse({
+      model: data.get('model') ?? settings.model,
       classes,
       confidence: Number(data.get('confidence')) / 100,
       fps: Number(data.get('fps')),
@@ -48,10 +63,22 @@ function Settings({ settings, enabled }: { settings: VisionSettings; enabled: bo
         {t('vision')}
       </label>
       <div className="powerFields">
+        {!!models.length && (
+          <label>
+            {t('visionModel')}
+            <select name="model" defaultValue={settings.model}>
+              {models.map((m) => (
+                <option key={m} value={m}>
+                  {t('model_' + m)}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label>
           {t('analysisRate')}
           <select name="fps" defaultValue={settings.fps}>
-            {[0.5, 1, 2, 4].map((n) => (
+            {visionRates.map((n) => (
               <option key={n} value={n}>
                 {n} FPS
               </option>
@@ -82,6 +109,7 @@ function Settings({ settings, enabled }: { settings: VisionSettings; enabled: bo
         />
       </label>
       <p>{t('filterHelp')}</p>
+      {!!models.length && <p>{t('visionModelHelp')}</p>}
       {error && (
         <p role="alert" className="amber">
           {t('invalidClasses')}
@@ -132,7 +160,8 @@ export function VisionPanel({ s, admin, ai }: { s: State; admin: boolean; ai?: E
             {!s.power.vision && <p className="amber">{t('powerBlocked')}</p>}
             {admin ? (
               <Settings
-                key={JSON.stringify([ai.settings, ai.analyze, i18n.language])}
+                key={JSON.stringify([ai.settings, ai.analyze, ai.worker?.models, i18n.language])}
+                models={ai.worker?.models ?? []}
                 settings={ai.settings}
                 enabled={ai.analyze}
               />

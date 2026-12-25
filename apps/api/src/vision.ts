@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { z } from 'zod'
 import {
   detectionLabel,
+  visionModels,
   type Analysis,
   type Detection,
   type DetectionEvent,
@@ -29,7 +30,11 @@ const responseSchema = z.object({
   ms: z.number().min(0),
   objects: z.array(box).max(32),
 })
-const healthSchema = z.object({ model: z.string().max(80).nullable(), labels: z.array(detectionLabel) })
+const healthSchema = z.object({
+  model: z.string().max(80).nullable(),
+  labels: z.array(detectionLabel),
+  models: z.array(z.enum(visionModels)).default([]),
+})
 const stale = 4000
 // The log gets one entry for a person or motion that comes and goes within this time.
 const quietMs = 10000
@@ -136,11 +141,11 @@ export class Vision {
     const time = Date.now()
     if (this.pending || time < this.next) return
     const controller = (this.pending = new AbortController())
-    const { classes, fps, confidence } = this.options.settings
+    const { classes, fps, confidence, model } = this.options.settings
     try {
       const body = new Uint8Array(await capture())
       if (controller.signal.aborted) return
-      const response = await fetch(this.url + '/detect?confidence=' + confidence, {
+      const response = await fetch(this.url + '/detect?model=' + model + '&confidence=' + confidence, {
         method: 'POST',
         body,
         redirect: 'error',
@@ -168,7 +173,8 @@ export class Vision {
       this.notice('motion', frame.motion, !!prev?.motion, time)
       this.notice('person', objects.some(person), !!prev?.objects.some(person), time)
       this.result = { motion: frame.motion, model: frame.model, ms: frame.ms, objects, time }
-      this.next = time + Math.max(1000 / fps, Math.max(duration, frame.ms) * 2)
+      // Never without a pause, so a slow host analyses less often than was asked for.
+      this.next = time + Math.max(1000 / fps, Math.max(duration, frame.ms) * 1.25)
       if (events.length) this.save(events)
       this.frameReady()
     } catch {

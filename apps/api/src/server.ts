@@ -27,7 +27,6 @@ import {
   robotNetwork,
   robotSounds,
   ruleSet,
-  action,
   type Action,
   type CameraStatus,
   recordingProfile,
@@ -45,6 +44,7 @@ import {
   type Event,
   type Hardware,
   type Level,
+  type RobotSound,
   type RobotStatus,
   type State,
 } from '@robos/protocol'
@@ -52,17 +52,22 @@ import { Recorder } from '@robos/recorder'
 import { auth, v } from './auth'
 import { mediaRoutes } from './media'
 import { Control } from './control'
+import { Autopilot } from './autopilot'
+import { assistantRoutes } from './ai'
+import { Photos } from './photos'
+import { robotTools } from './tools'
 import { bundledFirmware, firmwareRoutes } from './firmware'
 import { LinkCamera } from './camera'
 import { Voice } from './voice'
 import { deviceGateway } from './devices'
+import type { Assistant } from './assistant'
 import { Vision } from './vision'
 import { Rules, savedRules } from './rules'
 import { robotLink, type RobotLink } from './link'
 import { secrets } from './secrets'
 import { PhysicalRobotAdapter } from './physical'
 import { RobotSettings } from './settings'
-import { screenLines, suspended, type CameraAdapter } from '@robos/shared'
+import { screenLines, type CameraAdapter } from '@robos/shared'
 const root = fileURLToPath(new URL('../../../', import.meta.url))
 const web = join(root, 'apps/web/dist')
 const chargeEvents = {
@@ -227,22 +232,6 @@ export async function createServer(
       })
     : null
   broker?.on('error', () => app.log.warn('MQTT unavailable'))
-  let ai = false
-  let aiEnabled = await store.get('ai', false)
-  const ollama = process.env.OLLAMA_URL
-  const model = process.env.OLLAMA_MODEL
-  async function checkAI() {
-    if (!aiEnabled || !ollama || !model || suspended(settings.mode)) {
-      ai = false
-      return
-    }
-    try {
-      const res = await fetch(ollama + '/api/tags', { signal: AbortSignal.timeout(3000) })
-      ai = ((await res.json()) as { models: { name: string }[] }).models.some((m) => m.name === model)
-    } catch {
-      ai = false
-    }
-  }
   type RobotRow = Awaited<ReturnType<typeof store.devices.list>>[number]
   let robotRow: RobotRow | null = null,
     cameraRow: RobotRow | null = null,
@@ -318,7 +307,8 @@ export async function createServer(
       },
       robot: robotStatus(now),
       hardware: robotHardware(now) ?? bench.hardware(),
-      ai: ai && aiEnabled && !suspended(settings.mode),
+      assistant: assistant?.choice.enabled ?? false,
+      autopilot: autopilot.permission,
       vision: vision.read(),
       recorder: recorder.available,
       broker: !!broker?.connected,
@@ -338,7 +328,9 @@ export async function createServer(
     log('emergency', 'critical')
     latchWork = latchWork.then(() => writeFile(latch, '1')).catch((err) => app.log.error(err))
   }
-  const control = new Control(robot, snapshot, log, emergency)
+  const autopilot = new Autopilot(robot)
+  let assistant: Assistant | null = null
+  const control = new Control(robot, snapshot, log, emergency, autopilot)
   const voice = new Voice(
     () => link,
     () => (settings.power.sound ? settings.volume : 0),
@@ -437,7 +429,6 @@ export async function createServer(
     if (!settings.power.vision) vision.clear()
     if (change.mode) {
       if (previous !== change.mode || change.custom) log('mode', 'info', change.mode)
-      void checkAI()
     }
     if (change.custom && !change.mode && settings.mode === 'custom') log('mode', 'info', settings.mode)
     if (change.lights) log('lighting', 'info', settings.lights)
@@ -479,6 +470,14 @@ export async function createServer(
     log,
   })
   mediaRoutes(app, v + '/recordings', recorder, /^\d{13}\.mp4$/, (user) => log('deleted', 'info', user))
+  const photos = new Photos(clips)
+  async function takePhoto() {
+    if (!camera.online) throw Error('camera')
+    const id = photos.save(await frame())
+    log('photoTaken', 'info')
+    return id
+  }
+  photos.routes(app, takePhoto, (user) => log('photoDeleted', 'info', user))
   // The robot dials this host. Suggest its LAN addresses, or the ones the operator set.
   function addresses() {
     const fixed = (process.env.ROBOS_ROBOT_ADDRESS || '')
@@ -642,7 +641,14 @@ export async function createServer(
     control.publish()
     return { ok: true }
   })
-  // A sound on the CyberPi's speaker at the saved volume, unless the power mode is silent.
+  // A sound on the CyberPi's speaker at the saved volume, unless the power mode is silent. Returns
+  // what keeps it from playing.
+  function playSound(sound: RobotSound) {
+    const session = link?.session
+    if (!session || session.closed) return 'robotOffline'
+    if (!settings.power.sound || !settings.volume) return 'muted'
+    return session.play(sound, settings.volume) ? null : 'soundUnsupported'
+  }
   app.post(
     v + '/robot/sound',
     { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } },
@@ -654,11 +660,8 @@ export async function createServer(
           z.object({ tone: z.number().int().min(20).max(5000) }).strict(),
         ])
         .parse(req.body)
-      const session = link?.session
-      if (!session || session.closed) return res.code(409).send({ error: 'robotOffline' })
-      if (!settings.power.sound || !settings.volume) return res.code(409).send({ error: 'muted' })
-      if (!session.play(sound, settings.volume)) return res.code(409).send({ error: 'soundUnsupported' })
-      return res.code(202).send({ ok: true })
+      const error = playSound(sound)
+      return error ? res.code(409).send({ error }) : res.code(202).send({ ok: true })
     },
   )
   function perform(code: Action, trigger: RecordingTrigger = 'manual', profile?: RecordingProfile) {
@@ -774,70 +777,34 @@ export async function createServer(
     log('historyCleared', 'info', req.account.name)
     return { ok: true }
   })
+  const tools = robotTools({
+    state: snapshot,
+    autopilot,
+    pictures: () => !!assistant?.choice.pictures,
+    frame,
+    photo: takePhoto,
+    configure,
+    play: playSound,
+    perform: (code) => perform(code, 'aiAction'),
+    done: (who, step) => {
+      log('aiTool', 'info', who + ' · ' + step)
+      assistant?.step(step)
+      control.publish()
+    },
+  })
+  assistant = await assistantRoutes(app, {
+    store,
+    vault,
+    tools,
+    log,
+    halt: (off) => (off ? autopilot.end() : autopilot.cancel()),
+  })
   app.get(v + '/ai', async () => ({
     vision: vision.configured,
     worker: await vision.worker(),
     analyze: vision.enabled,
     settings: vision.options.settings,
-    configured: !!ollama && !!model,
-    enabled: aiEnabled,
-    model: model || null,
-    ai,
   }))
-  app.post(v + '/ai', async (req, res) => {
-    if (req.account.role !== 'admin' || !ollama || !model || suspended(settings.mode))
-      return res.code(403).send({ error: 'denied' })
-    const input = z
-      .union([
-        z.object({ enabled: z.boolean() }),
-        z.object({ question: z.string().min(1).max(1200), language: z.enum(['en', 'tr']) }),
-      ])
-      .parse(req.body)
-    if ('enabled' in input) {
-      aiEnabled = input.enabled
-      await store.set('ai', aiEnabled)
-      await checkAI()
-      log(ai ? 'aiOn' : 'aiOff', aiEnabled && !ai ? 'warning' : 'info')
-      return { ai }
-    }
-    if (!ai || !aiEnabled) return res.code(503).send({ error: 'aiOff' })
-    const output = z.object({ answer: z.string().max(3000), suggest: action.nullable() }).strict()
-    const state = robot.sample(Date.now())
-    const response = await fetch(ollama + '/api/chat', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      signal: AbortSignal.timeout(45000),
-      body: JSON.stringify({
-        model,
-        stream: false,
-        format: z.toJSONSchema(output),
-        messages: [
-          {
-            role: 'system',
-            content:
-              'Explain the robot telemetry in ' +
-              input.language +
-              '. You cannot move or execute anything. Suggest a listed operation only when requested, otherwise null. Data: ' +
-              JSON.stringify(state),
-          },
-          { role: 'user', content: input.question },
-        ],
-      }),
-    })
-    const result = output.parse(
-      JSON.parse(((await response.json()) as { message: { content: string } }).message.content),
-    )
-    log('aiQuery', 'info', req.account.name)
-    return result
-  })
-  app.post(v + '/ai/confirm', async (req, res) => {
-    if (req.account.role !== 'admin' || !aiEnabled || suspended(settings.mode))
-      return res.code(403).send({ error: 'denied' })
-    const code = action.parse(req.body)
-    log('aiAction', 'info', req.account.name + ' · ' + code)
-    if (!perform(code, 'aiAction')) return res.code(409).send({ error: 'failed' })
-    return { ok: true }
-  })
   let cpu = 0,
     usage = process.cpuUsage(),
     at = Date.now()
@@ -908,9 +875,8 @@ export async function createServer(
         void vision.tick(camera.online && settings.power.vision, () =>
           camera.sample(vision.options.settings.fps),
         ),
-      125,
+      25,
     ),
-    setInterval(checkAI, 30000),
     setInterval(() => voice.update(), 1000),
     setInterval(keepRecording, 1000),
   ]
@@ -942,11 +908,11 @@ export async function createServer(
           .catch((err) => app.log.error(err))
       },
     })
-  void checkAI()
   log('started')
   app.addHook('preClose', async () => {
     timers.forEach(clearInterval)
     voice.close()
+    assistant?.stop()
     control.shutdown()
     await link?.close()
     broker?.end(true)

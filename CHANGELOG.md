@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **AI Assistant** finds Hermes Agent, Ollama, LM Studio, llama.cpp and vLLM on the server's computer and lets the one you choose use the robot: read the sensors, lights, sound, screen, power mode, photos and recordings, with every step shown in the conversation. **Connect Hermes** gives Hermes Agent the same tools for its terminal, Telegram and other channels. The earlier question box with its confirm button and `OLLAMA_MODEL` are gone.
+- **Let the assistant drive** opens a permission for 1, 5 or 15 minutes while you are driving. It moves in short slow steps, and any drive control, the obstacle brake and the emergency stop end or interrupt it.
+- An assistant sees the camera picture only after you allow it.
+- **Gamepad → Button functions** assigns every button of the controller, gas and reverse included: horn, stop, photo, recording, precision, speed limit, lights, eyes, floor light, end driving and emergency stop.
+- **Camera → Photos** keeps photos taken in the panel, with the controller or by the assistant.
+- The camera analysis has a choice of three models, **Fast**, **Balanced** and **Accurate**, up to 8 pictures a second, and uses more of the time the server has.
+- The installer also runs on a Mac and in WSL 2 with Docker Desktop. Not tried on real ones yet.
+
 - **Camera analysis finds people and objects** without further setup. The installer now starts the analysis service with a bundled model, YOLOX-Tiny, which knows 80 kinds of things, on the server itself; no picture leaves it. Switch it on under **AI Assistant → Camera analysis**. `ROBOS_AI=0` leaves the service out.
 - Object names appear in Turkish or English in the picture, the history, the filter and the rules, which suggest the names the model knows. AI Assistant shows the model, the time per picture and whether the service runs.
 - The analysis takes every picture size of the camera, not only 1280 × 720. By itself it makes the camera send only as many pictures as it needs.

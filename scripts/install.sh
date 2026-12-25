@@ -1,19 +1,25 @@
 #!/usr/bin/env bash
-# RobOS panel installer for a 64-bit Linux host on the robot's network, such as a Raspberry Pi.
+# RobOS panel installer for a 64-bit computer on the robot's network that stays on, such as a
+# Raspberry Pi. On Linux (Debian, Ubuntu, Raspberry Pi OS):
 #
 #   curl -fsSL https://github.com/goktugcy/robos/releases/latest/download/install.sh | sudo bash
 #
-# It installs Docker if missing, downloads the release, starts the panel with Docker Compose and
-# publishes it privately over HTTPS with Tailscale Serve. Running it again upgrades to the
-# release it was taken from and keeps the data. The panel listens on the host's loopback only;
+# On a Mac, or on Windows in a WSL 2 terminal, start Docker Desktop first and leave out sudo:
+#
+#   curl -fsSL https://github.com/goktugcy/robos/releases/latest/download/install.sh | bash
+#
+# On Linux it installs Docker if missing. It downloads the release, starts the panel with Docker
+# Compose and publishes it privately over HTTPS with Tailscale Serve. Running it again upgrades to
+# the release it was taken from and keeps the data. The panel listens on the host's loopback only;
 # the robot link listens on the host's LAN address.
 #
 # Settings, all optional, as environment variables (sudo -E, or after "sudo env"):
 #   ROBOS_VERSION    release tag to install, for example 2026.12.1. Default: the release of this file
-#   ROBOS_DIR        installation directory. Default: /opt/robos
+#   ROBOS_DIR        installation directory. Default: /opt/robos, or ~/robos with Docker Desktop
 #   ROBOS_LAN_IP     the host's LAN address the mBot2 dials. Default: detected
 #   ROBOS_PORT       loopback port of the panel. Default: the one in use, else the first free from 8080
-#   ROBOS_TAILSCALE  1 to publish over Tailscale HTTPS (default), 0 for loopback only
+#   ROBOS_TAILSCALE  1 to publish over Tailscale HTTPS (default on Linux), 0 for loopback only
+#                    (default with Docker Desktop)
 #   ROBOS_HTTPS_PORT Tailscale HTTPS port. Default: the one in use, else the first free of 443, 8443, 10000
 #   ROBOS_AI         1 to run the camera analysis, which finds people and things on this host (default),
 #                    0 to leave it out. Kept on upgrades. The panel switches the analysis itself on
@@ -25,7 +31,9 @@ REPO="${ROBOS_REPO:-@REPO@}"
 VERSION="${ROBOS_VERSION:-@VERSION@}"
 IMAGE_NAME="${ROBOS_IMAGE_NAME:-@IMAGE@}"
 
-DIR="${ROBOS_DIR:-/opt/robos}"
+DIR="${ROBOS_DIR:-}"
+# 1 on a Mac and in WSL, where Docker Desktop runs the containers. Set by check_host.
+DESKTOP=0
 # Found by choose_port and tailscale_origin, unless given.
 PORT="${ROBOS_PORT:-}"
 HTTPS_PORT="${ROBOS_HTTPS_PORT:-}"
@@ -65,8 +73,19 @@ compose() {
 }
 
 check_host() {
-  [ "$(uname -s)" = Linux ] || die "Linux is required / Linux gerekli."
-  [ "$(id -u)" = 0 ] || die "Run as root: curl ... | sudo bash / root olarak çalıştırın: curl ... | sudo bash"
+  case "$(uname -s) $(uname -r)" in
+    Darwin* | Linux*[Mm]icrosoft*) DESKTOP=1 ;;
+    Linux*) ;;
+    *) die "Linux, macOS or Windows with WSL 2 is required / Linux, macOS ya da WSL 2'li Windows gerekli." ;;
+  esac
+  if [ "$DESKTOP" = 1 ]; then
+    # What root creates on a Mac, Docker Desktop's user cannot use.
+    [ "$(uname -s)" = Linux ] || [ "$(id -u)" != 0 ] || die "Run without sudo: curl ... | bash / sudo olmadan çalıştırın: curl ... | bash"
+    [ -n "$DIR" ] || DIR="$HOME/robos"
+  else
+    [ "$(id -u)" = 0 ] || die "Run as root: curl ... | sudo bash / root olarak çalıştırın: curl ... | sudo bash"
+    [ -n "$DIR" ] || DIR=/opt/robos
+  fi
   case "$(uname -m)" in
     aarch64 | arm64 | x86_64 | amd64) ;;
     *) die "A 64-bit OS is required (found $(uname -m)) / 64 bit işletim sistemi gerekli." ;;
@@ -90,6 +109,16 @@ resolve_version() {
 }
 
 install_docker() {
+  if [ "$DESKTOP" = 1 ]; then
+    docker info >/dev/null 2>&1 ||
+      die "Install and start Docker Desktop first (in WSL also switch on its WSL integration) / Önce Docker Desktop'ı kurup açın (WSL'de WSL entegrasyonunu da açın): https://docs.docker.com/desktop"
+    # Docker Engine inside WSL would listen on an address the robot cannot reach.
+    if [ "$(uname -s)" = Linux ] && [ "$(docker info --format '{{.OperatingSystem}}')" != 'Docker Desktop' ]; then
+      die "On Windows, Docker Desktop is required / Windows'ta Docker Desktop gerekli"
+    fi
+    docker compose version >/dev/null 2>&1 || die "Docker Compose v2 is missing / Docker Compose v2 yok"
+    return 0
+  fi
   if ! have docker; then
     say "Installing Docker with get.docker.com / Docker kuruluyor"
     curl -fsSL https://get.docker.com | sh
@@ -111,18 +140,36 @@ download() {
   ln -sfn "$target" "$DIR/current"
 }
 
+port_used() {
+  if have ss; then
+    [ -n "$(ss -ltnH "sport = :$1" 2>/dev/null)" ]
+  elif have lsof; then
+    lsof -nP -iTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1
+  else
+    return 1
+  fi
+}
+
+cores() {
+  nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 1
+}
+
 # An upgrade keeps the port and the way of publishing. A new installation never takes a port
 # that another program already uses.
 choose_port() {
   local origin
   origin=$(get_env ROBOS_ORIGIN)
   if [ -z "$TAILSCALE" ]; then
-    case "$origin" in http://*) TAILSCALE=0 ;; *) TAILSCALE=1 ;; esac
+    case "$origin" in
+      http://*) TAILSCALE=0 ;;
+      https://*) TAILSCALE=1 ;;
+      *) TAILSCALE=$((1 - DESKTOP)) ;;
+    esac
   fi
   if [ -z "$PORT" ] && [ -n "$origin" ]; then PORT=$(get_env ROBOS_PORT); fi
   [ -z "$PORT" ] || return 0
   PORT=8080
-  while have ss && [ -n "$(ss -ltnH "sport = :$PORT" 2>/dev/null)" ]; do
+  while port_used "$PORT"; do
     PORT=$((PORT + 1))
     [ "$PORT" -lt 8180 ] || die "No free port from 8080; set ROBOS_PORT / 8080'den sonra boş port yok; ROBOS_PORT verin"
   done
@@ -131,8 +178,15 @@ choose_port() {
 
 # The address the mBot2 dials: the source address of the default route.
 lan_ip() {
-  local ip="${ROBOS_LAN_IP:-}"
-  if [ -z "$ip" ] && have ip; then
+  local ip="${ROBOS_LAN_IP:-}" card
+  if [ -z "$ip" ] && [ "$(uname -s)" = Darwin ]; then
+    card=$(route -n get default 2>/dev/null | sed -n 's/.*interface: *//p')
+    ip=$(ipconfig getifaddr "${card:-en0}" 2>/dev/null || true)
+  elif [ -z "$ip" ] && [ "$DESKTOP" = 1 ]; then
+    # WSL has an address of its own behind Windows; the robot needs that of Windows.
+    # shellcheck disable=SC2016
+    ip=$(powershell.exe -NoProfile -Command '(Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway -and $_.NetAdapter.Status -eq "Up" } | Select-Object -First 1).IPv4Address.IPAddress' 2>/dev/null </dev/null | tr -d '\r\n' || true)
+  elif [ -z "$ip" ] && have ip; then
     ip=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -n 1)
   fi
   [ -n "$ip" ] || die "LAN address not found; set ROBOS_LAN_IP / yerel ağ adresi bulunamadı; ROBOS_LAN_IP verin"
@@ -146,6 +200,7 @@ lan_ip() {
 # Publishes the loopback panel over HTTPS inside the tailnet and prints its origin.
 tailscale_origin() {
   if ! have tailscale; then
+    [ "$DESKTOP" = 0 ] || die "Install Tailscale with its command line first / Önce Tailscale'i komut satırıyla birlikte kurun: https://tailscale.com/download"
     say "Installing Tailscale / Tailscale kuruluyor" >&2
     curl -fsSL https://tailscale.com/install.sh | sh >&2
   fi
@@ -201,7 +256,7 @@ configure() {
   set_env "$env" ROBOS_VISION_IMAGE "$IMAGE_NAME:vision-$VERSION"
   # Two cores for the analysis where that leaves two for everything else.
   if [ -z "$(get_env VISION_CPUS)" ]; then
-    if [ "$(nproc 2>/dev/null || echo 1)" -ge 4 ]; then set_env "$env" VISION_CPUS 2; else set_env "$env" VISION_CPUS 1; fi
+    if [ "$(cores)" -ge 4 ]; then set_env "$env" VISION_CPUS 2; else set_env "$env" VISION_CPUS 1; fi
   fi
 }
 
@@ -218,6 +273,14 @@ start_ai() {
   fi
   compose --profile ai up -d --wait --no-build vision ||
     warn "The camera analysis did not start; everything else works / Kamera analizi başlamadı, diğer her şey çalışıyor: docker compose logs vision"
+}
+
+# Lets the panel reach assistants such as Hermes Agent and Ollama on this host. Docker Desktop
+# does that by itself. An extra as well.
+start_bridge() {
+  [ "$DESKTOP" = 0 ] || return 0
+  compose --profile assistant up -d --no-build bridge ||
+    warn "The panel cannot reach assistants on this host; everything else works / Panel bu makinedeki asistanlara ulaşamıyor, diğer her şey çalışıyor: docker compose logs bridge"
 }
 
 start() {
@@ -251,6 +314,7 @@ main() {
   fi
   configure "$ip" "$origin"
   start
+  start_bridge
   start_ai
   local key
   key=$(compose exec -T robos cat /storage/server/setup-key 2>/dev/null || true)

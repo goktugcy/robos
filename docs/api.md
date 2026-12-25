@@ -25,8 +25,16 @@ Use the same origin as the browser. All paths below are relative to `/api/v1`. S
 | GET or DELETE /recordings/{id} | Authorized byte-range MP4 or admin deletion |
 | GET or POST /automations | Read rules or replace up to 50 as admin. Each has a unique UUID, trigger, integer value, optional mode, actions, cooldown and delay in seconds, and enabled flag. Time value is minutes from midnight. Only the object trigger requires and accepts a label |
 | GET /automations/status | Read last attempt, pending action time and next interval for enabled rules by UUID |
-| GET or POST /ai | Status, toggle via enabled, or send question and language to configured Ollama |
-| POST /ai/confirm | Confirm a JSON action string as admin |
+| GET /ai | Camera analysis: worker, switch and settings |
+| GET or PUT /ai/assistant | Admin. The assistants found on the server's computer with their models, whether each can use tools (`tools`, null when unknown) or runs elsewhere (`cloud`), whether Hermes is connected, and the choice: `enabled`, `kind` (`hermes`, `ollama`, `lmstudio`, `llamacpp`, `vllm`), `model` and `pictures`. PUT replaces the choice |
+| POST /ai/assistant/search | Admin. Looks for them again now |
+| GET, POST or DELETE /ai/chat | Admin. The conversation, kept in memory only: `busy` and `entries` with the role `user`, `assistant`, `step` or `error`. POST takes `question` and `language` and answers 202; 409 aiOff or aiBusy |
+| POST /ai/chat/stop | Admin. Ends the answer and a movement under way, with Hermes the driving permission too |
+| POST or DELETE /ai/hermes | Admin. A one-time code for ten minutes, or disconnects Hermes |
+| GET /ai/hermes/connect.sh, POST /ai/hermes/connect | For [connect-hermes.sh](../scripts/connect-hermes.sh), without a session. The POST needs the code as bearer token, takes the `key` and `port` of Hermes's interface and returns the `key` for /mcp |
+| POST /mcp | The robot's tools over the Model Context Protocol, Streamable HTTP without sessions. Needs Hermes's key as bearer token and no Origin header. Calls are refused while the assistant is switched off |
+| GET or POST /photos | Newest first, at most 500. Pilot or admin take one; 503 camOffline |
+| GET or DELETE /photos/{id} | The JPEG, or admin deletion |
 | POST /ai/vision | Update camera analysis settings or enable status as admin with a configured worker |
 | GET or DELETE /ai/vision/history | Read detection events or clear all as admin |
 | GET /diagnostics | Node CPU, RSS, uptime, storage, quota and free space |
@@ -70,11 +78,11 @@ GET /ai returns `vision` for worker configuration, `worker` with the running wor
 ```json
 {
   "enabled": true,
-  "settings": { "fps": 2, "confidence": 0.8, "classes": ["person", "cup"] }
+  "settings": { "model": "balanced", "fps": 2, "confidence": 0.8, "classes": ["person", "cup"] }
 }
 ```
 
-The [schema](../packages/protocol/vision.ts) allows 0.5, 1, 2 or 4 FPS and confidence from 0.1 to 1. Use up to 32 case-insensitive labels, each 1–60 characters without commas or control characters. Defaults are 2 FPS, 0.45 and an empty list for all classes. Select `trigger: "object"`, `label: "cup"` and `value: 0` in an automation to respond when the filtered class first appears. Motion detection is independent of the class filter.
+The [schema](../packages/protocol/vision.ts) allows the models `fast`, `balanced` and `accurate`, 0.5, 1, 2, 4 or 8 FPS and confidence from 0.1 to 1. The worker's `models` lists those it holds; a detector of your own replaces them. Use up to 32 case-insensitive labels, each 1–60 characters without commas or control characters. Defaults are balanced, 4 FPS, 0.45 and an empty list for all classes. Select `trigger: "object"`, `label: "cup"` and `value: 0` in an automation to respond when the filtered class first appears. Motion detection is independent of the class filter.
 
 GET /robots and WebSocket updates contain a nullable `hardware` object for the real sensor source: the paired mBot2 (`source: "mbot2"`), otherwise a real CyberPi attached to the bench controller slot (`source: "cyberpi"`). It holds `online`, `lastSeen`, `capabilities` and the current `readings`, which are empty once stale. Clients choose values through `sensorView` in the [protocol package](../packages/protocol/sensors.ts). GET /sensors rows from a real source carry its `source` marker, null speed and signal, and for the mBot2 the link round trip as latency. GET /power/history battery points carry the same marker.
 
@@ -94,7 +102,7 @@ Version 1 envelopes use protocolVersion, messageId (UUID), robotId (`mbot2-01`),
 
 Telemetry carries `ready` (the robot accepts a lease), `camera` (the main camera sends pictures), `cam` (paired, pending, connected, online, firmware, address, `signal` in dBm, picture `width` and `height`, measured `fps`, the chosen `size`, `flip` and `light`, `cardPlan`, and `card` with its state, sizes in MB and number of files) and `robot` (paired, pending, online, firmware, safety state, round trip, last report, `info`, the robot's latest loop timing note, and `drop`, the time and reason of the last disconnect). `left` and `right` are motor power fractions, `latency` is the link round trip, and `speed` in m/s comes from the wheel encoders from robot program version 28, null before. `volts` is the battery's voltage and `charge` is `idle`, `charging`, `full` or `error`, both from robot program version 29 and null before. Without a connected robot the readings are null. The robot link wire format is described in [remote driving](robot-link.md).
 
-Acquire, stop, release, emergency and heartbeat have empty object payloads. Send lowercase names. Only a telemetry frame on the owning connection contains payload.lease. Drive uses normalized left and right numbers in [-1,1] and this lease UUID. Mint a new message and deadline for each update. Reconnecting creates a new connection without a lease. Never resubmit a buffered action. See [control timing](architecture.md).
+Acquire, stop, release, emergency and heartbeat have empty object payloads. `delegate` takes `minutes`, 1, 5 or 15, from the connection that holds the lease, and lets the assistant drive for that long; `drive` and `stop` from it end that. The state carries `assistant`, whether one is switched on, and `autopilot`, null or `until` and `moving`. Send lowercase names. Only a telemetry frame on the owning connection contains payload.lease. Drive uses normalized left and right numbers in [-1,1] and this lease UUID. Mint a new message and deadline for each update. Reconnecting creates a new connection without a lease. Never resubmit a buffered action. See [control timing](architecture.md).
 
 ## MQTT
 

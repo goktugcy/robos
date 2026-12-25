@@ -1,14 +1,24 @@
 import { useEffect, useState } from 'react'
-import { Gamepad2, Info, SlidersHorizontal, Timer, Vibrate } from 'lucide-react'
+import {
+  Gamepad2,
+  Info,
+  RotateCcw,
+  SlidersHorizontal,
+  SquareMousePointer,
+  Timer,
+  Vibrate,
+} from 'lucide-react'
 import { Button } from '@robos/ui'
 import { samplePad, usePad, type Controller } from './gamepad'
 import { vibrate } from './haptics'
-import LivePad from './LivePad'
+import LivePad, { buttonLabel } from './LivePad'
+import { assign, defaultButtons, padFunctions, type PadFunction } from './buttons'
+import type { DriveProfile } from './driver'
 import { Range } from './Range'
 import './gamepad-card.css'
 import i18n, { t } from './i18n'
 
-type Preferences = { dead: number; sensitivity: number; invert: boolean; vibrate: boolean }
+type Preferences = Pick<DriveProfile, 'dead' | 'sensitivity' | 'invert' | 'vibrate' | 'buttons'>
 
 function Duration({ since }: { since: number }) {
   const [now, setNow] = useState(Date.now)
@@ -82,6 +92,56 @@ function DeviceInfo({ device }: { device: Controller }) {
         </dl>
         <p>{t('padPrivacy')}</p>
       </details>
+    </div>
+  )
+}
+
+// What each button does. Kept in this browser, like the other controller settings.
+function PadButtons({
+  device,
+  buttons,
+  save,
+}: {
+  device: Controller | null
+  buttons: Preferences['buttons']
+  save: (buttons: Preferences['buttons']) => void
+}) {
+  const missing = (['gas', 'reverse'] as const).filter((f) => !Object.values(buttons).includes(f))
+  return (
+    <div className="padFacts padButtons">
+      <div className="padSectionTitle">
+        <h3>
+          <SquareMousePointer size={17} />
+          {t('padAssign')}
+        </h3>
+        <Button type="button" onClick={() => save(defaultButtons)}>
+          <RotateCcw size={15} />
+          {t('defaults')}
+        </Button>
+      </div>
+      <p>{t('padAssignHelp')}</p>
+      {missing.map((f) => (
+        <p key={f} className="amber" role="status">
+          {t('padUnassigned')} {t('pad_' + f)}
+        </p>
+      ))}
+      <div className="padAssign">
+        {Array.from({ length: device?.buttons ?? 17 }, (_, i) => (
+          <label key={i}>
+            <b className="mono">{buttonLabel(device, i)}</b>
+            <select
+              value={buttons[i] ?? 'none'}
+              onChange={(e) => save(assign(buttons, i, e.target.value as PadFunction))}
+            >
+              {padFunctions.map((f) => (
+                <option key={f} value={f}>
+                  {t('pad_' + f)}
+                </option>
+              ))}
+            </select>
+          </label>
+        ))}
+      </div>
     </div>
   )
 }
@@ -170,6 +230,7 @@ export default function GamepadCard({
           <p>{t('padInstructions')}</p>
         </div>
       </div>
+      <PadButtons device={device} buttons={profile.buttons} save={(buttons) => update({ buttons })} />
       {device && <DeviceInfo key={device.detectedAt} device={device} />}
     </section>
   )

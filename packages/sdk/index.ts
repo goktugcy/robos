@@ -1,4 +1,6 @@
 import {
+  type AiStatus,
+  type Chat,
   robotId,
   TTL,
   type Kind,
@@ -40,11 +42,10 @@ export type Endpoints = {
     vision: boolean
     worker: VisionWorker | null
     analyze: boolean
-    model: string | null
-    enabled: boolean
-    configured: boolean
-    ai: boolean
   }
+  '/ai/assistant': AiStatus
+  '/ai/chat': Chat
+  '/photos': { id: string; time: number }[]
 }
 export async function request<T = unknown>(
   path: string,

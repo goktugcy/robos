@@ -309,7 +309,7 @@ export function Health({ s }: { s: State }) {
             <ScanLine />
             {t('aiService')}
           </span>
-          <Tag on={s.ai || !!s.vision}>{t(s.ai || s.vision ? 'online' : 'disabled')}</Tag>
+          <Tag on={s.assistant || !!s.vision}>{t(s.assistant || s.vision ? 'enabled' : 'disabled')}</Tag>
         </div>
       </div>
     </section>

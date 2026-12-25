@@ -15,11 +15,10 @@ app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
 
 class Yolox:
-    """The bundled YOLOX-Tiny. Output [1, anchors, 5 + classes], relative to each grid cell."""
+    """A bundled YOLOX. Output [1, anchors, 5 + classes], relative to each grid cell."""
 
-    size = 416
-
-    def __init__(self):
+    def __init__(self, size=416):
+        self.size = size
         steps = [np.full((self.size // s) ** 2, s) for s in (8, 16, 32)]
         self.stride = np.concatenate(steps)[:, None].astype(np.float32)
         self.grid = np.concatenate(
@@ -52,20 +51,39 @@ class Yolo:
         return output[0].T[:, :4], output[0].T[:, 4:]
 
 
-def load():
-    own = Path(os.getenv("VISION_MODEL") or "/models/detector.onnx")
-    bundled = here / "model" / "yolox_tiny.onnx"
+# The bundled models by speed: file, picture size and name. The last one finds smaller and more
+# distant things, and takes several times as long.
+bundled = dict(fast=("yolox_nano.onnx", 416, "YOLOX-Nano"),
+               balanced=("yolox_tiny.onnx", 416, "YOLOX-Tiny"),
+               accurate=("yolox_s.onnx", 640, "YOLOX-S"))
+own = Path(os.getenv("VISION_MODEL") or "/models/detector.onnx")
+# None of them while a detector of the user's own is in place.
+choices = [] if own.is_file() else [c for c, (file, *_) in bundled.items()
+                                    if (here / "model" / file).is_file()]
+
+
+def load(choice):
     if own.is_file():
         names = own.with_suffix(".txt").read_text().splitlines()
         return cv2.dnn.readNetFromONNX(str(own)), names, Yolo(), own.stem
-    if bundled.is_file():
+    if choice in choices:
+        file, size, title = bundled[choice]
         names = (here / "coco.txt").read_text().splitlines()
-        return cv2.dnn.readNetFromONNX(str(bundled)), names, Yolox(), "YOLOX-Tiny"
+        return cv2.dnn.readNetFromONNX(str(here / "model" / file)), names, Yolox(size), title
     return None, [], None, None
 
 
-net, labels, kind, name = load()
+chosen = "balanced"
+net, labels, kind, name = load(chosen)
 previous = None
+
+
+def choose(choice):
+    """Loads another bundled model. Only one stays in memory."""
+    global net, labels, kind, name, chosen
+    if choice != chosen and choice in choices:
+        net, labels, kind, name = load(choice)
+        chosen = choice
 
 
 def detect(frame, confidence):
@@ -102,17 +120,18 @@ def detect(frame, confidence):
 
 @app.get("/health")
 async def health():
-    return dict(model=name, labels=labels)
+    return dict(model=name, labels=labels, models=choices)
 
 
 @app.post("/detect")
-async def inference(request: Request, authorization: str = Header(default=""), confidence: float = 0.45):
+async def inference(request: Request, authorization: str = Header(default=""), confidence: float = 0.45,
+                    model: str = "balanced"):
     global previous
     path = os.getenv("VISION_SECRET_FILE")
     key = Path(path).read_text().strip() if path else os.getenv("VISION_SECRET")
     if not key or not secrets.compare_digest(authorization, "Bearer " + key):
         raise HTTPException(403)
-    if not 0.1 <= confidence <= 1:
+    if not 0.1 <= confidence <= 1 or model not in bundled:
         raise HTTPException(400)
     started = perf_counter()
     raw = bytearray()
@@ -138,6 +157,7 @@ async def inference(request: Request, authorization: str = Header(default=""), c
     same = previous is not None and previous.shape == gray.shape
     motion = same and np.mean(cv2.absdiff(previous, gray) > 25) > 0.015
     previous = gray
+    choose(model)
     objects = detect(frame, confidence)
     return dict(motion=bool(motion), model=bool(net), objects=objects,
                 ms=round((perf_counter() - started) * 1000, 1))

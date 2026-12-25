@@ -3,8 +3,9 @@ import { create } from 'zustand'
 import { wheels } from '@robos/shared'
 import type { State } from '@robos/protocol'
 import { samplePad, usePad } from './gamepad'
+import { defaultButtons, press, type PadFunction } from './buttons'
 import { vibrate } from './haptics'
-import { link } from './store'
+import { link, useLive } from './store'
 
 export type Axes = [number, number]
 const keys: Record<string, string> = {
@@ -17,7 +18,16 @@ const keys: Record<string, string> = {
   d: 'right',
   arrowright: 'right',
 }
-const defaults = { speed: 50, precision: false, dead: 15, sensitivity: 85, invert: false, vibrate: true }
+const defaults = {
+  speed: 50,
+  precision: false,
+  dead: 15,
+  sensitivity: 85,
+  invert: false,
+  vibrate: true,
+  // What each button of the controller does, by its number.
+  buttons: defaultButtons,
+}
 export type DriveProfile = typeof defaults
 const load = (): DriveProfile => {
   const saved = JSON.parse(localStorage.pad || '{}')
@@ -55,6 +65,8 @@ export const halt = () => actions.stop()
 
 // Trigger travel below this counts as released, so a resting trigger never drives.
 const triggerDead = 0.04
+// How much one press of the faster or slower button changes the speed, in percent.
+const speedStep = 10
 // The share of the stick's turn that still turns the robot on the spot without throttle.
 const pivot = 0.5
 
@@ -156,8 +168,26 @@ export function useDriver(s: State | null) {
         'keyboard',
       )
     }
-    // R2 drives forward and L2 backward, as far as they are pressed, up to the speed
-    // setting. The left stick steers: the further it leans, the tighter the turn, at the
+    // Buttons held from before control do nothing until they are pressed again.
+    let down: boolean[] | null = null
+    function buttons(gamepad: Gamepad, functions: Record<number, PadFunction>) {
+      const now = gamepad.buttons.map((b) => b.pressed)
+      const before = down ?? now
+      down = now
+      now.forEach((pressed, i) => {
+        if (!pressed || before[i]) return
+        const wanted = functions[i]
+        const { speed, precision } = useDrive.getState().profile
+        if (wanted === 'stop') stop()
+        else if (wanted === 'end') release()
+        else if (wanted === 'precision') updateProfile({ precision: !precision })
+        else if (wanted === 'faster') updateProfile({ speed: Math.min(100, speed + speedStep) })
+        else if (wanted === 'slower') updateProfile({ speed: Math.max(speedStep, speed - speedStep) })
+        else if (wanted) press(wanted)
+      })
+    }
+    // The gas button drives forward and the reverse button backward, as far as they are pressed,
+    // up to the speed setting: R2 and L2 unless the user chose others. The left stick steers: the further it leans, the tighter the turn, at the
     // same arc whatever the speed. Without throttle it turns the robot on the spot.
     const poll = setInterval(() => {
       const gamepad = samplePad()
@@ -167,10 +197,15 @@ export function useDriver(s: State | null) {
           (((Math.sign(n) * Math.max(0, Math.abs(n) - p.dead / 100)) / (1 - p.dead / 100)) *
             p.sensitivity) /
           100
-        const trigger = (i: number) =>
-          Math.max(0, ((gamepad.buttons[i]?.value || 0) - triggerDead) / (1 - triggerDead))
-        const forward = trigger(7),
-          back = trigger(6)
+        const trigger = (wanted: PadFunction) =>
+          Math.max(
+            0,
+            ...gamepad.buttons.map((b, i) =>
+              p.buttons[i] === wanted ? (b.value - triggerDead) / (1 - triggerDead) : 0,
+            ),
+          )
+        const forward = trigger('gas'),
+          back = trigger('reverse')
         const throttle = forward - back,
           turn = axis(gamepad.axes[0] || 0) * (p.invert ? -1 : 1)
         // Input held from before control, a reconnect or a stop must be let go first.
@@ -185,9 +220,14 @@ export function useDriver(s: State | null) {
           vector = [throttle, turn * (speed + pivot * (1 - speed))]
           source = 'pad'
         }
+        buttons(gamepad, p.buttons)
       }
       if (performance.now() - last >= 60) send()
     }, 32)
+    // While the assistant may drive, the user can use another window: nothing is held here.
+    function blur() {
+      if (source || !useLive.getState().state?.autopilot) stop()
+    }
     function hide() {
       if (document.hidden) release()
     }
@@ -196,13 +236,14 @@ export function useDriver(s: State | null) {
       if (next.device === previous.device) return
       if (previous.device) stop()
       neutral = false
+      down = null
       arm(false)
     })
     window.addEventListener('keydown', key)
     window.addEventListener('keyup', key)
     // Keys released in another window never reach this one, so losing focus stops the
     // wheels. Control stays until the tab is hidden or closed.
-    window.addEventListener('blur', stop)
+    window.addEventListener('blur', blur)
     window.addEventListener('pagehide', release)
     document.addEventListener('visibilitychange', hide)
     return () => {
@@ -212,7 +253,7 @@ export function useDriver(s: State | null) {
       window.removeEventListener('keydown', key)
       window.removeEventListener('keyup', key)
       unwatch()
-      window.removeEventListener('blur', stop)
+      window.removeEventListener('blur', blur)
       window.removeEventListener('pagehide', release)
       document.removeEventListener('visibilitychange', hide)
     }

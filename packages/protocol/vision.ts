@@ -5,21 +5,35 @@ export const detectionLabel = z
   .min(1)
   .max(60)
   .regex(/^[^,\p{Cc}]+$/u)
+// The bundled models, from the quickest to the one that finds small and distant things.
+export const visionModels = ['fast', 'balanced', 'accurate'] as const
+export const visionRates = [0.5, 1, 2, 4, 8] as const
 export const visionSettings = z
   .object({
-    fps: z.literal([0.5, 1, 2, 4]),
+    model: z.enum(visionModels).default('balanced'),
+    fps: z.literal(visionRates),
     confidence: z.number().min(0.1).max(1),
     classes: z.array(detectionLabel).max(32),
   })
   .strict()
 export type VisionSettings = z.infer<typeof visionSettings>
-export const visionDefaults: VisionSettings = { fps: 2, confidence: 0.45, classes: [] }
+export const visionDefaults: VisionSettings = {
+  model: 'balanced',
+  fps: 4,
+  confidence: 0.45,
+  classes: [],
+}
 export const visionUpdate = z
   .object({ enabled: z.boolean().optional(), settings: visionSettings.optional() })
   .strict()
   .refine((v) => v.enabled !== undefined || v.settings !== undefined)
 // The analysis service: its model, null for motion only, and what that can recognise.
-export type VisionWorker = { model: string | null; labels: string[] }
+export type VisionWorker = {
+  model: string | null
+  labels: string[]
+  // The bundled models it can use. Empty with a detector of the user's own.
+  models: (typeof visionModels)[number][]
+}
 export type DetectionEvent = {
   id: string
   time: number
