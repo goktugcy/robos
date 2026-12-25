@@ -4,7 +4,7 @@ RobOS is a self-hosted robotics console for a private network. It drives one rea
 
 ![RobOS overview with a connected robot, here the test robot of the browser tests](docs/dashboard.png)
 
-**Development preview, MIT.** The camera is not connected to the main screens yet: the panel says so until its hardware arrives. CamS3 firmware compiles for one revision and awaits hardware verification. A separate read-only device group supports bench tests. RobOS is an independent project with no official affiliation to Makeblock or M5Stack. See [development status](docs/development-status.md) and [hardware compatibility](docs/hardware-compatibility.md) before connecting equipment.
+**Development preview, MIT.** The [camera](docs/robot-link.md#connect-the-camera), an M5Stack Unit CamS3-5MP, has its firmware, USB setup and place on the main screens, but none of it has run on a real camera yet. A separate read-only device group supports bench tests. RobOS is an independent project with no official affiliation to Makeblock or M5Stack. See [development status](docs/development-status.md) and [hardware compatibility](docs/hardware-compatibility.md) before connecting equipment.
 
 ## Start locally
 
@@ -33,11 +33,11 @@ The diagram follows the [standard browser gamepad layout](https://www.w3.org/TR/
 
 ## Power management
 
-Use **Power management** to compare the presets or save one custom profile. Set the wheel speed limit, sampling interval, camera frame rate and JPEG quality, display brightness, lights, sound and optional vision processing. A profile change releases the pilot. A running camera recording continues. Review the warning threshold, recent profile changes and up to 24 hours of battery history. The charge is worked out from the battery's voltage and is approximate. From robot program version 29 the panel also shows whether the battery is charging or full. There is no runtime estimate. See the [power settings](docs/api.md#power-settings).
+Use **Power management** to compare the presets or save one custom profile. Set the wheel speed limit, sampling interval, camera frame rate, display brightness, lights, sound and optional vision processing. A profile change releases the pilot. A running camera recording continues. Review the warning threshold, recent profile changes and up to 24 hours of battery history. The charge is worked out from the battery's voltage and is approximate. From robot program version 29 the panel also shows whether the battery is charging or full. There is no runtime estimate. See the [power settings](docs/api.md#power-settings).
 
 ## Device monitoring and recording
 
-Open **Devices** as administrator. Pair a CyberPi over USB or a CamS3 camera for bench tests by following the [device guide in English and Turkish](docs/device-pairing.md). You can use either one on its own. There is no automatic discovery, and this group never drives. Its media lives on the Devices page.
+Open **Devices** as administrator. Pair a CyberPi over USB or a JPEG camera of your own for bench tests by following the [device guide in English and Turkish](docs/device-pairing.md). You can use either one on its own. There is no automatic discovery, and this group never drives. Its media lives on the Devices page.
 
 For CyberPi, see the [mBlock Upload program and USB setup in Turkish and English](firmware/cyberpi/README.md). **Devices → CyberPi · mBot2** offers the source file and host command. The dashboard includes recent distance, light and sound levels, four line channels, motion sensors, buttons and encoder readings when declared. The program and USB transport still need an on-device trial.
 
@@ -47,7 +47,7 @@ Open **Manual recording** in either library to choose an automatic stop time and
 
 Configure the [optional vision worker](docs/operations.md) and open **AI Assistant** as administrator. In a profile that permits analysis, enable **Camera analysis** and save. OpenCV can detect changes between frames without a model. Object boxes and object rules require a compatible local ONNX model and its label file. No model is bundled or downloaded.
 
-Choose an analysis rate, a minimum confidence and optional comma-separated classes such as `person, cup`. Leave classes blank to allow all labels. Filters apply to overlays, history and object rules. With a detector running, use **Automations → Object detected** and enter one model label to trigger an action such as **Notify**. History shows up to 500 events from the last 24 hours. Short codes associate overlapping boxes across recent frames. The worker gets frames once the main screens have a camera.
+Choose an analysis rate, a minimum confidence and optional comma-separated classes such as `person, cup`. Leave classes blank to allow all labels. Filters apply to overlays, history and object rules. With a detector running, use **Automations → Object detected** and enter one model label to trigger an action such as **Notify**. History shows up to 500 events from the last 24 hours. Short codes associate overlapping boxes across recent frames. The worker gets frames while the main camera sends them.
 
 ## Automations
 
@@ -101,5 +101,5 @@ Browser tests use installed Chrome on macOS when present. Other environments use
 ## Project guide
 
 - [Architecture and boundaries](docs/architecture.md) · [API and protocols](docs/api.md) · [Test results and roadmap](docs/development-status.md)
-- [Remote driving](docs/robot-link.md) · [CyberPi](firmware/cyberpi/README.md) · [Own CyberPi firmware](firmware/cyberpi-native/README.md) · [Unit CamS3 5MP](firmware/cams3/README.md) · [Hardware test gates](tests/hardware/README.md)
+- [Remote driving](docs/robot-link.md) · [CyberPi](firmware/cyberpi/README.md) · [Own CyberPi firmware](firmware/cyberpi-native/README.md) · [Camera firmware](firmware/cams3/README.md) · [Hardware test gates](tests/hardware/README.md)
 - [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Changes](CHANGELOG.md) · [Licenses](NOTICE.md)

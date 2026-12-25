@@ -24,6 +24,7 @@ Compose reads `.env`. Native runs read the process environment. Use absolute pat
 | ROBOS_PORT | Compose host port, 8080 |
 | ROBOS_VERSION | Release the panel shows under its logo. Set by the installer, empty in a checkout |
 | ROBOS_FIRMWARE | Native directory with the built CyberPi firmware: `bootloader.bin`, `partitions.bin` and `firmware.bin`. Defaults to PlatformIO's output in `firmware/cyberpi-native` |
+| ROBOS_CAMERA_FIRMWARE | The same for the camera. Defaults to PlatformIO's output in `firmware/cams3` |
 | PORT, ROBOS_HOST | Native API port 4100, loopback by default. Any other bind requires ROBOS_DATA and ROBOS_ORIGIN. Use a protected private network |
 | ROBOS_ORIGIN | Exact browser origin, including non-default port |
 | ROBOS_DATA, ROBOS_MEDIA | Native SQLite and media directories. Media defaults to recordings inside the data directory |
@@ -42,7 +43,7 @@ Compose reads `.env`. Native runs read the process environment. Use absolute pat
 
 ## Recordings and pairing
 
-The main camera and the [device group](device-pairing.md) have independent recording limits under the media root. Each new MP4 can have a `.mp4.jpg` thumbnail and `.mp4.json` index. Keep the entire tree together when backing up. Usage and cleanup include these files. Never serve a recording directory as static content. Old recordings remain playable without metadata. A process crash can leave a partial recording that is quarantined on startup. A clean loss of input closes the clip and marks it interrupted. Only an explicit start creates another bench recording.
+The main camera and the [device group](device-pairing.md) have independent recording limits under the media root. Each new MP4 can have a `.mp4.jpg` thumbnail and `.mp4.json` index. Keep the entire tree together when backing up. Usage and cleanup include these files. Never serve a recording directory as static content. Old recordings remain playable without metadata. A process crash can leave a partial recording that is quarantined on startup. A clean loss of input closes the clip and marks it interrupted. Only an explicit start creates another bench recording. **Continuous recording** of the main camera writes files of ten minutes, starts again when the camera returns or the server restarts, and on a full quota deletes its own oldest files or stops. The quota is `ROBOS_QUOTA_MB`, 2 GB by default, and files older than `ROBOS_RETENTION_DAYS` go in any case.
 
 When restoring a backup, keep the server isolated until you have reviewed and revoked restored device entries. A saved credential digest can re-enable a previously revoked device. Confirm the device group and the main archive each have the intended storage policy.
 
@@ -72,5 +73,5 @@ Daily schedules use the API process time zone. The editor displays activity time
 
 - **Unable to drive**. Look for another tab that is driving, latch, missing telemetry, suspended mode or battery at or below 1%. Clear the condition explicitly. Reconnect with a fresh lease. Check the robot's status on Robot connection and its screen, see [troubleshooting](robot-link.md#troubleshooting).
 - **No gamepad**. Use localhost or HTTPS. Focus the panel's tab, press a button, release it, check axes and verify the button index.
-- **No camera or recording**. The main screens have no camera until its hardware is connected. For a bench camera, check its state on Devices, free space and the recorder state in Diagnostics. Verify FFmpeg supports libx264. After a crash, preserve any `.part.interrupted` files before retention runs. Inspect a copy with ffprobe. Incomplete files are never treated as finished clips.
+- **No camera or recording**. For the main camera, see **Camera status** on the Camera page: _Disconnected_ means that it does not reach the server's robot link port, _Connected, no picture_ that its sensor sends nothing. Its USB console names the reason. See [Connect the camera](robot-link.md#connect-the-camera). For a bench camera, check its state on Devices, free space and the recorder state in Diagnostics. Verify FFmpeg supports libx264. After a crash, preserve any `.part.interrupted` files before retention runs. Inspect a copy with ffprobe. Incomplete files are never treated as finished clips.
 - **Stale services**. Check `docker compose ps`, `docker compose logs --tail 100 robos mqtt` and private host reachability. Driving works without MQTT, Ollama and vision. Do not post logs containing credentials or private images.

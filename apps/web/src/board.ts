@@ -1,25 +1,32 @@
 import { ESPLoader, Transport } from 'esptool-js'
 import { flashSize } from '@robos/protocol'
 
-// The CyberPi's flash over USB, through the chip's own loader. This works whatever program is
-// on the board, and also when there is none. The loader is in read-only memory, so a write
-// that failed can always be repeated.
+// The flash of the CyberPi or the camera over USB, through the chip's own loader. This works
+// whatever program is on the board, and also when there is none. The loader is in read-only
+// memory, so a write that failed can always be repeated.
 export type BoardKind = 'robos' | 'other' | 'empty'
 export type Progress = (share: number) => void
 
 const pieceSize = 0x40000
 const attempts = 6
-// The CyberPi's USB chip loses bytes above this speed, and now and then at it.
-const baud = 230400
+const models = {
+  // The CyberPi's USB chip loses bytes above this speed, and now and then at it.
+  cyberpi: { chip: 'ESP32', flash: '8MB', baud: 230400 },
+  // The camera's chip has USB of its own, where the speed means nothing.
+  cams3: { chip: 'ESP32-S3', flash: '16MB', baud: 115200 },
+}
 
 export class Board {
   mac = ''
   private transport!: Transport
   private loader!: ESPLoader
-  private constructor(private port: SerialPort) {}
+  private constructor(
+    private port: SerialPort,
+    private model: (typeof models)[keyof typeof models],
+  ) {}
 
-  static async connect(port: SerialPort) {
-    const board = new Board(port)
+  static async connect(port: SerialPort, model: keyof typeof models = 'cyberpi') {
+    const board = new Board(port, models[model])
     await board.open()
     try {
       await board.check()
@@ -34,7 +41,7 @@ export class Board {
       this.transport = new Transport(this.port)
       this.loader = new ESPLoader({
         transport: this.transport,
-        baudrate: baud,
+        baudrate: this.model.baud,
         romBaudrate: 115200,
         terminal: { clean() {}, write() {}, writeLine() {} },
       })
@@ -52,12 +59,19 @@ export class Board {
     }
   }
   private async check() {
-    const { loader } = this
-    if (loader.chip.CHIP_NAME !== 'ESP32' || (await loader.detectFlashSize()) !== '8MB')
+    const { loader, model } = this
+    if (loader.chip.CHIP_NAME !== model.chip || (await loader.detectFlashSize()) !== model.flash)
       throw Error('usbWrongBoard')
     // Flash encryption, secure boot and the download lock: a locked chip refuses other firmware.
-    const [first, sixth] = [await loader.readReg(0x3ff5a000), await loader.readReg(0x3ff5a018)]
-    if ((first >>> 20) & 0xff || (sixth >>> 4) & 3) throw Error('usbLocked')
+    let locked: boolean
+    if (model === models.cyberpi) {
+      const [first, sixth] = [await loader.readReg(0x3ff5a000), await loader.readReg(0x3ff5a018)]
+      locked = !!((first >>> 20) & 0xff || (sixth >>> 4) & 3)
+    } else {
+      const { flags, flashCryptCnt } = await loader.getSecurityInfo()
+      locked = !!(flags & 1 || flashCryptCnt)
+    }
+    if (locked) throw Error('usbLocked')
     this.mac = (await loader.chip.readMac(loader)).toLowerCase()
   }
   // Starts whatever program is on the board.

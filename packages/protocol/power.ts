@@ -14,7 +14,7 @@ export type Mode = (typeof modes)[number]
 export const powerProfile = z
   .object({
     maxSpeedCm: z.number().int().min(10).max(60),
-    fps: z.literal([2, 4, 8]),
+    fps: z.literal([2, 4, 8, 15, 30]),
     jpegQuality: z.number().int().min(50).max(95),
     sampleMs: z.literal([100, 250, 500, 1000]),
     brightness: z.number().int().min(0).max(100),
@@ -27,7 +27,7 @@ export type PowerProfile = z.infer<typeof powerProfile>
 export type EffectivePower = Omit<PowerProfile, 'fps'> & { fps: number }
 export const defaultPower: PowerProfile = {
   maxSpeedCm: 60,
-  fps: 4,
+  fps: 15,
   jpegQuality: 88,
   sampleMs: 250,
   brightness: 75,

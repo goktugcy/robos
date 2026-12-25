@@ -29,6 +29,19 @@ import {
 
 const useBackups = () => useQuery({ queryKey: ['/robot/backups'], queryFn: listBackups }).data ?? []
 
+export function UsbProgress({ label, share }: { label: string; share: number | null }) {
+  return (
+    <>
+      <p>
+        {t(label)}
+        {share !== null && ' · ' + Math.floor(share * 100) + '%'}
+      </p>
+      <progress aria-label={t(label)} max={1} value={share ?? undefined} />
+      <p className="amber">{t('usbStay')}</p>
+    </>
+  )
+}
+
 // Sets up the CyberPi from this browser: keeps a copy of Makeblock's firmware, installs RobOS,
 // and hands over the network and the pairing.
 export function UsbCard({ info, host }: { info: RobotLinkInfo; host: string }) {
@@ -127,16 +140,7 @@ export function UsbCard({ info, host }: { info: RobotLinkInfo; host: string }) {
         </>
       )}
       <div role="status">
-        {step && (
-          <>
-            <p>
-              {t('usb_' + step)}
-              {share !== null && ' · ' + Math.floor(share * 100) + '%'}
-            </p>
-            <progress aria-label={t('usb_' + step)} max={1} value={share ?? undefined} />
-            <p className="amber">{t('usbStay')}</p>
-          </>
-        )}
+        {step && <UsbProgress label={'usb_' + step} share={share} />}
         {done && (
           <p className="green">
             <CircleCheck size={16} /> {t(done)}

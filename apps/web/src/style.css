@@ -578,7 +578,8 @@ article {
   border: none;
   border-radius: 0;
 }
-.feed.full img {
+.feed.full img,
+.feed.whole img {
   object-fit: contain;
 }
 .camLabel,
@@ -1628,17 +1629,18 @@ input {
   overflow: hidden;
   pointer-events: none;
 }
-/* Match the centered 16:9 image in both cropped and letterboxed views. */
+/* Match the centered image in both cropped and letterboxed views. */
 .boxes {
   position: absolute;
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
-  width: max(100cqw, 177.777778cqh);
-  aspect-ratio: 16/9;
+  width: max(100cqw, calc(100cqh * var(--ratio)));
+  aspect-ratio: var(--ratio);
 }
-.feed.full .boxes {
-  width: min(100cqw, 177.777778cqh);
+.feed.full .boxes,
+.feed.whole .boxes {
+  width: min(100cqw, calc(100cqh * var(--ratio)));
 }
 .aiWorkspace {
   align-items: start;
@@ -2753,7 +2755,8 @@ header:has(.padPopover) .estop {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--gap);
 }
-.robotLink .rows {
+.robotLink .rows,
+.cameraSetup .rows {
   padding: 0;
 }
 .robotForm {
@@ -2825,6 +2828,13 @@ header:has(.padPopover) .estop {
   font-size: 34px;
   letter-spacing: 0.08em;
   text-align: center;
+}
+.form .steps {
+  font-size: 13px;
+  line-height: 1.6;
+  margin: 0;
+  padding-left: 20px;
+  list-style: decimal;
 }
 .form progress {
   width: 100%;

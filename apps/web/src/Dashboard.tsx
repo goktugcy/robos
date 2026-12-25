@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, lazy, Suspense, type ReactNode } from 'react'
+import { useEffect, useRef, useState, lazy, Suspense, type CSSProperties, type ReactNode } from 'react'
 import {
   Activity,
   ArrowUpRight,
@@ -92,7 +92,8 @@ export function Feed({ s, pilot = false }: { s: State; pilot?: boolean }) {
   const box = useRef<HTMLDivElement>(null)
   const [failed, setFailed] = useState(false),
     [full, setFull] = useState(false),
-    [fps, setFps] = useState<number>()
+    [fps, setFps] = useState<number>(),
+    [size, setSize] = useState({ width: 1280, height: 720 })
   const [rate, setRate] = useState(0)
   const admin = useLive((x) => x.user.role === 'admin')
   useEffect(() => {
@@ -105,17 +106,20 @@ export function Feed({ s, pilot = false }: { s: State; pilot?: boolean }) {
   useEffect(() => {
     if (!s.camera) return
     let timer = 0,
+      shown = 0,
       previous = '',
       end = false,
       start = performance.now(),
       count = 0,
       total = 0
     const abort = new AbortController()
+    // The server answers as soon as there is a newer picture than the one shown.
     const pull = async () => {
-      const now = performance.now()
+      let pause = document.hidden ? 1500 : 0
       try {
-        const response = await fetch('/api/v1/camera/frame', { signal: abort.signal })
+        const response = await fetch('/api/v1/camera/frame?after=' + shown, { signal: abort.signal })
         if (!response.ok) throw Error()
+        shown = Number(response.headers.get('x-robos-frame'))
         const blob = await response.blob()
         if (end || !frame.current) return
         const next = URL.createObjectURL(blob)
@@ -125,6 +129,7 @@ export function Feed({ s, pilot = false }: { s: State; pilot?: boolean }) {
         setFailed(false)
         total += blob.size
         count++
+        const now = performance.now()
         if (now - start >= 2000) {
           setFps(Math.round((count * 1000) / (now - start)))
           setRate((total * 8) / (now - start) / 1000)
@@ -133,12 +138,9 @@ export function Feed({ s, pilot = false }: { s: State; pilot?: boolean }) {
         }
       } catch {
         if (!end) setFailed(true)
+        pause = 1000
       }
-      if (!end)
-        timer = window.setTimeout(
-          pull,
-          Math.max(10, (document.hidden ? 1500 : 1000 / s.fps) - (performance.now() - now)),
-        )
+      if (!end) timer = window.setTimeout(pull, pause)
     }
     void pull()
     return () => {
@@ -147,7 +149,7 @@ export function Feed({ s, pilot = false }: { s: State; pilot?: boolean }) {
       abort.abort()
       URL.revokeObjectURL(previous)
     }
-  }, [s.camera, s.fps])
+  }, [s.camera])
   function expand() {
     if (document.fullscreenElement) void document.exitFullscreen()
     else if (box.current?.requestFullscreen) void box.current.requestFullscreen()
@@ -155,8 +157,20 @@ export function Feed({ s, pilot = false }: { s: State; pilot?: boolean }) {
   }
   const active = s.camera && !failed
   return (
-    <section ref={box} className={'feed ' + (full ? 'full' : '')}>
-      <img ref={frame} hidden={!active} alt={t('front')} />
+    <section
+      ref={box}
+      // A picture that is not as wide as the view is shown whole.
+      className={'feed ' + (full ? 'full ' : '') + (size.width / size.height < 1.7 ? 'whole' : '')}
+      style={{ '--ratio': size.width / size.height } as CSSProperties}
+    >
+      <img
+        ref={frame}
+        hidden={!active}
+        alt={t('front')}
+        onLoad={({ currentTarget: { naturalWidth: width, naturalHeight: height } }) => {
+          if (width !== size.width || height !== size.height) setSize({ width, height })
+        }}
+      />
       {active ? (
         <>
           <div className="camLabel">
@@ -204,7 +218,7 @@ export function Feed({ s, pilot = false }: { s: State; pilot?: boolean }) {
         {active && (
           <div className="quality">
             <ChartNoAxesColumn size={17} />
-            720p <b /> {fps ?? s.fps} FPS{' '}
+            {size.height}p <b /> {fps ?? '—'} FPS{' '}
             {pilot && rate > 0 && (
               <>
                 {' '}

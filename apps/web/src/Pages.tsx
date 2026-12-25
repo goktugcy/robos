@@ -20,6 +20,7 @@ import {
   Video,
 } from 'lucide-react'
 import { Feed, Telemetry, ActivityLog, Tag, SourceTag } from './Dashboard'
+import { CameraLookCard, CameraRows, CardCard, ServerCard } from './CameraSetup'
 import { Reading } from './CyberPi'
 import { Pairing } from './Pairing'
 import { Flag, Pair } from './Fields'
@@ -56,7 +57,6 @@ function update(key: string, p: Promise<unknown>) {
 // The picture beside the state of everything that works on it, with the recordings below.
 function CameraPage({ s, admin }: { s: State; admin: boolean }) {
   const states: Record<string, boolean> = {
-    camera: s.camera,
     recorder: s.recorder,
     vision: !!s.vision,
   }
@@ -69,17 +69,32 @@ function CameraPage({ s, admin }: { s: State; admin: boolean }) {
             <Video />
             {t('camStatus')}
           </h2>
+          <CameraRows s={s} />
           {Object.entries(states).map(([label, on]) => (
             <Pair key={label} label={label}>
-              <Tag on={on}>{t(on ? 'ready' : label === 'camera' ? 'disconnected' : 'disabled')}</Tag>
+              <Tag on={on}>{t(on ? 'ready' : 'disabled')}</Tag>
             </Pair>
           ))}
-          <Pair label="frameRate">{s.fps} FPS</Pair>
+          <Pair label="camLimit">{s.fps} FPS</Pair>
           <Link to="/power" className="textlink mt-4">
             {t('power')}
           </Link>
+          {!s.cam.paired && !s.camera && (
+            <Link to="/hardware" className="textlink">
+              {t('camSetup')}
+            </Link>
+          )}
         </section>
       </div>
+      {s.cam.paired && (
+        <div className="cards robotSetup">
+          <CardCard s={s} admin={admin} />
+          <div className="stack">
+            <ServerCard s={s} admin={admin} />
+            {admin && <CameraLookCard s={s} />}
+          </div>
+        </div>
+      )}
       <Clips admin={admin} />
     </>
   )

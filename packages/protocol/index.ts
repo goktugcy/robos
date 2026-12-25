@@ -4,7 +4,7 @@ import { modes, powerProfile, type Mode, type PowerProfile, type EffectivePower 
 export * from './power'
 export * from './vision'
 import { detectionLabel, type Analysis } from './vision'
-import type { Hardware, RobotStatus } from './devices'
+import type { CameraStatus, Hardware, RobotStatus } from './devices'
 export const robotId = 'mbot2-01'
 export const WATCHDOG = 300
 export const TTL = 230
@@ -126,7 +126,21 @@ export type Drive = Extract<Command, { messageType: 'drive' }>
 export type Kind = Command['messageType']
 export type Level = 'ok' | 'info' | 'warning' | 'critical'
 export type Event = { id: number; time: number; event: string; detail: string; level: Level }
-export const recordingTrigger = z.enum(['manual', 'aiAction', ...automation.shape.trigger.options])
+// Recording on the server without an end, in files of ten minutes.
+export const serverPlan = z
+  .object({
+    record: z.boolean().default(false),
+    // Without room: delete the oldest continuous recording and go on, or stop.
+    full: z.enum(['delete', 'stop']).default('delete'),
+  })
+  .strict()
+export type ServerPlan = z.infer<typeof serverPlan>
+export const recordingTrigger = z.enum([
+  'manual',
+  'aiAction',
+  'continuous',
+  ...automation.shape.trigger.options,
+])
 export type RecordingTrigger = z.infer<typeof recordingTrigger>
 export const clipInfo = z
   .object({
@@ -203,6 +217,8 @@ export type State = Telemetry & {
   // Whether the robot accepts a pilot lease now.
   ready: boolean
   camera: boolean
+  cam: CameraStatus
+  serverRecording: ServerPlan & { state: 'off' | 'recording' | 'waiting' | 'full' }
   robot: RobotStatus
   hardware: Hardware | null
   vision: Analysis | null

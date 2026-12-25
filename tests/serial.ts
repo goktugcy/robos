@@ -11,7 +11,7 @@ export interface SerialDevice {
   signals(state: { dtr?: boolean; rts?: boolean }): void | Promise<void>
   close(): void | Promise<void>
 }
-export async function plugIn(page: Page, device: SerialDevice) {
+export async function plugIn(page: Page, device: SerialDevice, usbVendorId = 0x1a86) {
   const server = new WebSocketServer({ port: 0, host: '127.0.0.1' })
   await once(server, 'listening')
   server.on('connection', (ws) => {
@@ -28,7 +28,7 @@ export async function plugIn(page: Page, device: SerialDevice) {
     })
   })
   await page.addInitScript(
-    (url: string) => {
+    ({ url, usbVendorId }) => {
       let ws: WebSocket, input: ReadableStreamDefaultController<Uint8Array>
       let count = 0
       const waiting = new Map<number, () => void>()
@@ -40,7 +40,7 @@ export async function plugIn(page: Page, device: SerialDevice) {
       const port = {
         readable: null as ReadableStream | null,
         writable: null as WritableStream | null,
-        getInfo: () => ({ usbVendorId: 0x1a86, usbProductId: 0x7523 }),
+        getInfo: () => ({ usbVendorId, usbProductId: usbVendorId === 0x303a ? 0x1001 : 0x7523 }),
         async open({ baudRate }: { baudRate: number }) {
           ws = new WebSocket(url)
           ws.binaryType = 'arraybuffer'
@@ -70,7 +70,7 @@ export async function plugIn(page: Page, device: SerialDevice) {
       }
       Object.defineProperty(navigator, 'serial', { value: { requestPort: async () => port } })
     },
-    'ws://127.0.0.1:' + (server.address() as AddressInfo).port,
+    { url: 'ws://127.0.0.1:' + (server.address() as AddressInfo).port, usbVendorId },
   )
   return () => {
     for (const ws of server.clients) ws.terminate()

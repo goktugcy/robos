@@ -11,6 +11,7 @@ import {
 } from '@robos/protocol'
 import { Button } from '@robos/ui'
 import { Tag } from './Dashboard'
+import { CameraCard } from './CameraSetup'
 import { BackupsCard, JoinCard, UsbCard } from './RobotUsb'
 import { t } from './i18n'
 import { attempt, client, download, timeOf, useLive, warn } from './store'
@@ -372,6 +373,7 @@ function Setup({ s }: { s: State }) {
         {info?.enabled && (
           <>
             <NetworkCard info={info} />
+            <CameraCard s={s} info={info} host={host.test(address) ? address : ''} />
             <ProgramCard s={s} info={info} address={address} setAddress={setAddress} />
           </>
         )}

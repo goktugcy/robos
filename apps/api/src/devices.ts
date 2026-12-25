@@ -224,7 +224,7 @@ export function deviceGateway(app: FastifyInstance, { store, root, retention, or
       const info = registration.parse(req.body)
       return exclusive(async () => {
         const token = key()
-        const row = await db.enroll(digest(credential(req)!), digest(token), info)
+        const row = await db.enroll(digest(credential(req)!), digest(token), benchId, info)
         if (!row) return res.code(401).send({ error: 'invalidTicket' })
         log('devicePaired', 'ok', row.model)
         return res.code(201).send({ id: row.id, token, robotId: row.robot })

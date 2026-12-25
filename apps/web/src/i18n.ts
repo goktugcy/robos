@@ -42,7 +42,6 @@ maxSpeedCm|Speed limit|Hız sınırı
 brightness|Display brightness|Ekran parlaklığı
 frameRate|Camera frame rate|Kamera kare hızı
 sampleRate|Sensor interval|Sensör aralığı
-jpegQuality|JPEG quality|JPEG kalitesi
 sound|Sound|Ses
 applyPower|Save and activate|Kaydet ve etkinleştir
 powerBlocked|The active power profile disables this feature.|Etkin güç profili bu özelliği kapatıyor.
@@ -225,8 +224,8 @@ noReadings|No readings to show yet.|Henüz gösterilecek ölçüm yok.
 sourceType|Device type|Cihaz türü
 testCamera|Test camera|Test kamerası
 untested|Hardware untested|Donanımda denenmedi
-camInfo|Requires a U174-B revision 0x01, a trusted HTTPS endpoint and RobOS firmware.|U174-B sürüm 0x01, güvenilir HTTPS bağlantısı ve RobOS yazılımı gerekir.
-camProvision|Enter the code in the USB provisioning tool on your computer.|Kodu bilgisayarınızdaki USB yapılandırma aracına girin.
+camInfo|The main camera is set up under Robot connection. This slot takes a device of your own that sends JPEG pictures over HTTPS.|Ana kamera Robot bağlantısı sayfasından kurulur. Bu yuva, HTTPS ile JPEG gönderen kendi cihazınız içindir.
+camProvision|Enter the code in your device's own setup. It exchanges the code for its credential as docs/api.md describes.|Kodu cihazınızın kendi kurulumunda kullanın. Cihaz bu kodu docs/api.md dosyasında anlatıldığı gibi kimlik bilgisiyle değiştirir.
 bridgeHelp|Back up your current program and disconnect the motors. In mBlock Python, choose CyberPi and upload sensors.py in Upload mode. This replaces the selected program. Close mBlock to release USB.|Mevcut programı yedekleyin ve motorları ayırın. mBlock Python’da CyberPi’yi seçip Upload modunda sensors.py dosyasını yükleyin. Seçili programın üzerine yazılır. USB bağlantısını serbest bırakmak için mBlock’u kapatın.
 copyProgram|Copy program|Programı kopyala
 cyberCheck|In the project folder, run this USB check with uv and select the port. Create a code once readings appear.|Proje klasöründe uv ile USB kontrolünü çalıştırın ve portu seçin. Ölçümleri gördükten sonra kod oluşturun.
@@ -516,6 +515,90 @@ microphoneDenied|The browser did not allow the microphone.|Tarayıcı mikrofona 
 microphoneMissing|No microphone could be opened.|Mikrofon açılamadı.
 voiceOn|Two-way sound on|Sesli iletişim açıldı
 voiceOff|Two-way sound off|Sesli iletişim kapandı
+camSettings|Picture|Görüntü ayarları
+camSize|Picture size|Görüntü boyutu
+camSizeHelp|1280 × 720 is the best choice for driving. 640 × 480 is the smoothest, up to 30 pictures a second in daylight. 1920 × 1080 is the sharpest, with a narrower view and at most 11 pictures a second. More light means a longer exposure and a lower rate. The power mode limits the rate as well. The size cannot change during a single recording.|Sürüş için en uygunu 1280 × 720'dir. En akıcısı 640 × 480'dir, gün ışığında saniyede 30 kareye çıkar. En neti 1920 × 1080'dir, ama daha dar bir alan gösterir ve saniyede en çok 11 kare verir. Karanlık ortam seçenekleri pozlamayı uzatır, kare hızı düşer. Güç modu da hızı sınırlar. Tek seferlik kayıt sırasında boyut değiştirilemez.
+camLight|Light around the camera|Ortam ışığı
+camLight_day|Daylight, smoothest|Gün ışığı, en akıcı
+camLight_room|Indoors, about 17 FPS|Ev içi, yaklaşık 17 FPS
+camLight_dim|Dim room, about 11 FPS|Loş oda, yaklaşık 11 FPS
+camLight_dark|Dark, brightest, about 8 FPS|Karanlık, en aydınlık, yaklaşık 8 FPS
+camFlip|Turn the picture upside down|Görüntüyü baş aşağı çevir
+camPicture|Picture|Görüntü
+camSignal|Wi-Fi signal|Wi-Fi sinyali
+camLimit|Frame rate limit|Kare hızı sınırı
+camSetup|Set up the camera|Kamerayı kur
+camNoPicture|Connected, no picture|Bağlı, görüntü yok
+camPending|Waiting for the camera|Kamera bekleniyor
+camStep1|First installation only: with the camera unplugged, join its pins G0 and GND with a jumper wire. Then plug it into this computer with the USB-C adapter from its box.|Yalnızca ilk kurulumda: kamera takılı değilken G0 ve GND pinlerini jumper kabloyla birleştirin. Sonra kutusundan çıkan USB-C adaptörüyle bu bilgisayara takın.
+camStep2|Press Install and choose the port, usually "USB JTAG/serial debug unit".|Yazılımı kur düğmesine basıp bağlantı noktasını seçin; adı genellikle "USB JTAG/serial debug unit" olur.
+camStep3|Unplug the camera, remove the jumper wire, plug it in again and press Pair.|Kameranın USB kablosunu çıkarın, jumper kabloyu sökün, yeniden takın ve Eşleştir düğmesine basın.
+camStep4|Unplug USB. On the robot the camera needs only 5 V and GND. Never connect USB and the robot's 5 V together.|USB'yi çıkarın. Kamera robotta yalnızca 5 V ve GND kullanır. USB ile robotun 5 V hattını asla aynı anda bağlamayın.
+camInstall|Install the camera firmware|Kamera yazılımını kur
+camUpdate|Update over USB|USB ile güncelle
+camPair|Pair the camera|Kamerayı eşleştir
+unpairCamera|Unpair camera|Kamera eşleşmesini kaldır
+confirmUnpairCamera|Unpair the camera? It disconnects at once and needs USB to pair again.|Kamera eşleşmesi kaldırılsın mı? Bağlantı hemen kesilir, yeniden eşleştirmek için USB gerekir.
+confirmCamInstall|Install RobOS on the camera? This replaces M5Stack's firmware, which this panel does not back up. M5Stack offers it in its M5Burner program.|Kameraya RobOS kurulsun mu? M5Stack yazılımının yerine geçer ve panel onu yedeklemez. M5Stack bu yazılımı M5Burner programında sunar.
+confirmCamUpdate|Install this version on the camera? Its network and pairing stay.|Kameraya bu sürüm yüklensin mi? Ağ ve eşleşme bilgisi korunur.
+noCameraFirmware|This server has no camera firmware to install.|Bu sunucuda kurulacak kamera yazılımı yok.
+cam_connect|Connecting to the camera|Kameraya bağlanılıyor
+cam_write|Installing RobOS on the camera|RobOS kameraya yükleniyor
+cam_settings|Sending the network and the pairing|Ağ ve eşleşme bilgisi gönderiliyor
+camInstalled|RobOS is on the camera. Unplug it, remove the jumper wire, plug it in again and press Pair.|RobOS kamerada. USB'yi çıkarın, jumper kabloyu sökün, yeniden takın ve Eşleştir düğmesine basın.
+camUpdated|The new version is on the camera. Unplug it, remove the jumper wire if there is one, and power it again.|Yeni sürüm kamerada. USB'yi çıkarın, takılıysa jumper kabloyu sökün ve kameraya yeniden güç verin.
+camSent|Sent. The camera connects in a few seconds.|Gönderildi. Kamera birkaç saniye içinde bağlanır.
+camBusy|The USB port is in use or the camera was unplugged. Close other programs that use it, then try again.|USB bağlantı noktası kullanımda veya kamera çıkarılmış. Bu bağlantıyı kullanan diğer programları kapatıp yeniden deneyin.
+camSilent|The camera does not answer. Unplug it, join G0 and GND, plug it in and try again.|Kamera yanıt vermiyor. USB'yi çıkarın, G0 ile GND'yi birleştirin, yeniden takıp deneyin.
+camLost|The USB connection dropped too often. Try another cable or port and start again; the camera can always be written again.|USB bağlantısı çok sık koptu. Başka bir kablo veya yuva ile yeniden başlatın; kameraya her zaman yeniden yazılabilir.
+camWrongBoard|This is not the Unit CamS3-5MP: an ESP32-S3 with 16 MB of flash is expected.|Bu kart Unit CamS3-5MP değil: 16 MB belleği olan bir ESP32-S3 bekleniyor.
+camNoRobos|RobOS did not answer on the camera. Is the jumper wire off, and was the camera plugged in again after the installation?|Kameradaki RobOS yanıt vermedi. Jumper kablo söküldü mü, kurulumdan sonra kamera yeniden takıldı mı?
+card|SD card|SD kart
+cardState|State|Durum
+cardRecord|Record to the SD card|SD karta kayıt yap
+cardStopNow|Stop recording to the card|SD karta kaydı durdur
+cardWhenFull|When the card is full|Kart dolunca
+card_delete|Delete the oldest recording and go on|En eski kaydı sil, kayda devam et
+card_stop|Stop recording|Kaydı durdur
+cardRate|Pictures per second on the card|Karta saniyede kare
+cardSpace|Free space|Boş alan
+cardFiles|Recordings on the card|Karttaki kayıt sayısı
+card_none|No card|Kart yok
+card_unreadable|Card cannot be read|Kart okunamıyor
+card_ready|Ready|Hazır
+card_recording|Recording|Kaydediyor
+card_full|Card full, stopped|Kart dolu, kayıt durdu
+card_error|Card error|Kart hatası
+cardWaiting|Sent when the camera connects|Kamera bağlanınca iletilir
+cardHelp|Recording goes on while nobody drives, with the panel closed and without Wi-Fi, as long as the camera has power, and starts again by itself after a restart. Files are five minutes long. To watch them, stop the recording, take the card out and open the folder "robos" on a computer.|Kayıt; kimse sürmezken, panel kapalıyken ve Wi-Fi yokken de kamerada güç olduğu sürece devam eder, yeniden başlayınca kendiliğinden sürer. Dosyalar beşer dakikalıktır. İzlemek için kaydı durdurup kartı çıkarın ve bilgisayarda "robos" klasörünü açın.
+cardFormatHelp|The camera reads FAT32 cards. Cards of 64 GB and more usually come as exFAT and must be formatted once.|Kamera FAT32 kartları okur. 64 GB ve üzeri kartlar genellikle exFAT gelir ve bir kez biçimlendirilmelidir.
+cardFormatNow|Format the card|Kartı biçimlendir
+confirmCardFormat|Format the card in the camera? Everything on it is deleted.|Kameradaki kart biçimlendirilsin mi? Üzerindeki her şey silinir.
+cardNotUnreadable|Only a card that the camera cannot read can be formatted here.|Buradan yalnızca kameranın okuyamadığı kart biçimlendirilebilir.
+serverRecording|Continuous recording on the server|Sunucuya sürekli kayıt
+serverRecord|Record to the server|Sunucuya kayıt yap
+serverStopNow|Stop recording to the server|Sunucuya kaydı durdur
+serverWhenFull|When the storage is full|Alan dolunca
+server_off|Off|Kapalı
+server_recording|Recording|Kaydediyor
+server_waiting|Waiting for the camera|Kamera bekleniyor
+server_full|Storage full, stopped|Alan dolu, kayıt durdu
+serverHelp|Recording goes on with the panel closed and starts again by itself when the camera returns. It appears below in files of ten minutes, which you can play and download. Deleting for room touches only continuous recordings. The red button on the picture makes a single recording; while this one runs, it stops it.|Kayıt, panel kapalıyken de sürer ve kamera geri gelince kendiliğinden devam eder. Onar dakikalık dosyalar aşağıdaki listeye düşer, oradan izleyip indirebilirsiniz. Yer açmak için yalnızca sürekli kayıtlar silinir. Görüntünün üstündeki kırmızı düğme tek seferlik kayıt yapar; sürekli kayıt açıkken onu durdurur.
+continuous|Continuous|Sürekli kayıt
+serverStart|Continuous recording switched on|Sunucuya sürekli kayıt açıldı
+serverStop|Continuous recording switched off|Sunucuya sürekli kayıt kapatıldı
+serverFull|Storage full, continuous recording stopped|Alan doldu, sürekli kayıt durdu
+cardStart|Recording to the SD card switched on|SD karta kayıt açıldı
+cardStop|Recording to the SD card switched off|SD karta kayıt kapatıldı
+cardFull|SD card full, recording stopped|SD kart doldu, kayıt durdu
+cardMissing|SD card recording is on, but the camera has no usable card|SD karta kayıt açık ama kamerada kullanılabilir kart yok
+cardFormat|SD card is being formatted|SD kart biçimlendiriliyor
+cameraInvited|Camera pairing started|Kamera eşleştirmesi başlatıldı
+cameraPaired|Camera paired|Kamera eşleşti
+cameraOnline|Camera connected|Kamera bağlandı
+cameraDisconnected|Camera disconnected|Kamera bağlantısı kesildi
+cameraRevoked|Camera unpaired|Kamera eşleşmesi kaldırıldı
+recordingNow|Stop the recording first.|Önce kaydı durdurun.
 updateSteps|This program keeps the robot's pairing. Upload it with mBlock in Upload mode, as before.|Bu program robotun eşleşmesini korur. Önceki gibi mBlock'ta Yükle (Upload) moduyla yükleyin.
 `
   .trim()

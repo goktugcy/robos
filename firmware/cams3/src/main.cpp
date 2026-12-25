@@ -1,233 +1,297 @@
-// RobOS U174-B bench firmware. Read-only HTTPS uplink, revision 0x01 only.
-// No network listener, actuator output, public time server or bundled credentials.
+// RobOS on the M5Stack Unit CamS3-5MP (U174-B). It joins the Wi-Fi, dials the RobOS server and
+// sends pictures there. Nothing listens on the camera, and nothing goes anywhere else.
 #include <Arduino.h>
-#include <ArduinoJson.h>
-#include <HTTPClient.h>
-#include <NetworkClientSecure.h>
 #include <Preferences.h>
+#include <SPI.h>
 #include <WiFi.h>
-#include <Wire.h>
 #include <esp_camera.h>
-#include <time.h>
+#include <esp_timer.h>
+#include <esp_vfs_fat.h>
+#include <mbedtls/sha256.h>
+#include <sd_diskio.h>
+#include <sys/time.h>
 
-namespace {
-constexpr uint32_t kFrameMs = 250;
-constexpr uint32_t kSignalMs = 3000;
-constexpr size_t kMaxConfig = 6000;
-constexpr uint8_t kIndicator = 14;
-Preferences nvs;
-String origin, cert, timeHost, secret, stream;
-NetworkClientSecure tls;
-uint32_t sequence = 0;
-bool enrolled = false;
-bool ready = false;
+#include "cam.h"
 
-bool newBoard() {
-  if (!Wire.begin(17, 41)) return false;
-  Wire.beginTransmission(0x1f);
-  Wire.write(uint8_t(0x02));
-  Wire.write(uint8_t(0x00));
-  bool ok = Wire.endTransmission(false) == 0 &&
-            Wire.requestFrom(uint8_t(0x1f), size_t(1)) == 1 &&
-            Wire.read() == 0x01;
-  Wire.end();
-  return ok;
+using namespace robos;
+
+constexpr uint8_t LED = 14; // lights when low
+static Shared shared;
+static Preferences store;
+static camera_fb_t *picture = nullptr;
+static bool sensorReady = false;
+static Recorder recorder;
+// M5Stack's pins for the microSD slot.
+constexpr uint8_t SD_CS = 9, SD_MOSI = 38, SD_CLK = 39, SD_MISO = 40;
+static uint8_t drive = 0xff;
+
+// The driver has no call for the sensor's clock divider, only these for any register.
+constexpr uint16_t CLOCK_DIVIDER = 0x0200, SENSOR_RESET = 0x0102;
+extern "C" int SCCB_Read16(uint8_t address, uint16_t reg);
+extern "C" int SCCB_Write16(uint8_t address, uint16_t reg, uint8_t value);
+
+namespace robos {
+int64_t nowMs() { return esp_timer_get_time() / 1000; }
+void randomBytes(uint8_t *out, size_t size) { esp_fill_random(out, size); }
+void sha256(const uint8_t *data, size_t size, uint8_t out[32]) { mbedtls_sha256(data, size, out, 0); }
+bool loadKey(std::string &id, uint8_t key[32]) {
+  if (!store.isKey("robot") || store.getBytesLength("key") != 32) return false;
+  id = store.getString("robot").c_str();
+  return store.getBytes("key", key, 32) == 32;
 }
-
-bool cameraStart() {
-  if (!psramFound() || !newBoard()) return false;
-  camera_config_t c{};
-  c.pin_sccb_sda = 17;
-  c.pin_sccb_scl = 41;
-  c.pin_reset = 21;
-  c.pin_pwdn = -1;
-  c.pin_xclk = 11;
-  c.pin_vsync = 42;
-  c.pin_href = 18;
-  c.pin_pclk = 12;
-  c.pin_d0 = 6;
-  c.pin_d1 = 15;
-  c.pin_d2 = 16;
-  c.pin_d3 = 7;
-  c.pin_d4 = 5;
-  c.pin_d5 = 10;
-  c.pin_d6 = 4;
-  c.pin_d7 = 13;
-  c.ledc_timer = LEDC_TIMER_0;
-  c.ledc_channel = LEDC_CHANNEL_0;
-  c.xclk_freq_hz = 20000000;
-  c.pixel_format = PIXFORMAT_JPEG;
-  c.frame_size = FRAMESIZE_QVGA;
-  c.jpeg_quality = 12;
-  c.fb_location = CAMERA_FB_IN_PSRAM;
-  c.grab_mode = CAMERA_GRAB_WHEN_EMPTY;
-  c.fb_count = 1;
-  return esp_camera_init(&c) == ESP_OK;
+void saveKey(const std::string &id, const uint8_t key[32]) {
+  store.putBytes("key", key, 32);
+  store.putString("robot", id.c_str());
 }
+void dropInvite() { store.remove("id"), store.remove("invite"); }
+void wakeBus() {}
+void say(const std::string &line) { Serial.println(("RobOS " + line).c_str()); }
 
-// Provision only over the physical USB console. Never echo a secret.
-void provision() {
-  static String line;
-  static bool discard = false;
-  while (Serial.available()) {
-    int ch = Serial.read();
-    if (ch == '\r') continue;
-    if (ch != '\n') {
-      if (line.length() < kMaxConfig) line += char(ch);
-      else discard = true;
-      continue;
-    }
-    JsonDocument input;
-    bool invalid = discard || deserializeJson(input, line);
-    line = "";
-    discard = false;
-    String ssid = input["ssid"] | "";
-    String pass = input["password"] | "";
-    String host = input["origin"] | "";
-    String ca = input["ca"] | "";
-    String ntp = input["ntp"] | "";
-    String invite = input["token"] | "";
-    if (invalid || !ssid.length() || ssid.length() > 32 ||
-        pass.length() < 8 || pass.length() > 63 || !ntp.length() ||
-        !host.startsWith("https://") || host.indexOf('/', 8) >= 0 ||
-        host.indexOf('@') >= 0 || !ca.startsWith("-----BEGIN CERTIFICATE-----") ||
-        invite.length() != 64 || strspn(invite.c_str(), "0123456789abcdef") != 64) {
-      Serial.println("Invalid configuration");
-      continue;
-    }
-    // Publish the ticket last. A failed write must not redirect an existing key.
-    if (!nvs.clear() || !nvs.putString("ssid", ssid) ||
-        !nvs.putString("password", pass) || !nvs.putString("origin", host) ||
-        !nvs.putString("ca", ca) || !nvs.putString("ntp", ntp) ||
-        !nvs.putString("invite", invite)) {
-      Serial.println("NVS write failed");
-      continue;
-    }
-    Serial.println("Saved. Restarting.");
-    delay(150);
-    ESP.restart();
+// What the sensor has been told. A reset sets it back.
+static Look current;
+static struct { std::string size; int light = 0; bool flip = false; } told;
+
+void show(const Look &look) {
+  current = look;
+  sensor_t *sensor = esp_camera_sensor_get();
+  if (!sensor) return;
+  // Never the JPEG quality: on the unit, writing it stopped the pictures, and no value changed them.
+  if (look.flip != told.flip) {
+    told.flip = look.flip;
+    sensor->set_vflip(sensor, look.flip);
+    sensor->set_hmirror(sensor, look.flip);
+  }
+  if (look.size != told.size) {
+    told.size = look.size, told.light = 0;
+    sensor->set_framesize(sensor, look.size == "fhd"  ? FRAMESIZE_FHD
+                                  : look.size == "hd" ? FRAMESIZE_HD
+                                                      : FRAMESIZE_VGA);
+    // A new size sets the clock back, a moment later.
+    vTaskDelay(pdMS_TO_TICKS(400));
+  }
+  // The sensor's own speed limits the exposure: indoors it leaves the picture dark and purple.
+  for (int i = 0; i < 4 && look.light != told.light; i++) {
+    SCCB_Write16(sensor->slv_addr, CLOCK_DIVIDER, look.light);
+    vTaskDelay(pdMS_TO_TICKS(400));
+    if (SCCB_Read16(sensor->slv_addr, CLOCK_DIVIDER) == look.light) told.light = look.light;
   }
 }
-
-int post(const char* path, uint8_t* body, size_t length, bool jpeg, String* response) {
-  HTTPClient req;
-  req.setConnectTimeout(3500);
-  req.setTimeout(3500);
-  req.setReuse(true);
-  if (!req.begin(tls, origin + "/api/v1/gateway/" + path)) return -1;
-  req.addHeader("Authorization", "Bearer " + secret);
-  req.addHeader("Content-Type", jpeg ? "image/jpeg" : "application/json");
-  if (stream.length()) {
-    struct timeval now{};
-    gettimeofday(&now, nullptr);
-    char timestamp[24];
-    snprintf(timestamp, sizeof(timestamp), "%lld", int64_t(now.tv_sec)*1000 + now.tv_usec/1000);
-    req.addHeader("X-RobOS-Time", timestamp);
-    req.addHeader("X-RobOS-Stream", stream);
-    req.addHeader("X-RobOS-Sequence", String(++sequence));
+// Brings back a sensor that answers but sends no pictures. Only for that: it stops a healthy one.
+static void revive() {
+  say("no pictures, resetting the sensor");
+  sensor_t *sensor = esp_camera_sensor_get();
+  if (!sensor) return;
+  for (uint8_t value : {0, 1}) {
+    SCCB_Write16(sensor->slv_addr, SENSOR_RESET, value);
+    vTaskDelay(pdMS_TO_TICKS(1200));
   }
-  const int status = req.POST(body, length);
-  if (status > 0) {
-    String result = req.getString();
-    if (response) *response = result;
-  }
-  req.end();
-  return status;
-}
-int jsonPost(const char* path, String payload, String* reply = nullptr) {
-  return post(path, reinterpret_cast<uint8_t*>(payload.begin()), payload.length(), false, reply);
+  sensor->set_pixformat(sensor, PIXFORMAT_JPEG);
+  vTaskDelay(pdMS_TO_TICKS(300));
+  told = {};
+  show(Look(current));
 }
 
-bool handshake() {
-  String response;
-  JsonDocument data;
-  if (!enrolled) {
-    int status = jsonPost("register", R"({"protocolVersion":1,"model":"cams3","firmware":"robos-0.2.0","capabilities":["jpeg","signal"]})", &response);
-    if (status == 401) ready = false;
-    if (status != 201 || deserializeJson(data, response)) return false;
-    String replacement = data["token"] | "";
-    if (replacement.length() != 64 || !nvs.putString("key", replacement)) return false;
-    nvs.remove("invite");
-    secret = replacement;
-    enrolled = true;
-    Serial.println("Paired");
-  }
-  int status = jsonPost("connect", R"({"protocolVersion":1})", &response);
-  if (status == 401) ready = false;
-  if (status != 200 || deserializeJson(data, response)) return false;
-  String session = data["stream"] | "";
-  if (session.length() != 36) return false;
-  stream = session;
-  sequence = 0;
+bool grab(const uint8_t *&data, size_t &size) {
+  picture = esp_camera_fb_get(); // waits for up to four seconds
+  if (!picture) return revive(), false;
+  data = picture->buf, size = picture->format == PIXFORMAT_JPEG ? picture->len : 0;
   return true;
 }
-void disconnectStream() {
-  stream = "";
-  tls.stop();
-  digitalWrite(kIndicator, HIGH);
+void drop() {
+  if (picture) esp_camera_fb_return(picture);
+  picture = nullptr;
 }
-} // namespace
+std::string note() {
+  return format("rssi=%d up=%lld heap=%u psram=%u ", int(WiFi.RSSI()), (long long)(nowMs() / 1000),
+                unsigned(ESP.getFreeHeap()), unsigned(ESP.getFreePsram())) +
+         recorder.note();
+}
 
-void setup() {
-  // One USB write can contain the full CA certificate and provisioning message.
-  Serial.setRxBufferSize(kMaxConfig + 2);
-  Serial.begin(115200);
-  pinMode(kIndicator, OUTPUT);
-  digitalWrite(kIndicator, HIGH);
-  if (!nvs.begin("robos", false)) return;
-  secret = nvs.getString("key");
-  enrolled = secret.length() == 64;
-  if (!enrolled) secret = nvs.getString("invite");
-  if (secret.length() != 64) return;
-  origin = nvs.getString("origin");
-  cert = nvs.getString("ca");
-  timeHost = nvs.getString("ntp");
-  if (!origin.startsWith("https://") || !cert.length() || !timeHost.length()) return;
-  if (!cameraStart()) {
-    Serial.println("Camera unavailable. Verify U174-B revision 0x01, PSRAM and driver.");
-    return;
+// The plan is stored, so recording goes on after a restart, also without the server.
+void keep(const CardPlan &plan, long long clock) {
+  if (clock > 1700000000) {
+    timeval now{time_t(clock), 0};
+    settimeofday(&now, nullptr);
   }
-  tls.setCACert(cert.c_str());
+  uint8_t bits = plan.on | plan.loop << 1 | plan.fps << 2;
+  if (store.getUChar("card", 0) != bits) store.putUChar("card", bits);
+  recorder.plan(plan);
+}
+static CardPlan stored() {
+  uint8_t bits = store.getUChar("card", 0);
+  CardPlan plan;
+  if (bits) plan.on = bits & 1, plan.loop = bits & 2, plan.fps = std::max(1, bits >> 2);
+  return plan;
+}
+void formatCard() { recorder.format(); }
+
+std::string cardRoot() { return "/sd"; }
+CardMount cardMount(bool format) {
+  drive = sdcard_init(SD_CS, &SPI, 20000000);
+  if (drive == 0xff) return CardMount::none;
+  if (sdcard_mount(drive, "/sd", 5, format)) return CardMount::ready;
+  // An empty slot never gets past the first command, which leaves the type unknown.
+  sdcard_type_t type = sdcard_type(drive);
+  bool present = type != CARD_NONE && type != CARD_UNKNOWN;
+  cardUnmount();
+  return present ? CardMount::unreadable : CardMount::none;
+}
+void cardUnmount() {
+  if (drive == 0xff) return;
+  sdcard_unmount(drive);
+  sdcard_uninit(drive);
+  drive = 0xff;
+}
+bool cardAlive() {
+  static uint8_t sector[512];
+  return sd_read_raw(drive, sector, 0);
+}
+bool cardSpace(uint64_t &total, uint64_t &free) { return esp_vfs_fat_info("/sd", &total, &free) == ESP_OK; }
+// A copy, so that a slow card never holds one of the camera's two buffers.
+bool snap(const uint8_t *&data, size_t &size) {
+  constexpr size_t room = 256 * 1024;
+  static uint8_t *copy = static_cast<uint8_t *>(ps_malloc(room));
+  camera_fb_t *fb = esp_camera_fb_get();
+  if (!fb) return false;
+  bool good = copy && fb->format == PIXFORMAT_JPEG && fb->len <= room;
+  if (good) memcpy(copy, fb->buf, size = fb->len), data = copy;
+  esp_camera_fb_return(fb);
+  return good;
+}
+} // namespace robos
+
+// Pins from M5Stack's table for the U174-B, the same as in the unit's schematic.
+static esp_err_t startSensor() {
+  camera_config_t c{};
+  c.pin_pwdn = -1, c.pin_reset = 21, c.pin_xclk = 11;
+  c.pin_sccb_sda = 17, c.pin_sccb_scl = 41;
+  c.pin_d0 = 6, c.pin_d1 = 15, c.pin_d2 = 16, c.pin_d3 = 7;
+  c.pin_d4 = 5, c.pin_d5 = 10, c.pin_d6 = 4, c.pin_d7 = 13;
+  c.pin_vsync = 42, c.pin_href = 18, c.pin_pclk = 12;
+  c.ledc_timer = LEDC_TIMER_0, c.ledc_channel = LEDC_CHANNEL_0;
+  // M5Stack uses 20 MHz. 24 gives a fifth more pictures; at 27 the sensor stops.
+  c.xclk_freq_hz = 24000000;
+  c.pixel_format = PIXFORMAT_JPEG;
+  // The largest size in use, so that the buffers fit both. The driver allots them from it.
+  c.frame_size = FRAMESIZE_FHD;
+  c.jpeg_quality = 1;
+  c.fb_location = CAMERA_FB_IN_PSRAM;
+  // Two buffers, and always the newest picture: a slow network costs pictures, not time.
+  c.fb_count = 2, c.grab_mode = CAMERA_GRAB_LATEST;
+  return esp_camera_init(&c);
+}
+
+static Settings load() {
+  Settings s;
+  s.ssid = store.getString("ssid", "").c_str(), s.password = store.getString("pass", "").c_str();
+  s.host = store.getString("host", "").c_str(), s.port = store.getInt("port", 4110);
+  s.inviteId = store.getString("id", "").c_str(), s.invite = store.getString("invite", "").c_str();
+  return s;
+}
+
+static void runRecorder(void *) {
+  SPI.begin(SD_CLK, SD_MISO, SD_MOSI, SD_CS);
+  while (true) vTaskDelay(std::max<TickType_t>(1, pdMS_TO_TICKS(recorder.step())));
+}
+
+static void runCamera(void *) {
+  for (esp_err_t error; !sensorReady;) {
+    error = psramFound() ? startSensor() : ESP_ERR_NO_MEM;
+    sensorReady = error == ESP_OK;
+    if (sensorReady) break;
+    say(format("no camera sensor, error 0x%x", unsigned(error)));
+    esp_camera_deinit();
+    vTaskDelay(pdMS_TO_TICKS(3000));
+  }
+  say(format("sensor 0x%x", unsigned(esp_camera_sensor_get()->id.PID)));
+  show(Look{});
+  // Recording needs neither Wi-Fi nor the server. It yields to the live picture.
+  recorder.plan(stored());
+  xTaskCreatePinnedToCore(runRecorder, "recorder", 8192, nullptr, 1, nullptr, 1);
+  Settings settings = load();
+  while (settings.ssid.empty() || settings.host.empty()) {
+    say("needs settings: use Set up the camera over USB in the panel");
+    vTaskDelay(pdMS_TO_TICKS(3000));
+    settings = load();
+  }
   WiFi.persistent(false);
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
-  WiFi.begin(nvs.getString("ssid").c_str(), nvs.getString("password").c_str());
-  configTime(0, 0, timeHost.c_str());
-  ready = true;
+  WiFi.setSleep(false);
+  WiFi.begin(settings.ssid.c_str(), settings.password.c_str());
+  int delay = 500;
+  while (true) {
+    try {
+      for (int64_t end = nowMs() + 20000; WiFi.status() != WL_CONNECTED;) {
+        if (nowMs() > end) {
+          WiFi.disconnect();
+          WiFi.begin(settings.ssid.c_str(), settings.password.c_str());
+          throw Ended{"wifi"};
+        }
+        vTaskDelay(pdMS_TO_TICKS(100));
+      }
+      Camera camera(shared);
+      camera.join(settings);
+      say("online");
+      digitalWrite(LED, LOW);
+      delay = 500;
+      camera.run();
+    } catch (const Ended &end) {
+      digitalWrite(LED, HIGH);
+      say((end.refused ? "refused " : "offline ") + end.why);
+      if (end.refused) delay = 10000;
+      // Unpaired in the panel: nobody could stop the recording any more.
+      if (end.why == "denied") keep(CardPlan(), 0);
+    }
+    vTaskDelay(pdMS_TO_TICKS(delay));
+    delay = std::min(delay * 2, 10000);
+  }
 }
 
+// "SET <key> <hex>" stores one setting and "START" restarts with them, as on the CyberPi.
+// Values are never shown.
+static void console() {
+  static std::string line;
+  while (Serial.available()) {
+    char c = Serial.read();
+    if (c != '\n') {
+      if (c != '\r' && line.size() < 300) line += c;
+      continue;
+    }
+    size_t gap = line.find(' ', 4);
+    if (line == "START") {
+      say("restarting");
+      delay(100);
+      ESP.restart();
+    } else if (line.rfind("SET ", 0) == 0 && gap != std::string::npos && gap > 4) {
+      std::string key = line.substr(4, gap - 4), text = line.substr(gap + 1);
+      Bytes value = unhex(text);
+      bool valid = value.size() * 2 == text.size(), saved = false;
+      if (valid && key == "port") saved = store.putInt("port", atoi(std::string(value.begin(), value.end()).c_str()));
+      else if (valid && (key == "ssid" || key == "pass" || key == "host" || key == "id" || key == "invite")) {
+        std::string plain(value.begin(), value.end());
+        // An empty string also stores nothing, so the write is judged by reading it back.
+        store.putString(key.c_str(), plain.c_str());
+        saved = plain == store.getString(key.c_str(), "").c_str();
+      }
+      say((saved ? "saved " : "unknown ") + key);
+    } else if (line.size()) {
+      say("what?");
+    }
+    line.clear();
+  }
+}
+
+void setup() {
+  pinMode(LED, OUTPUT);
+  digitalWrite(LED, HIGH);
+  Serial.setRxBufferSize(1024);
+  Serial.begin(115200);
+  store.begin("robos", false);
+  say(std::string("start ") + CAM_NAME + " " + CAM_FIRMWARE + " reset " + std::to_string(esp_reset_reason()));
+  xTaskCreatePinnedToCore(runCamera, "camera", 12288, nullptr, 5, nullptr, 0);
+}
 void loop() {
-  static uint32_t lastFrame=0, lastSignal=0, lastTry=0;
-  provision();
-  if (!ready) {delay(100); return;}
-  if (WiFi.status()!=WL_CONNECTED || time(nullptr)<1704067200) {
-    if (stream.length()) disconnectStream();
-    delay(200);
-    return;
-  }
-  if (!stream.length()) {
-    if (millis()-lastTry<6000) { delay(50); return; }
-    lastTry=millis();
-    if (!handshake()) {
-      Serial.println(ready ? "Connection failed. Check time and CA."
-                           : "Credential rejected. Pair again over USB.");
-      disconnectStream();
-      return;
-    }
-    digitalWrite(kIndicator, LOW);
-  }
-  if (millis()-lastSignal>=kSignalMs) {
-    lastSignal=millis();
-    if (jsonPost("telemetry", String("{\"signal\":")+WiFi.RSSI()+"}") != 200) {
-      disconnectStream();
-      return;
-    }
-  }
-  if (millis()-lastFrame<kFrameMs) {delay(8);return;}
-  lastFrame=millis();
-  camera_fb_t* fb=esp_camera_fb_get();
-  const bool valid=fb && fb->format==PIXFORMAT_JPEG && fb->width==320 && fb->height==240 && fb->len<=320*1024;
-  const int result=valid?post("frame", fb->buf, fb->len, true, nullptr):-1;
-  if (fb) esp_camera_fb_return(fb);
-  if (result!=200) disconnectStream();
+  console();
+  delay(10);
 }

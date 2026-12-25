@@ -13,8 +13,15 @@ Use the same origin as the browser. All paths below are relative to `/api/v1`. S
 | GET /voice | WebSocket upgrade, exact Origin, pilot or admin. Two-way sound with the robot. Send `{"listen":bool,"talk":bool}`; each change returns `ready`, `muted`, `listen`, `talk` and `talker`. Binary messages in both directions are 320 bytes: 20 ms of 8-bit mu-law, 16 kHz, mono. One person talks at a time. Nothing is stored |
 | POST /control/emergency, /control/reset | Pilot or admin stop, admin reset. No automatic motion after reset |
 | PATCH /settings | Admin partial robot settings. See deviceChange in packages/protocol. Power, lighting, display and volume use this route |
-| GET /camera/frame | JPEG of the main camera, no cache. 503 without one |
+| GET /camera/frame | JPEG of the main camera, no cache. 503 without one. With `?after=<number>` the answer waits up to 1.5 s for a picture other than that one and carries its number in the header `x-robos-frame`; start with 0. At most 3000 requests a minute |
+| PUT /camera/settings | Admin. `size`, `fhd` (1920 × 1080), `hd` (1280 × 720) or `vga` (640 × 480), `flip`, a half turn of the picture, and `light`, `day`, `room`, `dim` or `dark`, for a longer exposure at a lower rate. 409 recordingNow when the size would change during a recording |
+| PUT /camera/card | Admin. Recording to the camera's SD card: `record`, `full` (`delete` the oldest or `stop`) and `fps` (1, 2, 5 or 10). An offline camera gets it when it returns |
+| POST /camera/card/format | Admin. Formats the card, only while the camera reports it as unreadable. 409 cardNotUnreadable otherwise |
+| POST /camera/invitations | Admin. As POST /robot/invitations, for the camera. 409 slotBusy while one is paired |
+| DELETE /camera | Admin. Unpairs the camera or cancels its invitation, and closes its connection |
+| GET /camera/firmware/:part | Admin. The built camera firmware, with the same parts as the robot's |
 | GET or POST /recordings | Library or admin recording toggle with a boolean start field |
+| PUT /recordings/continuous | Admin. `record` and `full` (`delete` the oldest continuous recording or `stop`). Files of ten minutes with the trigger `continuous`. Stopping a running one with `{"start":false}` also switches it off |
 | GET or DELETE /recordings/{id} | Authorized byte-range MP4 or admin deletion |
 | GET or POST /automations | Read rules or replace up to 50 as admin. Each has a unique UUID, trigger, integer value, optional mode, actions, cooldown and delay in seconds, and enabled flag. Time value is minutes from midnight. Only the object trigger requires and accepts a label |
 | GET /automations/status | Read last attempt, pending action time and next interval for enabled rules by UUID |
@@ -85,7 +92,7 @@ See [device pairing and ingress](device-pairing.md) for the separate administrat
 
 Version 1 envelopes use protocolVersion, messageId (UUID), robotId (`mbot2-01`), deviceId (`cyberpi`), timestamp (Unix ms), sequence (positive, strictly increasing per connection), messageType and payload. Drive also requires commandExpiration in Unix ms. The server sends telemetry and ack/error frames. Responses reference the originating messageId in payload.request. Reasons are stable codes. A refused drive answers `lease` (the lease is from an earlier session and control ends), `notReady`, `blocked` (forward toward an obstacle closer than the stop distance) or `refused`; only `lease` ends control. A late or repeated command answers `expired` and stops the wheels.
 
-Telemetry carries `ready` (the robot accepts a lease), `camera` (the main camera is connected) and `robot` (paired, pending, online, firmware, safety state, round trip, last report, `info`, the robot's latest loop timing note, and `drop`, the time and reason of the last disconnect). `left` and `right` are motor power fractions, `latency` is the link round trip, and `speed` in m/s comes from the wheel encoders from robot program version 28, null before. `volts` is the battery's voltage and `charge` is `idle`, `charging`, `full` or `error`, both from robot program version 29 and null before. Without a connected robot the readings are null. The robot link wire format is described in [remote driving](robot-link.md).
+Telemetry carries `ready` (the robot accepts a lease), `camera` (the main camera sends pictures), `cam` (paired, pending, connected, online, firmware, address, `signal` in dBm, picture `width` and `height`, measured `fps`, the chosen `size`, `flip` and `light`, `cardPlan`, and `card` with its state, sizes in MB and number of files) and `robot` (paired, pending, online, firmware, safety state, round trip, last report, `info`, the robot's latest loop timing note, and `drop`, the time and reason of the last disconnect). `left` and `right` are motor power fractions, `latency` is the link round trip, and `speed` in m/s comes from the wheel encoders from robot program version 28, null before. `volts` is the battery's voltage and `charge` is `idle`, `charging`, `full` or `error`, both from robot program version 29 and null before. Without a connected robot the readings are null. The robot link wire format is described in [remote driving](robot-link.md).
 
 Acquire, stop, release, emergency and heartbeat have empty object payloads. Send lowercase names. Only a telemetry frame on the owning connection contains payload.lease. Drive uses normalized left and right numbers in [-1,1] and this lease UUID. Mint a new message and deadline for each update. Reconnecting creates a new connection without a lease. Never resubmit a buffered action. See [control timing](architecture.md).
 
@@ -95,7 +102,7 @@ The only publisher topic is `robos/v1/mbot2-01/telemetry`. A JSON object contain
 
 ## Power settings
 
-`PATCH /settings` accepts an optional mode of `custom` and a complete `custom` object. Administrators can send the two together to save and activate a profile. The profile persists in the existing SQLite settings row. Example payload
+`PATCH /settings` accepts an optional mode of `custom` and a complete `custom` object. Administrators can send the two together to save and activate a profile. The profile persists in the existing SQLite settings row. `jpegQuality` stays in the profile but does nothing: the camera's sensor has one fixed compression. Example payload
 
 ```json
 {
@@ -113,6 +120,6 @@ The only publisher topic is `robos/v1/mbot2-01/telemetry`. A JSON object contain
 }
 ```
 
-The [profile schema](../packages/protocol/power.ts) bounds speed to 10–60 cm/s, FPS to 2, 4 or 8, JPEG quality to 50–95, sensor interval to 100, 250, 500 or 1000 ms and brightness to 0–100%. Vision permission still requires the configured worker and its separate enable switch. GET /robots and WebSocket state include the saved custom profile and the effective `power` settings. Changing the active profile releases the drive lease. Preferences for display, sound and lights survive temporary suppression.
+The [profile schema](../packages/protocol/power.ts) bounds speed to 10–60 cm/s, FPS to 2, 4, 8, 15 or 30, JPEG quality to 50–95, sensor interval to 100, 250, 500 or 1000 ms and brightness to 0–100%. Vision permission still requires the configured worker and its separate enable switch. GET /robots and WebSocket state include the saved custom profile and the effective `power` settings. Changing the active profile releases the drive lease. Preferences for display, sound and lights survive temporary suppression.
 
 GET /power/history returns the final battery reading per minute for the last 24 hours and the 50 latest retained profile events. A missing or stale controller gives a null history reading. The browser combines recent live data with those readings and leaves gaps for missing periods. For the mBot2 the percentage is worked out from the battery's voltage, see [battery and charging](robot-link.md#battery-and-charging). Rows from before 24 December 2026 hold CyberOS's own percentage, which reads too high. A bench CyberPi still reports that one. No runtime is estimated.

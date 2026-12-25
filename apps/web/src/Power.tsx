@@ -123,12 +123,7 @@ function ProfileEditor({
       {t(k)}
     </label>
   )
-  const slider = (
-    k: 'maxSpeedCm' | 'brightness' | 'jpegQuality',
-    min: number,
-    max: number,
-    unit = '%',
-  ) => (
+  const slider = (k: 'maxSpeedCm' | 'brightness', min: number, max: number, unit = '%') => (
     <label className="range">
       {t(k)}
       <b>
@@ -168,7 +163,7 @@ function ProfileEditor({
             value={draft.fps}
             onChange={(e) => edit({ fps: Number(e.target.value) as PowerProfile['fps'] })}
           >
-            {[2, 4, 8].map((n) => (
+            {[2, 4, 8, 15, 30].map((n) => (
               <option value={n} key={n}>
                 {n} FPS
               </option>
@@ -189,7 +184,6 @@ function ProfileEditor({
           </select>
         </label>
       </div>
-      {slider('jpegQuality', 50, 95)}
       <div className="powerChecks">
         {check('lighting')}
         {check('sound')}

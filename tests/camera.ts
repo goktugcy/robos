@@ -17,4 +17,8 @@ export class TestCamera implements CameraAdapter {
       '" cy="400" r="90" fill="#e8b04a"/></svg>'
     return sharp(Buffer.from(svg)).jpeg({ quality: power.jpegQuality }).toBuffer()
   }
+  async newer() {
+    await new Promise((done) => setTimeout(done, 100))
+    return this.online ? { jpeg: await this.frame(), id: this.count } : null
+  }
 }

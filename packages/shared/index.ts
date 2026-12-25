@@ -25,8 +25,10 @@ export interface RobotAdapter {
 // The front camera of the main views. None is connected until its hardware is.
 export interface CameraAdapter {
   readonly online: boolean
-  // One JPEG of 1280 × 720 at the power mode's quality.
+  // The newest JPEG.
   frame(power: EffectivePower): Promise<Buffer>
+  // Waits for a picture other than the one with this number. Null if none comes in time.
+  newer(after: number): Promise<{ id: number; jpeg: Buffer } | null>
 }
 export const suspended = (mode: Mode) => ['standby', 'cameraOnly', 'independent'].includes(mode)
 const passive: EffectivePower = {
@@ -39,7 +41,7 @@ const passive: EffectivePower = {
   vision: false,
 }
 const presets: Record<Exclude<Mode, 'custom'>, EffectivePower> = {
-  performance: { ...defaultPower, fps: 8, jpegQuality: 92, brightness: 100, sampleMs: 100 },
+  performance: { ...defaultPower, fps: 30, jpegQuality: 92, brightness: 100, sampleMs: 100 },
   balanced: defaultPower,
   eco: {
     ...defaultPower,

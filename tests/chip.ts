@@ -4,12 +4,16 @@ import type { SerialDevice } from './serial'
 
 const END = 0xc0
 const ESC = 0xdb
-const flashSize = 0x800000
 
 // Stands in for a CyberPi on USB: an ESP32's loader with 8 MB of flash, and the USB console of
-// the RobOS firmware when that is what the flash holds.
+// the RobOS firmware when that is what the flash holds. Or for the camera: an ESP32-S3 with
+// 16 MB, whose own USB takes the reset signals in another order.
 export class TestChip implements SerialDevice {
-  flash = Buffer.alloc(flashSize, 0xff)
+  flash: Buffer
+  // A wire between G0 and GND keeps the camera in its loader.
+  jumper = false
+  // Called when the console restarts the program with its settings.
+  onStart = () => {}
   // Settings the console took, as `flash.py settings` or the panel sends them.
   settings: Record<string, string> = {}
   started = 0
@@ -23,6 +27,12 @@ export class TestChip implements SerialDevice {
   private registers = new Map<number, number>()
   private writing: { at: number; parts: Buffer[] } | null = null
 
+  constructor(private camera = false) {
+    this.flash = Buffer.alloc(camera ? 0x1000000 : 0x800000, 0xff)
+  }
+  replug() {
+    this.mode = this.jumper ? 'rom' : 'run'
+  }
   open(_: number, send: (data: Buffer) => void) {
     this.send = send
     this.input = Buffer.alloc(0)
@@ -32,12 +42,18 @@ export class TestChip implements SerialDevice {
   }
   signals({ dtr = this.lines.dtr, rts = this.lines.rts }) {
     // RTS alone holds the chip in reset. On release, DTR alone selects the loader.
-    const held = this.lines.rts && !this.lines.dtr
+    const before = this.lines
+    const held = before.rts && !before.dtr
     this.lines = { dtr, rts }
+    if (this.camera) {
+      // The loader is chosen by raising RTS while DTR is still up.
+      if (rts && !dtr && !held) this.mode = this.jumper || (before.rts && before.dtr) ? 'rom' : 'run'
+      return
+    }
     if (held && !rts) this.mode = dtr ? 'rom' : 'run'
   }
   get robos() {
-    return this.flash.subarray(0x10000, 0x110000).includes('robot31-rasta')
+    return this.flash.subarray(0x10000, 0x110000).includes(this.camera ? 'cams3-rasta' : 'robot31-rasta')
   }
   write(data: Buffer) {
     this.input = Buffer.concat([this.input, data])
@@ -69,7 +85,10 @@ export class TestChip implements SerialDevice {
       if (key) {
         this.settings[key] = Buffer.from(hex, 'hex').toString()
         this.send(Buffer.from('RobOS saved ' + key + '\r\n'))
-      } else if (line === 'START') this.started++
+      } else if (line === 'START') {
+        this.started++
+        this.onStart()
+      }
     }
   }
   private slip(body: Buffer, whole = true) {
@@ -93,6 +112,13 @@ export class TestChip implements SerialDevice {
     this.slip(Buffer.concat([head, data, tail]))
   }
   private register(at: number) {
+    if (this.camera) {
+      if (at === 0x60007044) return 0xccddeeff
+      if (at === 0x60007048) return 0x0000aabb
+      if (at === 0x60002000) return 0
+      if (at === 0x60002058) return 0x1840ef
+      return this.registers.get(at) ?? 0
+    }
     // The magic number of an ESP32, its MAC address, and the flash chip's identity.
     if (at === 0x40001000) return 0x00f01d83
     if (at === 0x3ff5a004) return 0x28aabbcc
@@ -120,6 +146,13 @@ export class TestChip implements SerialDevice {
   private command(op: number, data: Buffer) {
     const word = (i: number) => data.readUInt32LE(4 * i)
     switch (op) {
+      case 0x14: {
+        // Security: nothing is locked, and the chip is number 9.
+        if (!this.camera) return this.reply(op, 0, Buffer.alloc(0), 1)
+        const info = Buffer.alloc(20)
+        info.writeUInt32LE(9, 12)
+        return this.reply(op, 0, info)
+      }
       case 0x08:
         for (let i = 0; i < 8; i++) this.reply(op, this.mode === 'rom' ? 1 : 0)
         return

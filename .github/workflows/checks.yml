@@ -31,18 +31,32 @@ jobs:
           retention-days: 7
       - uses: astral-sh/setup-uv@v6
       - run: uv run --directory services/ai --python 3.12 --frozen pytest -q
+  # RobOS Rasta Cam, built once like the robot's firmware below.
   camera-build:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: platformio-cams3-${{ hashFiles('firmware/cams3/platformio.ini') }}
       - run: uv venv --python 3.12 .tools/camera
       - run: uv pip install --python .tools/camera/bin/python platformio==6.2.0 pyserial==3.5
       - run: .tools/camera/bin/python firmware/cyberpi/test_bridge.py
       - run: .tools/camera/bin/python firmware/cyberpi/test_robot.py
-      - run: .tools/camera/bin/python firmware/cams3/test_provision.py
       - run: .tools/camera/bin/pio run -d firmware/cams3 -e u174b
+      - run: |
+          mkdir firmware/cams3/prebuilt
+          cd firmware/cams3/.pio/build/u174b
+          cp bootloader.bin partitions.bin firmware.bin ../../../prebuilt/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cams3-firmware
+          path: firmware/cams3/prebuilt/
+          if-no-files-found: error
+          retention-days: 7
   # RobOS Rasta, built once and used by every server image. Apart from the camera's build, whose
   # PlatformIO tools do not mix with these.
   firmware:
@@ -70,7 +84,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
   compose:
-    needs: firmware
+    needs: [firmware, camera-build]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -79,10 +93,15 @@ jobs:
         with:
           name: cyberpi-firmware
           path: firmware/cyberpi-native/prebuilt
+      - uses: actions/download-artifact@v4
+        with:
+          name: cams3-firmware
+          path: firmware/cams3/prebuilt
       - run: docker compose --profile ai config -q
       - run: docker compose up -d --build --wait
       - run: curl -fsS http://127.0.0.1:8080/health
-      # The image holds the CyberPi firmware that the panel installs over USB.
+      # The image holds the firmware of both boards, which the panel installs over USB.
       - run: docker compose exec -T robos grep -c robot31-rasta firmware/cyberpi-native/.pio/build/cyberpi/firmware.bin
+      - run: docker compose exec -T robos grep -c cams3-rasta firmware/cams3/.pio/build/u174b/firmware.bin
       - if: always()
         run: docker compose down

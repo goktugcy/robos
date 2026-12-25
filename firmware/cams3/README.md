@@ -1,27 +1,33 @@
-# Unit CamS3 5MP · U174-B
+# RobOS Rasta Cam: firmware for the Unit CamS3-5MP
 
-**Compile tested only.** This C++ firmware targets the newer U174-B. No physical camera, driver, TLS session or sustained frame rate has been tested. Read the [hardware matrix](../../docs/hardware-compatibility.md) and [M5Stack revision guide](https://docs.m5stack.com/en/arduino/m5unitcams3_5mp/program) before evaluating it. The firmware requires revision 0x01 and PSRAM. A missing, unknown or older sensor stops startup. The older 0xFF revision needs a different driver workflow.
+**Runs on a real camera since 25 December 2026**: installation, pairing, Wi-Fi and the picture. The microSD card, the supply from the robot and the heat have not been checked. The [measurements of the sensor](../../docs/hardware-compatibility.md#verified-references-and-test-boundaries) explain its settings.
 
-## Compile without a board
+It is for the M5Stack [Unit CamS3-5MP, U174-B](https://docs.m5stack.com/en/unit/Unit_CamS3-5MP). M5Stack sells two revisions of its sensor and has [a separate procedure for the older one](https://docs.m5stack.com/en/arduino/m5unitcams3_5mp/program); this build uses the library for the newer one. With the older revision the console prints `RobOS no camera sensor`, or the picture stays away.
 
-Run from the repository root with PlatformIO Core 6.2.0. Compilation downloads the toolchain and libraries on first use. It never selects a serial port or uploads an image.
+The camera joins your Wi-Fi, dials the RobOS server on the robot link's port with a key of its own, and sends JPEG pictures there. It has no web page, opens no access point, listens on no port and uses no cloud. On request it also records to its microSD card, without needing the server. Its microphone stays unused.
 
-```sh
-pio run -d firmware/cams3 -e u174b
-```
+**Set it up from the panel:** [Connect the camera](../../docs/robot-link.md#connect-the-camera) covers the USB installation, the pairing and the wires to the robot. The wire format is described there too.
 
-The local board JSON maps the [Espressif M5UnitCAMS3 variant](https://github.com/espressif/arduino-esp32/blob/3.3.13/boards.txt) to PlatformIO with USB CDC, 16 MB flash and OPI PSRAM. It uses the [pioarduino 55.03.313 platform](https://github.com/pioarduino/platform-espressif32/releases/tag/55.03.313), Arduino-ESP32 3.3.13, its bundled camera driver and ArduinoJson 7.4.2. The JSON is a RobOS build definition. The driver must successfully probe the actual PY260 before any streaming can occur. Compilation alone cannot establish that result.
-
-## Private configuration
-
-Installation on hardware requires separate permission, a reviewed supply and cable, and verification of the exact revision. There is no automatic flashing step. After an authorized installation on an isolated bench, use Python 3.12 and pyserial 3.5 for USB provisioning. Set SELECTED_USB_PORT to the manually verified serial port of the intended module before running this command. It replaces the RobOS configuration in device storage and restarts the module.
+## Build
 
 ```sh
-python firmware/cams3/provision.py "$SELECTED_USB_PORT"
+uvx --python 3.12 --from platformio==6.2.0 pio run -d firmware/cams3 -e u174b
 ```
 
-The interactive script asks for the private HTTPS origin, a file containing one public PEM root CA, a reachable local NTP host, the Wi-Fi SSID and password, and a new camera invitation from [Devices](../../docs/device-pairing.md). It prompts for secrets without echo. Keep network and time settings ready before creating a five-minute code. Never supply a private key. The JSON goes over the local USB console. Keep physical access restricted. The prototype uses Preferences in NVS without configured flash encryption.
+The first build downloads the tools. The server offers the result in the panel, from `.pio/build/u174b` or the directory in `ROBOS_CAMERA_FIRMWARE`; released server images contain it. Do not build this and `cyberpi-native` in one PlatformIO folder: this build's platform changes a tool the other one needs. Set `PLATFORMIO_CORE_DIR` to another directory for one of them.
 
-The firmware requests a single 320 × 240 JPEG buffer and posts at most four frames per second to the private server. It reports Wi-Fi RSSI every three seconds. TLS requires the supplied CA and synchronized time. The LED indicates an active uplink. Recording is controlled separately at the server. The camera has no inbound HTTP listener. Audio, microSD, OTA and remote sensor adjustments are disabled.
+`src/cam.h` holds the connection and shares its building blocks with the [CyberPi firmware](../cyberpi-native/README.md). `src/card.h` records to the card. `src/main.cpp` holds the board: sensor, Wi-Fi, stored settings and the USB console. `test/host.cpp` runs both headers on a computer with drawn pictures and a directory as the card, for the integration tests.
 
-A rejected registration or connection key suspends retries. Unpair stale entries before creating a replacement code. A lost network session reconnects with the stored device credential. Revocation blocks the server connection but cannot erase the device. Retire local credentials using a separately authorized hardware procedure.
+## On the board
+
+| | |
+| --- | --- |
+| LED | Lit while the camera is connected to the server |
+| USB console, 115200 baud | Lines starting with `RobOS`, such as `RobOS online` or `RobOS offline wifi`. `SET <key> <hex>` stores a setting and `START` restarts; the panel uses both. Values are never printed |
+| Picture | 1920 × 1080, 1280 × 720 or 640 × 480 and the exposure, chosen in the panel. The sensor's JPEG compression is fixed |
+| microSD | SPI at 20 MHz with [M5Stack's pins](https://docs.m5stack.com/en/arduino/m5unitcams3_5mp/microsd): CS 9, MOSI 38, CLK 39, MISO 40. FAT32. 64 MB always stay free |
+| Pace | At most the power mode's frame rate, and one picture a second while nobody watches |
+
+The Wi-Fi password and the link key are stored on the board without encryption. Whoever holds the board can read them, so erase it before you give it away.
+
+M5Stack offers the factory firmware in its [M5Burner](https://docs.m5stack.com/en/uiflow/m5burner/intro) program. The panel does not back it up.

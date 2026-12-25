@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **The camera**: RobOS Rasta Cam v3, our own firmware for the M5Stack Unit CamS3-5MP, feeds **Overview**, **Pilot** and **Camera**, with snapshots, recordings and camera analysis. **Robot connection → Camera** installs it from Chrome or Edge over USB, pairs it and updates it. It offers 1920 × 1080, 1280 × 720 and 640 × 480 and an exposure for daylight, indoors, dim and dark rooms, with up to 30 pictures a second at 640 × 480 in daylight. The camera's rate is now limited to 15 in Balanced and 30 in Performance. The JPEG quality is gone from the power profile, because the sensor ignores it.
+- **Camera → Continuous recording on the server** records without an end in files of ten minutes, goes on after interruptions and restarts, and on full storage deletes its oldest file or stops.
+- **Camera → SD card** records to the camera's own microSD card in the background, without a driver, the panel or Wi-Fi, and goes on after a restart. On a full card it deletes the oldest recording or stops, as you choose. Not tried with a real card yet.
+- The panel shows each new picture as soon as it arrives, instead of asking at fixed times, and shows the real size and measured frame rate. An administrator can choose the size and turn the picture.
+- The Balanced power mode now allows 8 camera pictures a second instead of 4, and Performance 15 instead of 8. A custom profile can choose 15.
+- The camera slot under **Devices** is now only for HTTPS devices of your own. The earlier CamS3 test firmware with `provision.py` is gone.
+
 - **RobOS Rasta v1**, our own firmware for the CyberPi, replaces Makeblock's CyberOS on request. It answers faster than `robot.py` and supports all of the panel's lights, sounds, screen and sensors.
 - The panel installs it from Chrome or Edge over USB: it first copies Makeblock's firmware to the server, encrypted, then installs RobOS and hands over the Wi-Fi network and the pairing. **Makeblock backups** lists the copies and writes one back with a click.
 - A robot with RobOS Rasta that already knows the network can be paired again over Wi-Fi by comparing a six-digit code, pressing button B and approving in the panel.

@@ -1,4 +1,4 @@
-import Fastify from 'fastify'
+import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify'
 import cookie from '@fastify/cookie'
 import helmet from '@fastify/helmet'
 import rateLimit from '@fastify/rate-limit'
@@ -17,6 +17,9 @@ import { z, ZodError } from 'zod'
 import mqtt from 'mqtt'
 import { database } from '@robos/database'
 import {
+  cameraLook,
+  cameraModel,
+  cardPlan,
   deviceChange,
   expiryMs,
   robotId,
@@ -26,7 +29,10 @@ import {
   ruleSet,
   action,
   type Action,
+  type CameraStatus,
   recordingProfile,
+  serverPlan,
+  type ServerPlan,
   visionDefaults,
   visionUpdate,
   visionSettings,
@@ -47,6 +53,7 @@ import { auth, v } from './auth'
 import { mediaRoutes } from './media'
 import { Control } from './control'
 import { bundledFirmware, firmwareRoutes } from './firmware'
+import { LinkCamera } from './camera'
 import { Voice } from './voice'
 import { deviceGateway } from './devices'
 import { Vision } from './vision'
@@ -73,7 +80,7 @@ export async function createServer(
     media?: string
     // The robot link listener. Without it no robot can connect.
     robot?: { host: string; port: number }
-    // The front camera. The panel says so when there is none.
+    // A stand-in for the camera that dials the robot link.
     camera?: CameraAdapter
   } = {},
 ) {
@@ -111,8 +118,21 @@ export async function createServer(
     return res.code(500).send({ error: 'failed' })
   })
   const settings = new RobotSettings(await store.get<Record<string, unknown>>('profile', {}))
-  const { camera } = options
-  const frame = () => (camera ? camera.frame(settings.power) : Promise.reject(new Error('camera')))
+  const linkCamera = new LinkCamera(
+    () => settings.power,
+    (state) => {
+      if (state === 'full' && linkCamera.plan.record) log('cardFull', 'warning')
+      if (['none', 'unreadable', 'error'].includes(state) && linkCamera.plan.record)
+        log('cardMissing', 'warning')
+    },
+  )
+  const savedPlan = cardPlan.safeParse(await store.get('cardPlan', {}))
+  if (savedPlan.success) linkCamera.plan = savedPlan.data
+  const savedLook = cameraLook.safeParse(await store.get('cameraLook', {}))
+  if (savedLook.success) linkCamera.look = savedLook.data
+  // Tests bring their own camera.
+  const camera: CameraAdapter = options.camera ?? linkCamera
+  const frame = () => camera.frame(settings.power)
   let link: RobotLink | null = null
   const robot = new PhysicalRobotAdapter(() => link?.session ?? null, settings)
   const latch = join(data, 'emergency')
@@ -154,9 +174,49 @@ export async function createServer(
     .min(1)
     .max(3650)
     .parse(process.env.ROBOS_RETENTION_DAYS || 14)
-  const recorder = new Recorder(options.media || join(data, 'recordings'), quota * 1024 ** 2, (code) =>
-    log(code, code === 'recordEnd' ? 'info' : 'warning'),
-  )
+  const recorder = new Recorder(options.media || join(data, 'recordings'), quota * 1024 ** 2, (code) => {
+    if (recorder.trigger !== 'continuous') return log(code, code === 'recordEnd' ? 'info' : 'warning')
+    // Goes on by itself, so only the first failure is worth a line.
+    if (code === 'recorderError') {
+      if (!recordFailed) log(code, 'warning')
+      recordFailed = true
+      recordAgain = Date.now() + 5000
+    } else if (code === 'recordEnd') recordFailed = false
+  })
+  let recordFailed = false,
+    recordAgain = 0,
+    serverFull = false
+  const savedServerPlan = serverPlan.safeParse(await store.get('serverPlan', {}))
+  let keepPlan = savedServerPlan.success ? savedServerPlan.data : serverPlan.parse({})
+  async function planRecording(plan: ServerPlan, user: string) {
+    if (plan.record !== keepPlan.record) log(plan.record ? 'serverStart' : 'serverStop', 'info', user)
+    keepPlan = plan
+    serverFull = false
+    recordAgain = 0
+    await store.set('serverPlan', plan)
+  }
+  // Starts the next file of the continuous recording whenever nothing else is being recorded.
+  function keepRecording() {
+    if (!keepPlan.record || recorder.started || !camera.online || Date.now() < recordAgain) return
+    const loop = keepPlan.full === 'delete'
+    if (!recorder.makeRoom(loop)) {
+      if (!serverFull) log('serverFull', 'warning')
+      serverFull = true
+      return
+    }
+    serverFull = false
+    recorder.start(frame, Math.min(settings.power.fps, 8), {
+      trigger: 'continuous',
+      loop,
+      profile: { seconds: 600, quality: 'standard' },
+    })
+  }
+  // Stopping by hand also ends the continuous recording, or it would start again.
+  async function endRecording(user = '') {
+    if (recorder.started && recorder.trigger === 'continuous')
+      await planRecording({ ...keepPlan, record: false }, user)
+    await recorder.stop()
+  }
   const broker = process.env.MQTT_URL
     ? mqtt.connect(process.env.MQTT_URL, {
         username: 'robos',
@@ -185,6 +245,7 @@ export async function createServer(
   }
   type RobotRow = Awaited<ReturnType<typeof store.devices.list>>[number]
   let robotRow: RobotRow | null = null,
+    cameraRow: RobotRow | null = null,
     robotSeen: number | null = null,
     robotInfo: string | null = null,
     robotAddress: string | null = null,
@@ -192,6 +253,7 @@ export async function createServer(
   async function refreshRobot() {
     const rows = await store.devices.list(robotId)
     robotRow = rows.find((row) => row.model === robotModel) ?? null
+    cameraRow = rows.find((row) => row.model === cameraModel) ?? null
   }
   await refreshRobot()
   function robotStatus(now: number): RobotStatus {
@@ -212,6 +274,15 @@ export async function createServer(
       drop: robotDrop,
     }
   }
+  function cameraStatus(now: number): CameraStatus {
+    const status = linkCamera.status()
+    return {
+      ...status,
+      paired: !!cameraRow?.pairedAt,
+      pending: !!cameraRow && !cameraRow.pairedAt && (cameraRow.expires ?? 0) > now,
+      firmware: status.firmware ?? cameraRow?.firmware ?? null,
+    }
+  }
   // A paired mBot2 is the sensor source of the main views, before a bench CyberPi.
   function robotHardware(now: number): Hardware | null {
     if (!robotRow?.pairedAt) return null
@@ -230,10 +301,21 @@ export async function createServer(
       ...robot.sample(now),
       capabilities: [
         ...robot.capabilities,
-        ...(camera ? (['camera', 'snapshot', 'record'] as const) : []),
+        ...(options.camera || cameraRow?.pairedAt ? (['camera', 'snapshot', 'record'] as const) : []),
       ],
       ready: robot.ready,
-      camera: !!camera?.online,
+      camera: camera.online,
+      cam: cameraStatus(now),
+      serverRecording: {
+        ...keepPlan,
+        state: !keepPlan.record
+          ? 'off'
+          : recorder.started && recorder.trigger === 'continuous'
+            ? 'recording'
+            : serverFull
+              ? 'full'
+              : 'waiting',
+      },
       robot: robotStatus(now),
       hardware: robotHardware(now) ?? bench.hardware(),
       ai: ai && aiEnabled && !suspended(settings.mode),
@@ -373,10 +455,20 @@ export async function createServer(
       return snapshot()
     },
   )
-  app.get(v + '/camera/frame', async (_, res) => {
-    if (!camera?.online) return res.code(503).send({ error: 'camOffline' })
-    return res.type('image/jpeg').send(await frame())
-  })
+  // With ?after=<number> the answer waits for a newer picture, so a viewer is never behind.
+  app.get(
+    v + '/camera/frame',
+    { config: { rateLimit: { max: 3000, timeWindow: '1 minute' } } },
+    async (req, res) => {
+      const { after } = z.object({ after: z.coerce.number().int().min(0).optional() }).parse(req.query)
+      if (!camera.online) return res.code(503).send({ error: 'camOffline' })
+      res.type('image/jpeg').header('cache-control', 'no-store')
+      if (after === undefined) return res.send(await frame())
+      const next = await camera.newer(after)
+      if (!next) return res.code(503).type('application/json').send({ error: 'camOffline' })
+      return res.header('x-robos-frame', next.id).send(next.jpeg)
+    },
+  )
   const clips = recorder.dir
   await app.register(staticFiles, { root: clips, serve: false })
   const bench = deviceGateway(app, {
@@ -408,7 +500,11 @@ export async function createServer(
   const bundled = bundledFirmware(
     process.env.ROBOS_FIRMWARE || join(root, 'firmware/cyberpi-native/.pio/build/cyberpi'),
   )
-  await firmwareRoutes(app, { prefix: v, data, store, vault, bundled, log })
+  const bundledCamera = bundledFirmware(
+    process.env.ROBOS_CAMERA_FIRMWARE || join(root, 'firmware/cams3/.pio/build/u174b'),
+    /cams3-rasta\.\d+/,
+  )
+  await firmwareRoutes(app, { prefix: v, data, store, vault, bundled, camera: bundledCamera, log })
   const robotAdmin = { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }
   app.get(v + '/robot/link', async (req, res) => {
     if (req.account.role !== 'admin') return res.code(403).send({ error: 'denied' })
@@ -421,6 +517,7 @@ export async function createServer(
       network: (await network())?.ssid ?? null,
       join: link?.join ?? null,
       firmware: bundled.name(),
+      cameraFirmware: bundledCamera.name(),
     }
   })
   // The browser writes the network into the robot program, so only this route returns the
@@ -443,30 +540,83 @@ export async function createServer(
     log('networkForgotten', 'info', req.account.name)
     return { ok: true }
   })
-  app.post(v + '/robot/invitations', robotAdmin, async (req, res) => {
+  // An invitation for the robot or for its camera, five minutes long.
+  const invite = (part: 'robot' | 'camera') => async (req: FastifyRequest, res: FastifyReply) => {
     if (req.account.role !== 'admin') return res.code(403).send({ error: 'denied' })
     if (!link) return res.code(503).send({ error: 'linkDisabled' })
     await store.devices.expire()
     await refreshRobot()
-    if (robotRow?.pairedAt) return res.code(409).send({ error: 'slotBusy' })
-    if (robotRow) await store.devices.remove(robotRow.id, robotId)
-    // Only the digest is stored. The robot proves the token without sending it.
+    const old = part === 'robot' ? robotRow : cameraRow
+    if (old?.pairedAt) return res.code(409).send({ error: 'slotBusy' })
+    if (old) await store.devices.remove(old.id, robotId)
+    // Only the digest is stored. The device proves the token without sending it.
     const token = randomBytes(32).toString('hex'),
       id = randomUUID(),
       expires = Date.now() + expiryMs
     const row = await store.devices.invite({
       id,
       robot: robotId,
-      slot: 'controller',
-      model: robotModel,
+      slot: part === 'robot' ? 'controller' : 'camera',
+      model: part === 'robot' ? robotModel : cameraModel,
       expires,
       invitation: createHash('sha256').update(token).digest('hex'),
     })
     await refreshRobot()
     if (!row) return res.code(409).send({ error: 'slotBusy' })
-    log('robotInvited', 'info', req.account.name)
+    log(part === 'robot' ? 'robotInvited' : 'cameraInvited', 'info', req.account.name)
     control.publish()
     return res.code(201).send({ id, token, expires, port: link.port, addresses: addresses() })
+  }
+  app.post(v + '/robot/invitations', robotAdmin, invite('robot'))
+  app.post(v + '/camera/invitations', robotAdmin, invite('camera'))
+  app.delete(v + '/camera', robotAdmin, async (req, res) => {
+    if (req.account.role !== 'admin') return res.code(403).send({ error: 'denied' })
+    await refreshRobot()
+    const row = cameraRow
+    if (!row) return res.code(404).send({ error: 'missingDevice' })
+    await store.devices.remove(row.id, robotId)
+    linkCamera.detach()
+    linkCamera.firmware = linkCamera.address = null
+    // The camera stops recording as soon as it learns that it was unpaired.
+    linkCamera.plan = { ...linkCamera.plan, record: false }
+    await store.set('cardPlan', linkCamera.plan)
+    await refreshRobot()
+    log(row.pairedAt ? 'cameraRevoked' : 'inviteCancelled', 'info', req.account.name)
+    control.publish()
+    return { ok: true }
+  })
+  app.put(v + '/camera/settings', robotAdmin, async (req, res) => {
+    if (req.account.role !== 'admin') return res.code(403).send({ error: 'denied' })
+    const look = cameraLook.parse(req.body)
+    // One recording has one picture size. A continuous one goes on in a new file.
+    const resized = !!recorder.started && look.size !== linkCamera.look.size
+    if (resized && recorder.trigger !== 'continuous')
+      return res.code(409).send({ error: 'recordingNow' })
+    if (resized) void recorder.stop()
+    linkCamera.look = look
+    await store.set('cameraLook', look)
+    linkCamera.tick()
+    control.publish()
+    return { ok: true }
+  })
+  // Recording to the camera's own card. A camera that is offline gets the plan when it returns.
+  app.put(v + '/camera/card', robotAdmin, async (req, res) => {
+    if (req.account.role !== 'admin') return res.code(403).send({ error: 'denied' })
+    const plan = cardPlan.parse(req.body)
+    if (!cameraRow?.pairedAt) return res.code(404).send({ error: 'missingDevice' })
+    const changed = plan.record !== linkCamera.plan.record
+    linkCamera.plan = plan
+    await store.set('cardPlan', plan)
+    linkCamera.sendPlan()
+    if (changed) log(plan.record ? 'cardStart' : 'cardStop', 'info', req.account.name)
+    control.publish()
+    return { ok: true }
+  })
+  app.post(v + '/camera/card/format', robotAdmin, async (req, res) => {
+    if (req.account.role !== 'admin') return res.code(403).send({ error: 'denied' })
+    if (!linkCamera.formatCard()) return res.code(409).send({ error: 'cardNotUnreadable' })
+    log('cardFormat', 'warning', req.account.name)
+    return { ok: true }
   })
   // Confirms a robot that waits on the network, after comparing its code.
   app.post(v + '/robot/join', robotAdmin, async (req, res) => {
@@ -514,13 +664,24 @@ export async function createServer(
   function perform(code: Action, trigger: RecordingTrigger = 'manual', profile?: RecordingProfile) {
     switch (code) {
       case 'record': {
-        const success =
-          !!camera?.online && recorder.start(frame, settings.power.fps, { trigger, profile })
-        if (success) log('recordStart', 'ok')
-        return success
+        const begin = () => {
+          const success =
+            camera.online &&
+            recorder.start(frame, Math.min(settings.power.fps, 15), { trigger, profile })
+          if (success) log('recordStart', 'ok')
+          return success
+        }
+        if (!recorder.started || recorder.trigger !== 'continuous') return begin()
+        // Its own file, which is never deleted for room. The continuous recording goes on after it.
+        if (!camera.online) return false
+        void recorder.stop().then(() => begin() || log('recorderError', 'warning'))
+        return true
       }
       case 'finish':
-        void recorder.stop()
+        // A rule ends what a rule or a person started, not the continuous recording.
+        if (trigger === 'aiAction' || trigger === 'manual')
+          void endRecording().catch((err) => app.log.error(err))
+        else if (recorder.trigger !== 'continuous') void recorder.stop()
         break
       case 'stop':
         robot.halt()
@@ -545,7 +706,17 @@ export async function createServer(
       .parse(req.body)
     if (start && !perform('record', 'manual', profile))
       return res.code(409).send({ error: 'recorderError' })
-    if (!start) await recorder.stop()
+    if (!start) await endRecording(req.account.name)
+    control.publish()
+    return { ok: true }
+  })
+  app.put(v + '/recordings/continuous', robotAdmin, async (req, res) => {
+    if (req.account.role !== 'admin') return res.code(403).send({ error: 'denied' })
+    const plan = serverPlan.parse(req.body)
+    await planRecording(plan, req.account.name)
+    // A new file follows the new choice.
+    if (recorder.started && recorder.trigger === 'continuous') await recorder.stop()
+    keepRecording()
     control.publish()
     return { ok: true }
   })
@@ -731,9 +902,10 @@ export async function createServer(
       void store.prune()
       recorder.cleanup(retention)
     }, 3600000),
-    setInterval(() => void vision.tick(!!camera?.online && settings.power.vision, frame), 125),
+    setInterval(() => void vision.tick(camera.online && settings.power.vision, frame), 125),
     setInterval(checkAI, 30000),
     setInterval(() => voice.update(), 1000),
+    setInterval(keepRecording, 1000),
   ]
   await store.prune()
   recorder.cleanup(retention)
@@ -744,6 +916,11 @@ export async function createServer(
       store: store.devices,
       log,
       heard: (block) => voice.heard(block),
+      camera: linkCamera,
+      cameraChange: () =>
+        void refreshRobot()
+          .then(() => control.publish())
+          .catch((err) => app.log.error(err)),
       change: (ended) => {
         if (ended) {
           robotDrop = { time: Date.now(), reason: ended.summary() }

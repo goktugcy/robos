@@ -83,6 +83,57 @@ Redrawing the CyberPi console can take seconds and holds up the other CyberPi ca
 
 Only then drive on the floor, starting at a low speed.
 
+## Connect the camera
+
+The M5Stack [Unit CamS3-5MP (U174-B)](https://docs.m5stack.com/en/unit/Unit_CamS3-5MP) gives the panel its front camera. It connects over Wi-Fi by itself; the robot only supplies its power. Installation, pairing and the picture work on a real camera; the supply from the robot and the SD card have not been tried yet.
+
+### Install and pair it over USB
+
+Needs Chrome or Edge, as for the CyberPi, and the saved **Robot Wi-Fi** (2.4 GHz). Keep the camera off the robot's supply during these steps.
+
+1. With the camera unplugged, join its pins **G0** and **GND** with one of the jumper wires from its box. This starts the chip's loader and is needed only for the first installation.
+2. Plug the camera into the computer with the USB-C adapter from its box. Under **Robot connection → Camera** select **Install the camera firmware** and choose the port, usually _USB JTAG/serial debug unit_. This replaces M5Stack's firmware. The panel does not back it up; M5Stack offers it in M5Burner.
+3. Unplug the camera, remove the jumper wire, plug it in again and select **Pair the camera**. The panel sends the network, the server address and an invitation. The camera's LED lights up and the picture appears on **Overview**, **Pilot** and **Camera**.
+
+**Update over USB** installs a later version and keeps the network and the pairing. For another Wi-Fi network, unpair the camera and pair it again over USB. Do not connect the factory firmware to your home network: according to a [guide by DigiKey](https://forum.digikey.com/t/unit-cams3-5mp/59402) it uploads pictures to M5Stack's cloud unless this is turned off.
+
+### Power it from servo port S3
+
+Only two wires go from the mBot2 Shield to the camera's Grove socket. The picture travels over Wi-Fi, so the port's signal pin stays empty, and so do the camera's white and yellow wires.
+
+| Servo port S3 | Camera's Grove cable |
+| ------------- | -------------------- |
+| 5 V           | Red                  |
+| GND           | Black                |
+| Signal        | Not connected        |
+
+- Switch the robot off while you connect the wires.
+- **Check the order of the S3 pins on your board first**, by its print or with a multimeter. Makeblock's documents that we could read do not give it. On the project's own robot, measured on 25 December 2026, the middle pin has 5.02 V and the two outer ones are signal and GND. Which outer pin is GND depends on the side you look from, so measure at the wires' ends. Swapped wires can destroy the camera.
+- Measure between 5 V and GND before connecting the camera: about 5 V, never above 5.5 V. Also check that the port has power as soon as the robot is on; this is not documented either.
+- **Never connect USB and S3 at the same time.** Both feed the same 5 V line.
+- The camera's current is not published. If the camera restarts, or the robot does when the motors start, give the camera a supply of its own.
+
+### Picture and Wi-Fi
+
+**Camera** shows the signal, the picture's size and the measured frame rate. An administrator can choose the size there: 1280 × 720 for driving, 640 × 480 for the smoothest picture, or 1920 × 1080 for the sharpest, with a narrower view, about two and a half times the data and at most 11 pictures a second. **Light around the camera** sets the exposure: **Indoors** is the default with about 17 pictures a second, **Dim room** gives about 11 and **Dark** about 8. **Daylight** is the smoothest, about 20 at 1280 × 720 and 30 at 640 × 480, but dark and purple indoors. The lens has a fixed focus. An administrator can also turn the picture for a camera mounted upside down. The highest frame rate belongs to the [power mode](api.md#power-settings): 15 pictures a second in Balanced and up to 30 in Performance. Recordings on the server keep at most 15, continuous ones 8. While nobody watches, records or analyses, the camera sends one picture a second, so that driving has the Wi-Fi to itself. If driving becomes sluggish with the camera on, choose the smaller picture or a lower rate.
+
+### Record to the server
+
+**Camera → Continuous recording on the server** records without an end, also with the panel closed, and starts again by itself after the camera or the server was away. The files, ten minutes each, appear under **Recordings** to play and download. **When the storage is full** it deletes the oldest continuous recording or stops; single recordings are never deleted for room. The limit is 2 GB unless `ROBOS_QUOTA_MB` says otherwise, and files are removed after 14 days. The red button on the picture makes a single recording; while the continuous one runs, it stops it. A recording made by an automation gets its own file, and the continuous one goes on after it. Continuous recording keeps the camera at the power mode's full rate, so the Wi-Fi is never idle; the SD card does not need the Wi-Fi. Both can run at once.
+
+### Record to the camera's SD card
+
+Put a microSD card into the camera while it has no power. **Camera → SD card → Record to the SD card** starts a recording that needs neither a driver, the panel nor Wi-Fi. It runs as long as the camera has power, and the camera remembers it: after a restart it goes on by itself. Powered from S3, that means while the robot is switched on. **Not tried with a real card yet.**
+
+- **When the card is full** either deletes the oldest recording and goes on, or stops and says so in the activity log. Only recordings in the camera's own folder are deleted, never other files.
+- **Pictures per second on the card** can be 1, 2, 5 or 10. Size, quality and orientation are those of the live picture.
+- Recordings are in the folder `robos` as `00000001.avi` and so on, five minutes each, Motion JPEG without sound. To watch them, stop the recording, take the card out and open them on a computer, for example in VLC. The panel does not play or download them. If the power goes, the open file loses about its last five seconds.
+- The files' dates come from the server's clock and time zone. Without a connection since the start, they are wrong.
+- The card must be FAT32. Cards of 64 GB and more usually come as exFAT; the panel then offers **Format the card**, which deletes everything on it.
+- Anybody who takes the card can watch the recordings; they are not encrypted. Unpairing the camera ends the recording as soon as the camera reaches the server.
+
+A slow network loses pictures instead of delaying them: the camera always sends its newest one, and the server keeps only that.
+
 ## Safety
 
 | Where  | Stop condition                                                                                                                                                           |
@@ -142,7 +193,9 @@ MicroPython 1.11 on the CyberPi cannot verify TLS certificates, so the link does
 
 Pairing over Wi-Fi has no invitation, so both sides agree on a key with X25519 instead. After a refusal the robot sends `JOIN|2|commitment|firmware|capabilities`, where the commitment is the SHA-256 of `robos-join|` and its fresh public key. The server answers `KEY|public key`, and only then does the robot open its commitment with `OPEN|public key`. Both derive the link key from the shared secret and a six-digit code from the two public keys. Because of the commitment, somebody in the middle gets one guess in a million at matching codes and cannot search for a pair that fits. Button B sends `YES|proof`; after the administrator's approval of that same code the server answers `OK|id|proof`, and the robot stores the key and connects again as usual. A request ends after 120 s.
 
-Wire format: [apps/api/src/link.ts](../apps/api/src/link.ts), [firmware/cyberpi/robot.py](../firmware/cyberpi/robot.py) and [firmware/cyberpi-native/src/link.h](../firmware/cyberpi-native/src/link.h).
+The camera uses the same port on a connection of its own and has its own key, so it can never drive. It opens with `CAMNEW|2|id|nonce|firmware` for a fresh invitation or `CAM|2|id|nonce|firmware` with its stored key. The server answers `CHAL|nonce`, the camera `PROOF|…` and the server `OK|id|…`, as for the robot, with the labels `cam-enroll`, `cam-auth` and `cam-ready`. Then the camera sends packets of one letter, a length in three bytes and the content: `F` for a JPEG of at most 512 KB and `I` for a note such as `rssi=-58 up=120`. The server sends `C|seq|fhd, hd or vga|flip|clock divider|rate` on each change and once a second; after 5 s without it the camera connects again. `S|seq|record|delete oldest|rate|clock` sets the recording to the card and `X|seq` formats a card that cannot be read; the camera adds the card's state, sizes in MB and number of files to its notes. **The pictures are not encrypted between camera and server**: someone who can capture traffic on your network can see them.
+
+Wire format: [apps/api/src/link.ts](../apps/api/src/link.ts), [firmware/cyberpi/robot.py](../firmware/cyberpi/robot.py), [firmware/cyberpi-native/src/link.h](../firmware/cyberpi-native/src/link.h) and, for the camera, [firmware/cams3/src/cam.h](../firmware/cams3/src/cam.h).
 
 ## Troubleshooting
 
@@ -246,6 +299,57 @@ CyberPi konsolunu yeniden çizmek saniyeler sürebilir ve diğer CyberPi çağr�
 
 Ancak bundan sonra robotu yere koyup düşük hızla başlayın.
 
+## Kamerayı bağlayın
+
+M5Stack [Unit CamS3-5MP (U174-B)](https://docs.m5stack.com/en/unit/Unit_CamS3-5MP) panelin ön kamerası olur. Wi-Fi'a kendi başına bağlanır; robottan yalnızca güç alır. Kurulum, eşleştirme ve görüntü gerçek kamerada çalışıyor; robottan besleme ve SD kart henüz denenmedi.
+
+### USB ile kurma ve eşleştirme
+
+CyberPi'de olduğu gibi Chrome veya Edge ve kayıtlı **Robotun Wi-Fi ağı** (2.4 GHz) gerekir. Bu adımlarda kamera robotun beslemesine bağlı olmasın.
+
+1. Kamera takılı değilken **G0** ve **GND** pinlerini kutudan çıkan jumper kablolardan biriyle birleştirin. Bu, çipin yükleyicisini başlatır ve yalnızca ilk kurulumda gerekir.
+2. Kamerayı kutusundaki USB-C adaptörüyle bilgisayara takın. **Robot bağlantısı → Kamera** kartında **Kamera yazılımını kur**'a basın ve portu seçin; adı genellikle _USB JTAG/serial debug unit_ olur. Bu işlem M5Stack yazılımının yerine geçer. Panel onu yedeklemez; M5Stack aynı yazılımı M5Burner'da sunar.
+3. Kamerayı çıkarın, jumper kabloyu sökün, yeniden takın ve **Kamerayı eşleştir**'e basın. Panel ağı, sunucu adresini ve daveti gönderir. Kameranın LED'i yanar; görüntü **Genel bakış**, **Sürüş** ve **Kamera** sayfalarında görünür.
+
+**USB ile güncelle** yeni sürümü kurar, ağı ve eşleşmeyi korur. Başka bir Wi-Fi ağı için eşleşmeyi kaldırıp USB ile yeniden eşleştirin. Fabrika yazılımını ev ağınıza bağlamayın: [DigiKey'in bir kılavuzuna](https://forum.digikey.com/t/unit-cams3-5mp/59402) göre kapatılmadıkça görüntüleri M5Stack'in bulutuna yükler.
+
+### Servo S3 portundan besleme
+
+mBot2 Shield'den kameranın Grove soketine yalnızca iki kablo gider. Görüntü Wi-Fi ile taşınır; bu yüzden portun sinyal pini ve kameranın beyaz ile sarı kabloları boş kalır.
+
+| Servo portu S3 | Kameranın Grove kablosu |
+| -------------- | ----------------------- |
+| 5 V            | Kırmızı                 |
+| GND            | Siyah                   |
+| Sinyal         | Bağlanmaz               |
+
+- Kabloları takarken robot kapalı olsun.
+- **Önce kendi kartınızda S3 pinlerinin sırasını** baskıdan veya multimetreyle doğrulayın. Okuyabildiğimiz Makeblock belgelerinde bu sıra yazmıyor. Ters kablo kamerayı bozabilir. Projenin robotunda 25 Aralık 2026'da ölçülen: orta pin 5,02 V, dıştaki ikisi sinyal ve GND. Hangi dış pinin GND olduğu baktığınız yöne göre değişir; bu yüzden kabloların ucunda ölçün.
+- Kamerayı takmadan önce 5 V ile GND arasını ölçün: yaklaşık 5 V olmalı, 5,5 V'u asla geçmemeli. Robot açılır açılmaz portta gerilim olup olmadığına da bakın; bu da belgelenmemiş.
+- **USB ile S3'ü asla aynı anda bağlamayın.** İkisi de aynı 5 V hattını besler.
+- Kameranın çektiği akım yayımlanmamış. Kamera ya da motorlar çalışınca robot yeniden başlıyorsa kameraya ayrı bir besleme verin.
+
+### Görüntü ve Wi-Fi
+
+**Kamera** sayfası sinyali, görüntü boyutunu ve ölçülen kare hızını gösterir. Yönetici burada boyutu seçebilir: sürüş için 1280 × 720, en akıcı görüntü için 640 × 480, en net görüntü için 1920 × 1080 (daha dar alan, yaklaşık iki buçuk kat veri, saniyede en çok 11 kare). **Ortam ışığı** pozlamayı belirler: varsayılan **Ev içi** saniyede yaklaşık 17, **Loş oda** 11, **Karanlık** 8 kare verir. **Gün ışığı** en akıcıdır (1280 × 720'de yaklaşık 20, 640 × 480'de 30 kare), ama kapalı yerde karanlık ve mor görünür. Lensin odağı sabittir. Yönetici ayrıca ters monte edilmiş kamera için görüntüyü çevirebilir. En yüksek kare hızı güç moduna bağlıdır: Dengeli modda saniyede 15, Performans modunda en çok 30 kare. Sunucudaki kayıtlar en çok 15, sürekli kayıtlar 8 kare tutar. Kimse izlemiyor, kaydetmiyor veya analiz etmiyorsa kamera saniyede bir kare gönderir; böylece Wi-Fi sürüşe kalır. Kamera açıkken sürüş ağırlaşırsa küçük görüntüyü veya düşük kare hızını seçin.
+
+### Sunucuya kayıt
+
+**Kamera → Sunucuya sürekli kayıt** panel kapalıyken de durmadan kaydeder; kamera veya sunucu gidip gelirse kendiliğinden devam eder. Onar dakikalık dosyalar **Kayıtlar** bölümüne düşer, oradan izlenir ve indirilir. **Alan dolunca** en eski sürekli kayıt silinir ya da kayıt durur; tek seferlik kayıtlar yer açmak için silinmez. Sınır, `ROBOS_QUOTA_MB` ile değiştirilmedikçe 2 GB'tır ve dosyalar 14 gün sonra silinir. Görüntünün üstündeki kırmızı düğme tek seferlik kayıt yapar; sürekli kayıt açıkken onu durdurur. Otomasyonun başlattığı kayıt ayrı dosyaya yazılır, ardından sürekli kayıt devam eder. Sürekli kayıtta kamera hep güç modunun tam hızında yayın yapar, yani Wi-Fi boş kalmaz; SD kart Wi-Fi kullanmaz. İkisi aynı anda çalışabilir.
+
+### Kameranın SD kartına kayıt
+
+microSD kartı kameraya güç yokken takın. **Kamera → SD kart → SD karta kayıt yap** ile başlayan kayıt için sürücü, açık panel veya Wi-Fi gerekmez. Kamerada güç olduğu sürece devam eder. Kamera ayarı hatırlar ve yeniden başlayınca kayda kendiliğinden döner. Güç S3'ten geliyorsa bu, robot açık olduğu sürece demektir. **Gerçek kartla henüz denenmedi.**
+
+- **Kart dolunca** ya en eski kayıt silinip devam edilir ya da kayıt durur ve etkinlik günlüğüne yazılır. Yalnızca kameranın kendi klasöründeki kayıtlar silinir, diğer dosyalara dokunulmaz.
+- **Karta saniyede kare** 1, 2, 5 veya 10 olabilir. Boyut, kalite ve yön canlı görüntüyle aynıdır.
+- Kayıtlar `robos` klasöründe `00000001.avi` gibi adlarla, beşer dakikalık ve sessiz Motion JPEG dosyalarıdır. İzlemek için kaydı durdurun, kartı çıkarın ve bilgisayarda örneğin VLC ile açın. Panel bunları oynatmaz ve indirmez. Güç kesilirse açık dosyanın yaklaşık son beş saniyesi kaybolur.
+- Dosya tarihleri sunucunun saatinden ve saat diliminden gelir. Kamera açıldığından beri sunucuya bağlanmadıysa tarihler yanlış olur.
+- Kart FAT32 olmalıdır. 64 GB ve üzeri kartlar genellikle exFAT gelir; panel o zaman **Kartı biçimlendir** seçeneğini gösterir. Bu, karttaki her şeyi siler.
+- Kayıtlar şifreli değildir, kartı alan izleyebilir. Eşleşme kaldırılınca kamera sunucuya ulaştığı anda kaydı bitirir.
+
+Yavaş ağda görüntü gecikmez, kare atlanır: kamera hep en yeni kareyi gönderir, sunucu da yalnızca onu tutar.
+
 ## Güvenlik
 
 | Nerede | Durdurma koşulu                                                                                                                                                          |
@@ -304,6 +408,8 @@ Sunucu ağ bilgisini SQLite veritabanında AES-256-GCM ile şifreleyerek saklar.
 CyberPi'deki MicroPython 1.11 TLS sertifikalarını doğrulayamadığı için bağlantı TLS'e güvenmez. Bunun yerine iki taraf da 256 bitlik ortak anahtarı taze rastgele değerlerle kanıtlar. Bu kanıt bağlantı açılırken HMAC-SHA256 ile bir kez yapılır. Sonraki mesajlar bir sıra numarası taşır ama imzalanmaz; tekrar gönderilen veya sırası bozulan mesaj bağlantıyı kapatır. Bağlantı 1'e kadar her mesaj imzalanıyordu, ancak CyberPi'de tek bir HMAC-SHA256 her döngü adımının büyük kısmını aldığı için robot sürüşe yetişemiyordu. Bağlantı 2'den beri oturum kimliği doğrulanmış TCP bağlantısına dayanır: aynı ağda bu bağlantıya müdahale edebilen bir cihaz komut veya sahte ölçüm gönderebilir. Robotun kendi durdurmaları geçerliliğini korur. Davet kodu ağdan hiç geçmez; robot yalnızca özetini bildiğini kanıtlar. Trafik ağda okunabilir olduğundan bağlantıyı güvenilir bir özel ağda tutun.
 
 Wi-Fi ile eşleştirmede davet yoktur; iki taraf anahtarı X25519 ile oluşturur. Altı haneli kod iki açık anahtardan hesaplanır ve robot kendi anahtarının özetini önceden gönderir. Bu yüzden araya giren biri aynı kodu ancak milyonda bir olasılıkla tutturabilir. Kodları karşılaştırmak bu korumanın parçasıdır.
+
+Kamera aynı portu kendi bağlantısıyla ve kendi anahtarıyla kullanır; bu yüzden robotu süremez. Kimliği başta aynı şekilde doğrulanır. **Görüntüler kamera ile sunucu arasında şifrelenmez**: ağınızdaki trafiği yakalayabilen biri onları görebilir. Mesaj biçimi yukarıdaki İngilizce bölümdedir.
 
 ## Sorun giderme
 

@@ -8,13 +8,14 @@ flowchart LR
   UI <-->|REST and authenticated JPEG / MP4| API
   API --> DB[(SQLite)]
   Device[CyberPi over USB] -->|telemetry| Bench[Read-only device gateway]
-  Cam[CamS3] -->|JPEG and RSSI| Bench
+  Own[Own HTTPS device] -->|JPEG and RSSI| Bench
   Bench --> API
   Bench --> Capture2[Separate FFmpeg process]
   Capture2 --> Private[(Admin archive)]
   API --> Physical[PhysicalRobotAdapter]
   Physical <-->|authenticated TCP connection| Robot[mBot2 robot.py]
-  API -. once connected .-> Camera[CameraAdapter]
+  Cam[Unit CamS3-5MP] -->|own authenticated TCP connection, JPEG| Camera[LinkCamera]
+  Camera --> API
   Camera --> Capture[FFmpeg process]
   Capture --> NVMe[(Recording directory)]
   API -. samples .-> MQTT[Mosquitto]
@@ -29,7 +30,7 @@ The gateway holds fresh telemetry and one sanitized JPEG in memory. SQLite persi
 - `packages/protocol` owns wire types and validation. `packages/sdk` sends same-origin requests, heartbeats and versioned messages. It has no offline movement queue. `packages/shared` contains adapter contracts and differential mixing. `packages/ui` holds the reusable button primitive.
 - `apps/api` owns sessions, control arbitration, event rules, recording lifecycle and optional inference. The browser only receives a lease when it owns the socket. A user with two tabs still gets one control lease. Ending a lease sends the robot a stop immediately.
 - `PhysicalRobotAdapter` ticks every 25 ms and verifies drive expiry, lease, sequence, readiness, proximity and speed. The robot program runs its own watchdog, obstacle stop and button latch, independent of the server. `RobotSettings` holds what an administrator has set, such as the power mode, the stop distance and the lights, and the emergency latch; the settings apply when the robot connects.
-- `createServer` takes an optional `CameraAdapter` for the main screens. None is connected until the camera arrives. Tests pass a drawn one.
+- `LinkCamera` is the camera of the main screens. The camera dials the robot link's port, proves a key of its own and sends pictures on that connection only. The server keeps just the newest picture; browsers wait for the next one with a long request, so a slow viewer skips pictures and never falls behind. The server asks for one picture a second while nobody uses them. Tests can pass a drawn `CameraAdapter` to `createServer`.
 - Fastify publishes state every 200 ms while clients exist. Browser inputs refresh approximately every 64 ms. The client estimates the server clock offset from the least delayed of its last 30 telemetry frames. The motion window is capped at 230 ms, the server's watchdog at 300 ms, the lease heartbeat timeout at 1.2 seconds. The controller will expire a drive before the longer lease expires. A watchdog or obstacle stop, a refused move and a late message stop the wheels but keep the lease. The lease ends on release, emergency stop, 1.2 s without a message from its connection, a closed connection, a hidden tab, a stale lease in a drive, a profile or stop distance change, or when the robot becomes unavailable. A paired mBot2 counts as available while its link is open, which closes after 3 s without a report. There is no failover or distributed lease. Run one API instance.
 - `packages/database` applies idempotent SQLite migrations, enables WAL and persists identities, token digests, profiles, rules, events and samples. Sampling every 5 seconds and hourly cleanup bound telemetry to roughly one day plus the sweep interval and audit to the latest 5,000 entries plus the interval. The UI fetches the newest 360 samples for history. The stop latch is a separate file beside the database.
 - `services/recorder` runs FFmpeg as a child with a shared JPEG cache. Fragmented MP4 goes to a private staging name and becomes visible on successful finalization. A browser disconnect has no effect. Partial files are quarantined at startup. The library indexes filenames on disk. Only matching timestamp filenames can be played or deleted.

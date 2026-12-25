@@ -61,6 +61,52 @@ export type PairedDevice = {
 }
 // The physical drive robot is enrolled in the main robot group, never in the bench.
 export const robotModel = 'mbot2'
+// The camera of the main views, on the robot link's port with a key of its own.
+export const cameraModel = 'cams3'
+export const cameraSizes = { vga: '640 × 480', hd: '1280 × 720', fhd: '1920 × 1080' } as const
+export type CameraSize = keyof typeof cameraSizes
+// Longer exposure for darker places, at the cost of frame rate.
+export const cameraLights = ['day', 'room', 'dim', 'dark'] as const
+export type CameraLight = (typeof cameraLights)[number]
+export const cameraLook = z
+  .object({
+    size: z.enum(Object.keys(cameraSizes) as [CameraSize, ...CameraSize[]]).default('hd'),
+    // Turns the picture by half a turn, for a camera mounted upside down.
+    flip: z.boolean().default(false),
+    light: z.enum(cameraLights).default('room'),
+  })
+  .strict()
+export type CameraLook = z.infer<typeof cameraLook>
+// Recording to the camera's own microSD card. It goes on without the server.
+export const cardRates = [1, 2, 5, 10] as const
+export const cardPlan = z
+  .object({
+    record: z.boolean().default(false),
+    // On a full card: delete the oldest recording and go on, or stop.
+    full: z.enum(['delete', 'stop']).default('delete'),
+    fps: z.literal(cardRates).default(5),
+  })
+  .strict()
+export type CardPlan = z.infer<typeof cardPlan>
+export const cardStates = ['none', 'unreadable', 'ready', 'recording', 'full', 'error'] as const
+export type CardState = (typeof cardStates)[number]
+export type CameraStatus = CameraLook & {
+  // What is wanted, and what the camera last reported while connected. Sizes are in MB.
+  cardPlan: CardPlan
+  card: { state: CardState; total: number; free: number; files: number } | null
+  paired: boolean
+  pending: boolean
+  // Its connection stands, and pictures arrive on it.
+  connected: boolean
+  online: boolean
+  firmware: string | null
+  address: string | null
+  // Wi-Fi strength in dBm.
+  signal: number | null
+  width: number | null
+  height: number | null
+  fps: number | null
+}
 // What the robot reports about its own safety loop.
 export const linkStates = ['ok', 'watchdog', 'obstacle', 'latch'] as const
 export type LinkState = (typeof linkStates)[number]
@@ -74,7 +120,9 @@ export const hasVoice = (firmware: string | null) =>
   Number(/^robot(\d+)-rasta/.exec(firmware ?? '')?.[1] ?? 0) >= 31
 // The name people see for a firmware string: robot31-rasta.1 is RobOS Rasta v1.
 export const firmwareName = (firmware: string) =>
-  firmware.replace(/^robot\d+-rasta\.(\d+)$/, 'RobOS Rasta v$1')
+  firmware
+    .replace(/^robot\d+-rasta\.(\d+)$/, 'RobOS Rasta v$1')
+    .replace(/^cams3-rasta\.(\d+)$/, 'RobOS Rasta Cam v$1')
 // Sound travels in both directions as blocks of 20 ms: 320 bytes of 8-bit mu-law, 16 kHz, mono.
 export const voiceRate = 16000
 export const voiceBlock = 320
@@ -193,11 +241,15 @@ export type RobotLinkInfo = {
   join: { code: string; firmware: string; confirmed: boolean } | null
   // RobOS's CyberPi firmware that this server can install over USB.
   firmware: string | null
+  // The same for the camera.
+  cameraFirmware: string | null
 }
 // The CyberPi's whole flash, 8 MB: what a backup of Makeblock's firmware holds.
 export const flashSize = 0x800000
 export const firmwareParts = { bootloader: 0x1000, partitions: 0x8000, firmware: 0x10000 } as const
 export type FirmwarePart = keyof typeof firmwareParts
+// The camera's chip, an ESP32-S3, keeps its bootloader at the very start.
+export const cameraParts: Record<FirmwarePart, number> = { ...firmwareParts, bootloader: 0 }
 export type FirmwareBackup = {
   id: string
   time: number

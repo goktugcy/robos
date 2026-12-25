@@ -1,6 +1,6 @@
 # Device pairing and monitoring
 
-Besides the [mBot2 itself](robot-link.md), an administrator can pair one controller and one camera for bench tests under **Devices** at `/devices`. This private group is called `bench-01`. Both devices can connect independently. They can send camera frames and declared readings. No command channel, AI tool, rule or setting can actuate either device. Pilot and Camera belong to `mbot2-01`, the paired mBot2.
+Besides the [mBot2 itself](robot-link.md), an administrator can pair one controller and one camera for bench tests under **Devices** at `/devices`. This private group is called `bench-01`. Both devices can connect independently. They can send camera frames and declared readings. No command channel, AI tool, rule or setting can actuate either device. Pilot and Camera belong to `mbot2-01`, the paired mBot2 and its own camera.
 
 A CyberPi paired here becomes the sensor source of the main screens while no mBot2 is paired. The overview battery and distance cards, the header battery, the Sensors page, the Power battery view, battery warnings and battery, distance, light and connection-loss rules use its readings. They are tagged *CyberPi*. History rows record their source, and the charts show one source at a time. When the bridge stops, these views show the CyberPi offline with empty values. Unpairing it leaves them without a source. Every signed-in role can see these readings. Pairing, the device page and bench recordings stay administrator-only. Driving, obstacle stop, lights, display and sounds need the mBot2 over its robot link.
 
@@ -10,7 +10,7 @@ A CyberPi paired here becomes the sensor source of the main screens while no mBo
 
 1. Sign in as administrator and open **Devices**.
 2. Choose **Create pairing code** in the controller or camera slot. Copy the code privately. It expires after five minutes and is unavailable after leaving the page. Cancel an unused invitation before replacing it.
-3. Give the code to the device: the [USB bridge](../firmware/cyberpi/README.md) asks for it at a hidden prompt, the [CamS3 configuration helper](../firmware/cams3/README.md) stores it on the camera. Never pass it as an argument.
+3. Give the code to the device: the [USB bridge](../firmware/cyberpi/README.md) asks for it at a hidden prompt. A camera of your own needs a program that follows the [wire protocol](#wire-protocol) below. Never pass the code as an argument.
 4. With a camera, capture a snapshot or start a recording. The recording continues on the server when the browser reloads or the controller leaves. Unpairing the camera ends it and revokes the key. Existing clips remain available below the slots until you delete them.
 5. Restarting the server clears streams and live samples. Enrolled devices with a valid key can reconnect. Recording always requires a new start.
 
@@ -18,7 +18,7 @@ A CyberPi paired here becomes the sensor source of the main screens while no mBo
 
 ## Connecting equipment
 
-The [CamS3 project](../firmware/cams3/README.md) is a compile-tested candidate for one hardware revision. The [CyberPi integration](../firmware/cyberpi/README.md) includes an mBlock Upload program and a host-side USB reader. Check USB output before issuing a code. The helper authenticates to the gateway and keeps credentials off the board. Hardware model names are self-reported at enrollment, bound to the invitation and marked untested. They provide no hardware attestation.
+The Unit CamS3-5MP is not paired here: it is the panel's main camera and [connects over the robot link](robot-link.md#connect-the-camera). The camera slot of this group is for a device of your own that sends JPEG pictures over HTTPS; its model name in the protocol is still `cams3`. The [CyberPi integration](../firmware/cyberpi/README.md) includes an mBlock Upload program and a host-side USB reader. Check USB output before issuing a code. The helper authenticates to the gateway and keeps credentials off the board. Hardware model names are self-reported at enrollment, bound to the invitation and marked untested. They provide no hardware attestation.
 
 Use an isolated network with a trusted private HTTPS gateway reachable from the device and an accurate local clock. Set `ROBOS_ORIGIN` to the exact HTTPS origin. Terminate TLS at a trusted proxy and restrict the plaintext upstream to that proxy. A configured origin cannot itself enforce encryption on the wire. A camera on Wi-Fi needs its own route to the gateway and its time server. Membership of the operator laptop in a private network does not confer device access. Do not publish this gateway to the internet.
 

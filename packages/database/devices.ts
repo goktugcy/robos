@@ -28,7 +28,7 @@ export function deviceStore(db: LibSQLDatabase) {
       // An occupied slot cannot be replaced by issuing another ticket.
       return db.insert(devices).values(row).onConflictDoNothing().returning({ id }).get()
     },
-    async enroll(digest: string, credential: string, info: Registration) {
+    async enroll(digest: string, credential: string, group: string, info: Registration) {
       const now = Date.now()
       // Consume and rotate secrets in one SQLite statement, including across concurrent requests.
       return db
@@ -42,7 +42,14 @@ export function deviceStore(db: LibSQLDatabase) {
           capabilities: info.capabilities,
         })
         .where(
-          and(eq(devices.invitation, digest), gt(expires, now), eq(model, info.model), isNull(paired)),
+          and(
+            eq(devices.invitation, digest),
+            // The main camera pairs over the robot link, not with a bench ticket.
+            eq(robot, group),
+            gt(expires, now),
+            eq(model, info.model),
+            isNull(paired),
+          ),
         )
         .returning(publicFields)
         .get()
@@ -67,24 +74,25 @@ export function deviceStore(db: LibSQLDatabase) {
     async expire() {
       await db.delete(devices).where(and(isNull(paired), lte(expires, Date.now())))
     },
-    // The drive robot lives in its own group. Its credential column holds the link key,
-    // which never leaves the server.
-    async robotInvitation(key: string, group: string) {
+    // The drive robot and its camera live in their own group. Their credential column holds the
+    // link key, which never leaves the server.
+    async robotInvitation(key: string, group: string, kind: LinkModel = 'mbot2') {
       return db
         .select({ invitation: devices.invitation })
         .from(devices)
         .where(
-          and(
-            eq(id, key),
-            eq(robot, group),
-            eq(model, 'mbot2'),
-            isNull(paired),
-            gt(expires, Date.now()),
-          ),
+          and(eq(id, key), eq(robot, group), eq(model, kind), isNull(paired), gt(expires, Date.now())),
         )
         .get()
     },
-    async enrollRobot(key: string, group: string, invitation: string, link: string, info: Info) {
+    async enrollRobot(
+      key: string,
+      group: string,
+      invitation: string,
+      link: string,
+      info: Info,
+      kind: LinkModel = 'mbot2',
+    ) {
       const now = Date.now()
       return db
         .update(devices)
@@ -100,7 +108,7 @@ export function deviceStore(db: LibSQLDatabase) {
           and(
             eq(id, key),
             eq(robot, group),
-            eq(model, 'mbot2'),
+            eq(model, kind),
             eq(devices.invitation, invitation),
             gt(expires, now),
             isNull(paired),
@@ -139,11 +147,11 @@ export function deviceStore(db: LibSQLDatabase) {
       ])
       return rows[0]
     },
-    async robotKey(key: string, group: string) {
+    async robotKey(key: string, group: string, kind: LinkModel = 'mbot2') {
       return db
         .select({ link: devices.credential })
         .from(devices)
-        .where(and(eq(id, key), eq(robot, group), eq(model, 'mbot2'), gt(paired, 0)))
+        .where(and(eq(id, key), eq(robot, group), eq(model, kind), gt(paired, 0)))
         .get()
     },
     async connected(key: string, firmware: string, capabilities: Info['capabilities']) {
@@ -152,3 +160,4 @@ export function deviceStore(db: LibSQLDatabase) {
   }
 }
 type Info = Pick<Registration, 'firmware' | 'capabilities'>
+type LinkModel = 'mbot2' | 'cams3'

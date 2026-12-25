@@ -20,9 +20,9 @@ import {
 } from '@robos/protocol'
 import type { secrets } from './secrets'
 
-// The built CyberPi firmware next to this server: PlatformIO's output, which the server image
+// The built firmware of a board next to this server: PlatformIO's output, which the server image
 // contains. A checkout has it after `pio run`.
-export function bundledFirmware(dir: string) {
+export function bundledFirmware(dir: string, pattern = /robot\d+-rasta\.\d+/) {
   const path = (part: FirmwarePart) => join(dir, part + '.bin')
   let cached: { changed: number; name: string | null } | null = null
   return {
@@ -33,7 +33,7 @@ export function bundledFirmware(dir: string) {
       const changed = statSync(path('firmware')).mtimeMs
       if (cached?.changed !== changed) {
         const text = readFileSync(path('firmware')).toString('latin1')
-        cached = { changed, name: /robot\d+-rasta\.\d+/.exec(text)?.[0] ?? null }
+        cached = { changed, name: pattern.exec(text)?.[0] ?? null }
       }
       return cached.name
     },
@@ -59,6 +59,7 @@ export async function firmwareRoutes(
     store,
     vault,
     bundled,
+    camera,
     log,
   }: {
     prefix: string
@@ -66,6 +67,8 @@ export async function firmwareRoutes(
     store: Store
     vault: ReturnType<typeof secrets>
     bundled: BundledFirmware
+    // The camera's program.
+    camera: BundledFirmware
     log: (event: string, level?: Level, detail?: string) => void
   },
 ) {
@@ -90,16 +93,20 @@ export async function firmwareRoutes(
       (_, body, done) => done(null, body),
     )
     const limited = { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }
-    scope.get(prefix + '/robot/firmware/:part', limited, async (req, res) => {
-      const { part } = z
-        .object({ part: z.enum(Object.keys(firmwareParts) as [FirmwarePart, ...FirmwarePart[]]) })
-        .parse(req.params)
-      if (!bundled.name()) return res.code(404).send({ error: 'noFirmware' })
-      return res
-        .header('cache-control', 'no-store')
-        .type('application/octet-stream')
-        .send(bundled.read(part))
-    })
+    for (const [path, images] of [
+      ['/robot/firmware/:part', bundled],
+      ['/camera/firmware/:part', camera],
+    ] as const)
+      scope.get(prefix + path, limited, async (req, res) => {
+        const { part } = z
+          .object({ part: z.enum(Object.keys(firmwareParts) as [FirmwarePart, ...FirmwarePart[]]) })
+          .parse(req.params)
+        if (!images.name()) return res.code(404).send({ error: 'noFirmware' })
+        return res
+          .header('cache-control', 'no-store')
+          .type('application/octet-stream')
+          .send(images.read(part))
+      })
     scope.get(prefix + '/robot/backups', list)
     scope.post(prefix + '/robot/backups', { ...limited, bodyLimit: flashSize }, async (req, res) => {
       const { mac } = z

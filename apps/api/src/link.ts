@@ -1,4 +1,5 @@
 import { Battery, chargeOfStep, charges } from './battery'
+import type { LinkCamera } from './camera'
 import { createServer, type AddressInfo, type Server, type Socket } from 'node:net'
 import {
   createHash,
@@ -19,6 +20,7 @@ import {
   soundFrom,
   hasVoice,
   voiceBlock,
+  cameraModel,
   type RobotSound,
   type Impact,
   type LinkState,
@@ -68,6 +70,7 @@ export function joinKeys() {
 }
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 const firmware = /^[A-Za-z0-9_.+-]{1,48}$/
+const cameraFirmware = /^cams3-[A-Za-z0-9_.+-]{1,40}$/
 const sequence = /^[1-9][0-9]{0,12}$/
 const decimal = /^-?\d{1,12}(\.\d{1,8})?(e[+-]?\d{1,2})?$/
 // Wire order shared with sensors.py and robot.py. A dash marks a missing reading.
@@ -329,15 +332,20 @@ export class RobotSession {
 }
 
 export type RobotStore = {
-  robotInvitation(id: string, group: string): Promise<{ invitation: string | null } | undefined>
+  robotInvitation(
+    id: string,
+    group: string,
+    kind?: 'cams3',
+  ): Promise<{ invitation: string | null } | undefined>
   enrollRobot(
     id: string,
     group: string,
     invitation: string,
     link: string,
     info: Pick<Registration, 'firmware' | 'capabilities'>,
+    kind?: 'cams3',
   ): Promise<{ id: string } | undefined>
-  robotKey(id: string, group: string): Promise<{ link: string | null } | undefined>
+  robotKey(id: string, group: string, kind?: 'cams3'): Promise<{ link: string | null } | undefined>
   // Whether a robot may ask to pair: none is paired yet.
   robotFree(group: string): Promise<boolean>
   joinRobot(
@@ -356,6 +364,10 @@ type Options = {
   log: (event: string, level?: Level, detail?: string) => void
   // A block of sound from the robot's microphone.
   heard: (block: Buffer) => void
+  // Takes the pictures. The camera has its own connection and key.
+  camera: LinkCamera
+  // Called when the camera came or went.
+  cameraChange: () => void
   // Called when a session starts or ends. An ended session carries its reason.
   change: (ended?: RobotSession) => void
 }
@@ -369,7 +381,8 @@ const firstReportMs = 5000
 const maxLine = 512
 const maxPending = 4
 
-export async function robotLink({ host, port, group, store, log, heard, change }: Options) {
+export async function robotLink(options: Options) {
+  const { host, port, group, store, log, heard, camera, cameraChange, change } = options
   let current: RobotSession | null = null
   // The robot's second connection, for sound. It belongs to the session that was online when
   // it opened and ends with it.
@@ -398,7 +411,8 @@ export async function robotLink({ host, port, group, store, log, heard, change }
     }
     pending++
     let session: RobotSession | null = null
-    let carries = false
+    // Takes the bytes of a connection that carries sound or pictures, once it is proved.
+    let sink: ((chunk: string) => void) | null = null
     let step: 'hello' | 'proof' | 'open' | 'confirm' | 'busy' = 'hello'
     let finish: ((mac: string) => Promise<void>) | null = null
     let buffer = ''
@@ -419,6 +433,10 @@ export async function robotLink({ host, port, group, store, log, heard, change }
       admit()
       if (sound?.socket === socket) sound = null
       if (joining?.socket === socket) joining = null
+      if (camera.detach(socket)) {
+        log('cameraDisconnected', 'warning')
+        cameraChange()
+      }
       if (!session) return
       session.closed = true
       if (current === session) {
@@ -444,6 +462,7 @@ export async function robotLink({ host, port, group, store, log, heard, change }
       if (step === 'open' || step === 'confirm') return finish!(line)
       if (step === 'hello' && parts[0] === 'VOICE') return voice(parts)
       if (step === 'hello' && parts[0] === 'JOIN') return join(parts)
+      if (step === 'hello' && /^CAM(NEW)?$/.test(parts[0])) return film(parts)
       if (step !== 'hello' || parts.length !== 6) return refuse('invalid')
       // A robot program from before this link version is told so, rather than paired.
       if (parts[1] !== linkVersion) return refuse('version')
@@ -557,12 +576,47 @@ export async function robotLink({ host, port, group, store, log, heard, change }
           return refuse('denied')
         if (socket.destroyed) return
         admit()
-        carries = true
+        sink = listen
         sound?.socket.destroy()
         sound = { socket, session: owner }
         socket.write('OK|' + id + '|' + proof(key, 'voice-ready', sn, dn) + '\n')
         listen(buffer)
         buffer = ''
+      }
+      step = 'proof'
+      socket.write('CHAL|' + sn + '\n')
+    }
+    // The camera's connection: with an invitation the first time, with its own key afterwards.
+    async function film([kind, version, id, dn, fw, ...rest]: string[]) {
+      if (rest.length || version !== linkVersion) return refuse('version')
+      if (!uuid.test(id ?? '') || !nonce.test(dn ?? '') || !cameraFirmware.test(fw ?? ''))
+        return refuse('invalid')
+      step = 'busy'
+      const fresh = kind === 'CAMNEW'
+      const row = fresh
+        ? (await store.robotInvitation(id, group, cameraModel))?.invitation
+        : (await store.robotKey(id, group, cameraModel))?.link
+      if (!row) return refuse('denied')
+      const secret = Buffer.from(row, 'hex')
+      const sn = randomBytes(16).toString('hex')
+      finish = async (mac) => {
+        if (!same(mac, proof(secret, fresh ? 'cam-enroll' : 'cam-auth', sn, dn))) return refuse('denied')
+        const info = { firmware: fw, capabilities: ['jpeg'] as Registration['capabilities'] }
+        const key = fresh ? deriveKey(secret, sn, dn) : secret
+        if (!fresh) await store.connected(id, fw, info.capabilities)
+        else if (!(await store.enrollRobot(id, group, row, key.toString('hex'), info, cameraModel)))
+          return refuse('denied')
+        if (socket.destroyed) return
+        admit()
+        buffer = ''
+        sink = (chunk) => {
+          if (!camera.receive(Buffer.from(chunk, 'latin1'))) socket.destroy()
+        }
+        socket.write('OK|' + id + '|' + proof(key, 'cam-ready', sn, dn) + '\n')
+        camera.attach(socket, fw)
+        if (fresh) log('cameraPaired', 'ok', fw)
+        log('cameraOnline', 'ok', fw)
+        cameraChange()
       }
       step = 'proof'
       socket.write('CHAL|' + sn + '\n')
@@ -591,7 +645,7 @@ export async function robotLink({ host, port, group, store, log, heard, change }
       log('robotOnline', 'ok', fw)
     }
     socket.on('data', (chunk: string) => {
-      if (carries) return listen(chunk)
+      if (sink) return sink(chunk)
       buffer += chunk
       if (buffer.length > maxLine * 4) return socket.destroy()
       let index
@@ -626,6 +680,7 @@ export async function robotLink({ host, port, group, store, log, heard, change }
     // Pings follow the reports; these keep the robot hearing from the server when they stop.
     else if (current && (now - current.lastSent >= 1000 || now - current.lastPing >= 2000))
       current.ping()
+    camera.tick()
   }, 250)
   return {
     get port() {
@@ -659,6 +714,7 @@ export async function robotLink({ host, port, group, store, log, heard, change }
       clearInterval(sweep)
       current?.close('shutdown')
       joining?.socket.destroy()
+      camera.detach()
       await new Promise<void>((resolve) => server.close(() => resolve()))
     },
   }

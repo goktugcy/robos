@@ -35,7 +35,7 @@ import { attempt, client, download, warn, manualProfile } from './store'
 const registry = '/devices/registry'
 const archive = '/devices/recordings'
 function modelName(m: DeviceModel) {
-  return m === 'cams3' ? 'CamS3 5MP · U174-B' : 'CyberPi · mBot2'
+  return m === 'cams3' ? 'JPEG · HTTPS' : 'CyberPi · mBot2'
 }
 function reload() {
   return Promise.all([registry, archive].map((k) => client.invalidateQueries({ queryKey: [k] })))

@@ -23,10 +23,16 @@ import { join } from 'node:path'
 import installer from '@ffmpeg-installer/ffmpeg'
 
 const filePattern = /^(?:(cams3|testCamera)-)?(\d{13})\.mp4$/
-type Options = { source?: Clip['source']; trigger?: RecordingTrigger; profile?: RecordingProfile }
+type Options = {
+  source?: Clip['source']
+  trigger?: RecordingTrigger
+  profile?: RecordingProfile
+  // Makes room by deleting older continuous recordings.
+  loop?: boolean
+}
 const managedFile =
   /^(?:(?:cams3|testCamera)-)?(\d{13})\.(?:mp4(?:\.(?:json|jpg))?|part(?:\.interrupted)?)$/
-const binary = process.env.FFMPEG_PATH || installer.path
+export const binary = process.env.FFMPEG_PATH || installer.path
 export class Recorder {
   private process?: ChildProcessWithoutNullStreams
   private timer?: NodeJS.Timeout
@@ -36,6 +42,8 @@ export class Recorder {
   private interrupted = false
   private archivedBytes?: number
   private stopping = false
+  // Why the current or the last recording was started.
+  trigger: RecordingTrigger = 'manual'
   started: number | null = null
   available = spawnSync(binary, ['-version'], { timeout: 4000 }).status === 0
   constructor(
@@ -113,14 +121,22 @@ export class Recorder {
     const { bsize, bavail } = statfsSync(this.dir)
     return this.archivedBytes + partial + 1024 * 1024 < this.limit && bsize * bavail > 128 * 1024 * 1024
   }
+  // Never touches what somebody or a rule has recorded on purpose.
+  makeRoom(loop: boolean, active?: string) {
+    while (!this.room(active)) {
+      const oldest = loop && this.list().findLast((clip) => clip.info?.trigger === 'continuous')
+      if (!oldest || !this.remove(oldest.id)) return false
+    }
+    return true
+  }
   start(
     frame: () => Promise<Buffer>,
     fps: number,
-    { source, trigger = 'manual', profile = defaultRecording }: Options = {},
+    { source, trigger = 'manual', profile = defaultRecording, loop = false }: Options = {},
   ) {
     if (!Number.isFinite(fps) || fps <= 0) return false
     if (this.process || !this.available) return false
-    if (!this.room()) {
+    if (!this.makeRoom(loop)) {
       this.report('storage')
       return false
     }
@@ -133,6 +149,7 @@ export class Recorder {
       frames = 0
     this.interrupted = false
     this.started = time
+    this.trigger = trigger
     const proc = (this.process = spawn(binary, [
       '-loglevel',
       'error',
@@ -179,7 +196,7 @@ export class Recorder {
             const path = this.path(id)
             // Keep the video when a preview fails. The first submitted frame needs no video decode.
             const poster = first
-              ? await sharp(first, { limitInputPixels: 1280 * 720 })
+              ? await sharp(first, { limitInputPixels: 1920 * 1080 })
                   .resize({ width: 384, withoutEnlargement: true })
                   .jpeg({ quality: 74 })
                   .toBuffer()
@@ -219,7 +236,7 @@ export class Recorder {
       if (busy || this.stopping || proc.stdin.writableNeedDrain) return
       busy = true
       try {
-        if (!this.room(partial)) {
+        if (!this.makeRoom(loop, partial)) {
           this.report('storage')
           void this.stop(true)
           return
