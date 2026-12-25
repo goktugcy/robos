@@ -8,6 +8,11 @@ export async function fixture() {
   const requests: { confidence: string | null; time: number }[] = []
   const worker = createServer(async (req, res) => {
     const url = new URL(req.url || '/', 'http://localhost')
+    if (url.pathname === '/health') {
+      res.setHeader('content-type', 'application/json')
+      res.end(JSON.stringify({ model: 'Test', labels: ['person', 'cup'] }))
+      return
+    }
     let bytes = 0
     for await (const chunk of req) bytes += chunk.length
     if (req.headers.authorization !== 'Bearer ' + secret || url.pathname !== '/detect' || bytes < 1000) {

@@ -2,11 +2,16 @@
 
 ## Unreleased
 
+- **Camera analysis finds people and objects** without further setup. The installer now starts the analysis service with a bundled model, YOLOX-Tiny, which knows 80 kinds of things, on the server itself; no picture leaves it. Switch it on under **AI Assistant → Camera analysis**. `ROBOS_AI=0` leaves the service out.
+- Object names appear in Turkish or English in the picture, the history, the filter and the rules, which suggest the names the model knows. AI Assistant shows the model, the time per picture and whether the service runs.
+- The analysis takes every picture size of the camera, not only 1280 × 720. By itself it makes the camera send only as many pictures as it needs.
+- The activity log records a person or motion that comes and goes once in ten seconds, not at every change.
+
 - **The camera**: RobOS Rasta Cam v3, our own firmware for the M5Stack Unit CamS3-5MP, feeds **Overview**, **Pilot** and **Camera**, with snapshots, recordings and camera analysis. **Robot connection → Camera** installs it from Chrome or Edge over USB, pairs it and updates it. It offers 1920 × 1080, 1280 × 720 and 640 × 480 and an exposure for daylight, indoors, dim and dark rooms, with up to 30 pictures a second at 640 × 480 in daylight. The camera's rate is now limited to 15 in Balanced and 30 in Performance. The JPEG quality is gone from the power profile, because the sensor ignores it.
 - **Camera → Continuous recording on the server** records without an end in files of ten minutes, goes on after interruptions and restarts, and on full storage deletes its oldest file or stops.
 - **Camera → SD card** records to the camera's own microSD card in the background, without a driver, the panel or Wi-Fi, and goes on after a restart. On a full card it deletes the oldest recording or stops, as you choose. Not tried with a real card yet.
 - The panel shows each new picture as soon as it arrives, instead of asking at fixed times, and shows the real size and measured frame rate. An administrator can choose the size and turn the picture.
-- The Balanced power mode now allows 8 camera pictures a second instead of 4, and Performance 15 instead of 8. A custom profile can choose 15.
+- The Balanced power mode now allows 15 camera pictures a second instead of 4, and Performance 30 instead of 8. A custom profile can choose either.
 - The camera slot under **Devices** is now only for HTTPS devices of your own. The earlier CamS3 test firmware with `provision.py` is gone.
 
 - **RobOS Rasta v1**, our own firmware for the CyberPi, replaces Makeblock's CyberOS on request. It answers faster than `robot.py` and supports all of the panel's lights, sounds, screen and sensors.

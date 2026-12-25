@@ -8,6 +8,7 @@ import {
   type DetectionEvent,
   type Level,
   type VisionSettings,
+  type VisionWorker,
 } from '@robos/protocol'
 
 const unit = z.number().min(0).max(1)
@@ -28,7 +29,10 @@ const responseSchema = z.object({
   ms: z.number().min(0),
   objects: z.array(box).max(32),
 })
+const healthSchema = z.object({ model: z.string().max(80).nullable(), labels: z.array(detectionLabel) })
 const stale = 4000
+// The log gets one entry for a person or motion that comes and goes within this time.
+const quietMs = 10000
 function overlap(a: Box, b: Box) {
   const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)
   const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y)
@@ -85,6 +89,8 @@ export class Vision {
   private next = 0
   private pending?: AbortController
   private offline = false
+  private seen = { person: 0, motion: 0 }
+  private checked = { time: 0, worker: Promise.resolve<VisionWorker | null>(null) }
   constructor(
     public options: Options,
     private event: (event: string, level?: Level) => void,
@@ -96,6 +102,25 @@ export class Vision {
   }
   read() {
     return this.enabled && this.result && Date.now() - this.result.time < stale ? this.result : null
+  }
+  // What the worker offers, or null while it does not answer.
+  async worker() {
+    if (!this.configured) return null
+    if (Date.now() - this.checked.time >= 5000) {
+      this.checked.time = Date.now()
+      this.checked.worker = fetch(this.url + '/health', {
+        redirect: 'error',
+        signal: AbortSignal.timeout(1500),
+      })
+        .then(async (response) => healthSchema.parse(response.ok ? await response.json() : null))
+        .catch(() => null)
+    }
+    return this.checked.worker
+  }
+  private notice(kind: 'person' | 'motion', now: boolean, before: boolean, time: number) {
+    if (!now) return
+    if (!before && time - this.seen[kind] >= quietMs) this.event(kind)
+    this.seen[kind] = time
   }
   clear() {
     this.pending?.abort()
@@ -137,15 +162,11 @@ export class Vision {
         : []
       const { objects, events } = this.tracker.match(boxes, time)
       const prev = this.read()
-      if (frame.motion && !prev?.motion) {
+      if (frame.motion && !prev?.motion)
         events.push({ id: randomUUID(), time, kind: 'motion', label: null, score: null })
-        this.event('motion')
-      }
-      if (
-        objects.some((o) => o.label.toLowerCase() === 'person') &&
-        !prev?.objects.some((o) => o.label.toLowerCase() === 'person')
-      )
-        this.event('person')
+      const person = (o: Detection) => o.label.toLowerCase() === 'person'
+      this.notice('motion', frame.motion, !!prev?.motion, time)
+      this.notice('person', objects.some(person), !!prev?.objects.some(person), time)
       this.result = { motion: frame.motion, model: frame.model, ms: frame.ms, objects, time }
       this.next = time + Math.max(1000 / fps, Math.max(duration, frame.ms) * 2)
       if (events.length) this.save(events)

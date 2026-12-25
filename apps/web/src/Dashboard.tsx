@@ -38,6 +38,7 @@ import {
   type Event,
 } from '@robos/protocol'
 import { t } from './i18n'
+import { labelName } from './labels'
 import { useLive, configure, record, usable, download, timeOf } from './store'
 const Plot = lazy(() => import('./Plot'))
 export const Dot = ({ active = true }: { active?: boolean }) => (
@@ -193,7 +194,7 @@ export function Feed({ s, pilot = false }: { s: State; pilot?: boolean }) {
                   }}
                 >
                   <b>
-                    {o.label} · #{o.trackId.slice(0, 6)} · {Math.round(o.score * 100)}%
+                    {labelName(o.label)} · #{o.trackId.slice(0, 6)} · {Math.round(o.score * 100)}%
                   </b>
                 </span>
               ))}

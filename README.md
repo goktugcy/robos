@@ -45,9 +45,9 @@ Open **Manual recording** in either library to choose an automatic stop time and
 
 ## Local camera analysis
 
-Configure the [optional vision worker](docs/operations.md) and open **AI Assistant** as administrator. In a profile that permits analysis, enable **Camera analysis** and save. OpenCV can detect changes between frames without a model. Object boxes and object rules require a compatible local ONNX model and its label file. No model is bundled or downloaded.
+The camera analysis finds people and 79 kinds of things, such as cups, chairs, dogs and cars, in the picture of the main camera. It runs on the server itself; no picture leaves it. The installer starts the service, and `ROBOS_AI=0` leaves it out. As administrator open **AI Assistant**, enable **Camera analysis** and save, in a profile that permits analysis. The model is [YOLOX-Tiny](https://github.com/Megvii-BaseDetection/YOLOX), small enough for a Raspberry Pi: it misses small and distant things and sometimes confuses similar ones. See [operations](docs/operations.md#optional-intelligence) for a checkout and for a model of your own.
 
-Choose an analysis rate, a minimum confidence and optional comma-separated classes such as `person, cup`. Leave classes blank to allow all labels. Filters apply to overlays, history and object rules. With a detector running, use **Automations → Object detected** and enter one model label to trigger an action such as **Notify**. History shows up to 500 events from the last 24 hours. Short codes associate overlapping boxes across recent frames. The worker gets frames while the main camera sends them.
+Choose an analysis rate, a minimum confidence and optional comma-separated objects such as `person, cup`, in English or Turkish. Leave them blank for everything. Filters apply to overlays, history and object rules. With a detector running, use **Automations → Object detected** and enter one object to trigger an action such as **Notify**. History shows up to 500 events from the last 24 hours. Short codes associate overlapping boxes across recent frames. The worker gets frames while the main camera sends them.
 
 ## Automations
 
@@ -69,7 +69,7 @@ On a Raspberry Pi or another 64-bit Linux host, one command installs the latest 
 curl -fsSL https://github.com/goktugcy/robos/releases/latest/download/install.sh | sudo bash
 ```
 
-Releases are numbered by year, month and count, for example `2026.12.1`. **Actions → release → Run workflow** on GitHub releases `main` under the next number: it runs every check, builds the image for amd64 and arm64, pushes it to GitHub Container Registry and publishes `install.sh` with the release. See [operations](docs/operations.md#releases-and-the-installer).
+Releases are numbered by year, month and count, for example `2026.12.1`. **Actions → release → Run workflow** on GitHub releases `main` under the next number: it runs every check, builds the images for amd64 and arm64, pushes them to GitHub Container Registry and publishes `install.sh` with the release. See [operations](docs/operations.md#releases-and-the-installer).
 
 In a local checkout with Docker Engine and Compose v2 or newer run the following.
 

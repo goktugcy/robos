@@ -1,13 +1,13 @@
-import { afterAll, beforeAll, expect, test } from 'vitest'
+import { afterAll, beforeAll, expect, test, vi } from 'vitest'
 import { randomUUID } from 'node:crypto'
 import type { ChildProcess } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { connect } from 'node:net'
+import { connect, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createServer } from '@robos/api'
-import type { CameraLook, RobotInvitation, State } from '@robos/protocol'
-import { jpegSize } from '../../apps/api/src/camera'
+import { defaultPower, type CameraLook, type RobotInvitation, type State } from '@robos/protocol'
+import { jpegSize, LinkCamera } from '../../apps/api/src/camera'
 import { TestCamera } from '../camera'
 import { buildCamera, startCamera } from '../film'
 
@@ -69,6 +69,32 @@ test('reads the size of a JPEG and refuses anything torn', () => {
   expect(jpegSize(picture.subarray(0, picture.length - 40))).toBeNull()
   expect(jpegSize(Buffer.alloc(400))).toBeNull()
   expect(jpegSize(Buffer.concat([Buffer.from([0xff, 0xd8]), Buffer.alloc(200, 0xff)]))).toBeNull()
+})
+
+test('analysis alone asks the camera for its own few pictures, a viewer for all', async () => {
+  const camera = new LinkCamera(() => ({ ...defaultPower, fps: 15 }))
+  const lines: string[] = []
+  const write = (line: string) => lines.push(line)
+  const clock = vi.spyOn(Date, 'now')
+  const rate = (time: number) => {
+    clock.mockReturnValue(time)
+    camera.receive(Buffer.concat([Buffer.from([73, 0, 0, 1]), Buffer.from('-')]))
+    camera.tick()
+    return Number(lines.at(-1)!.trim().split('|').at(-1))
+  }
+  try {
+    clock.mockReturnValue(100000)
+    camera.attach({ write, destroyed: false } as unknown as Socket, 'test')
+    expect(rate(102000)).toBe(1)
+    await camera.sample(4).catch(() => {})
+    expect(rate(104000)).toBe(4)
+    await camera.frame().catch(() => {})
+    expect(rate(106000)).toBe(15)
+    await camera.sample(0.5).catch(() => {})
+    expect(rate(110000)).toBe(1)
+  } finally {
+    clock.mockRestore()
+  }
 })
 
 test('the camera firmware pairs, shows its picture, follows the settings and stays revoked', async () => {

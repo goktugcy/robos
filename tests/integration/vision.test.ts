@@ -1,7 +1,7 @@
 import { it, expect, vi } from 'vitest'
 import { Tracker, Vision } from '../../apps/api/src/vision'
 import { randomUUID } from 'node:crypto'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -27,6 +27,60 @@ it('matches only overlapping same-class detections one to one and expires tracks
   expect(later.events).toHaveLength(2)
   expect(new Set(later.objects.map((o) => o.trackId)).size).toBe(3)
   expect(tracker.match([sample], 8500).events).toHaveLength(1)
+})
+it('logs a person who comes and goes once, and says when the worker is not running', async () => {
+  vi.stubEnv('ROBOS_VISION_URL', 'http://127.0.0.1:1')
+  vi.stubEnv('VISION_SECRET', randomUUID())
+  let objects: object[] = []
+  let answer = () => Response.json({ model: true, objects, ms: 20, motion: false })
+  vi.stubGlobal('fetch', async () => answer())
+  const log = vi.fn()
+  const clock = vi.spyOn(Date, 'now')
+  try {
+    const vision = new Vision({ enabled: true, settings: visionDefaults }, log, () => {})
+    const person = { label: 'person', x: 0.1, y: 0.1, w: 0.2, h: 0.5, score: 0.9 }
+    const at = async (time: number, seen: boolean) => {
+      objects = seen ? [person] : []
+      clock.mockReturnValue(time)
+      await vision.tick(true, async () => Buffer.of(0))
+    }
+    await at(100000, true)
+    await at(101000, false)
+    await at(102000, true)
+    expect(log.mock.calls).toEqual([['person']])
+    await at(103000, false)
+    await at(113000, true)
+    expect(log).toHaveBeenCalledTimes(2)
+    answer = () => Response.json({ model: null, labels: [] })
+    expect(await vision.worker()).toEqual({ model: null, labels: [] })
+    answer = () => new Response('', { status: 502 })
+    clock.mockReturnValue(119000)
+    expect(await vision.worker()).toBeNull()
+  } finally {
+    clock.mockRestore()
+    vi.unstubAllGlobals()
+    vi.unstubAllEnvs()
+  }
+})
+it('knows the bundled model’s objects in both languages', async () => {
+  const names = readFileSync('services/ai/coco.txt', 'utf8').trim().split('\n')
+  vi.stubGlobal('localStorage', { lang: 'tr' })
+  vi.stubGlobal('document', { documentElement: {} })
+  try {
+    const { labelName, labelOf } = await import('../../apps/web/src/labels')
+    expect(names).toHaveLength(80)
+    expect(new Set(names.map(labelName)).size).toBe(80)
+    for (const name of names) {
+      if (!['zebra', 'pizza', 'donut'].includes(name)) expect(labelName(name)).not.toBe(name)
+      expect(labelOf(labelName(name))).toBe(name)
+      expect(labelOf(' ' + labelName(name).toLocaleUpperCase('tr') + ' ')).toBe(name)
+      expect(labelOf(name.toUpperCase())).toBe(name)
+    }
+    expect(labelName('constructor')).toBe('constructor')
+    expect(labelOf('Robot arm')).toBe('robot arm')
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })
 it('drops stale detections and cancels in-flight inference on suspension', async () => {
   vi.stubEnv('ROBOS_VISION_URL', 'http://127.0.0.1:1')
@@ -158,7 +212,11 @@ it('filters worker labels and confidence, triggers a rule and persists only even
     expect(worker.requests.length).toBe(count)
     await app.close()
     ;({ app, origin } = await start())
-    expect(await (await api('ai')).json()).toMatchObject({ settings, analyze: true })
+    expect(await (await api('ai')).json()).toMatchObject({
+      settings,
+      analyze: true,
+      worker: { model: 'Test', labels: ['person', 'cup'] },
+    })
     expect(await history()).toEqual(rows)
     expect((await api('ai/vision/history', undefined, 'DELETE')).status).toBe(200)
     expect(await history()).toEqual([])

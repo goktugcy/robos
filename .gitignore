@@ -24,3 +24,4 @@ firmware/*/prebuilt/
 *.onnx
 models/
 recordings/
+services/ai/model/

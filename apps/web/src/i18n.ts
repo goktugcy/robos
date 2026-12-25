@@ -343,13 +343,13 @@ notify|Notify|Bildirim gönder
 vision|Camera analysis|Kamera analizi
 motion|Motion detected|Hareket algılandı
 object|Object detected|Nesne algılandı
-objectLabel|Model class name|Model sınıf adı
+objectLabel|Object|Nesne
 analysisRate|Analysis rate limit|Analiz hızı sınırı
 confidence|Minimum confidence|Minimum güven
-classFilter|Object classes|Nesne sınıfları
-allClasses|All classes|Tüm sınıflar
-filterHelp|Separate model labels with commas. Leave blank for all classes. Filters also apply to alerts and rules.|Model etiketlerini virgülle ayırın. Tüm sınıflar için boş bırakın. Filtreler uyarılara ve kurallara da uygulanır.
-invalidClasses|Use up to 32 labels of 60 characters each.|En fazla 32 etiket kullanın. Her etiket en çok 60 karakter olabilir.
+classFilter|Objects to report|Bildirilecek nesneler
+allClasses|All objects|Tüm nesneler
+filterHelp|Separate names with commas, for example person, cup. Leave blank for everything. This also applies to alerts and rules.|Adları virgülle ayırın, örneğin insan, bardak. Hepsi için boş bırakın. Uyarılar ve kurallar da buna uyar.
+invalidClasses|Use up to 32 names of 60 characters each.|En fazla 32 ad kullanın. Her ad en çok 60 karakter olabilir.
 saveVision|Save analysis settings|Analiz ayarlarını kaydet
 savedVision|Saved|Kaydedildi
 visionChanged|Analysis settings updated|Analiz ayarları güncellendi
@@ -359,7 +359,9 @@ historyCleared|Detection history cleared|Algılama geçmişi temizlendi
 clearHistory|Clear detection history|Algılama geçmişini temizle
 clearDetectionConfirm|Delete all detection history? Recordings and audit entries will remain.|Tüm algılama geçmişi silinsin mi? Video kayıtları ve işlem günlüğü korunur.
 trackingHelp|Up to 500 events in 24 hours. Each code links boxes across nearby frames. No images are saved here.|Son 24 saatteki en fazla 500 olay gösterilir. Kodlar, yakın karelerdeki kutuları ilişkilendirir. Burada görüntü saklanmaz.
-visionHelp|The local vision service is not configured. Enable the AI profile in Compose to analyze camera frames. Motion detection works without a model.|Yerel görüntü işleme hizmeti yapılandırılmamış. Kamera görüntüsünü analiz etmek için Compose ortamında ai profilini açın. Hareket algılama için model gerekmez.
+visionHelp|This server has no camera analysis service configured. See docs/operations.md.|Bu sunucuda kamera analizi hizmeti ayarlanmamış. docs/operations.md dosyasına bakın.
+visionStopped|The analysis service is not running. On the server, run the RobOS installer again; it starts it.|Analiz hizmeti çalışmıyor. Sunucuda RobOS kurulum komutunu yeniden çalıştırın, hizmeti başlatır.
+knownObjects|What it recognises|Tanıyabildikleri
 motionOnly|Motion detection only. No object model is loaded.|Yalnızca hareket algılanıyor. Nesne modeli yüklenmedi.
 yes|Yes|Evet
 no|No|Hayır

@@ -6,6 +6,7 @@ import { get, request, type Endpoints } from '@robos/sdk'
 import { visionSettings, type VisionSettings, type State } from '@robos/protocol'
 import i18n, { t } from './i18n'
 import { attempt, client } from './store'
+import { labelName, labelOf } from './labels'
 const path = '/ai/vision/history'
 
 function Settings({ settings, enabled }: { settings: VisionSettings; enabled: boolean }) {
@@ -15,14 +16,7 @@ function Settings({ settings, enabled }: { settings: VisionSettings; enabled: bo
   async function apply(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const data = new FormData(e.currentTarget)
-    const classes = [
-      ...new Set(
-        String(data.get('classes'))
-          .split(',')
-          .map((k) => k.trim().toLowerCase())
-          .filter(Boolean),
-      ),
-    ]
+    const classes = [...new Set(String(data.get('classes')).split(',').map(labelOf).filter(Boolean))]
     const next = visionSettings.safeParse({
       classes,
       confidence: Number(data.get('confidence')) / 100,
@@ -83,7 +77,7 @@ function Settings({ settings, enabled }: { settings: VisionSettings; enabled: bo
           name="classes"
           type="text"
           maxLength={1984}
-          defaultValue={settings.classes.join(', ')}
+          defaultValue={settings.classes.map(labelName).join(', ')}
           placeholder={t('allClasses')}
         />
       </label>
@@ -130,32 +124,48 @@ export function VisionPanel({ s, admin, ai }: { s: State; admin: boolean; ai?: E
           <p>{t('visionHelp')}</p>
         ) : (
           <>
+            {!ai.worker && (
+              <p role="status" className="amber">
+                {t('visionStopped')}
+              </p>
+            )}
             {!s.power.vision && <p className="amber">{t('powerBlocked')}</p>}
             {admin ? (
               <Settings
-                key={JSON.stringify([ai.settings, ai.analyze])}
+                key={JSON.stringify([ai.settings, ai.analyze, i18n.language])}
                 settings={ai.settings}
                 enabled={ai.analyze}
               />
             ) : (
               <p>{t(ai.analyze ? 'enabled' : 'disabled')}</p>
             )}
-            {ai.analyze && s.power.vision && !s.vision && <p>{t('waitingAnalysis')}</p>}
+            {ai.analyze && ai.worker && s.power.vision && !s.vision && <p>{t('waitingAnalysis')}</p>}
             {s.vision && (
               <div className="visionObjects">
                 <h3>
                   <Eye size={16} />
                   {t('current')} · {s.vision.objects.length}
+                  <span className="mono">
+                    {Math.round(s.vision.ms)} ms{ai.worker?.model && ' · ' + ai.worker.model}
+                  </span>
                 </h3>
                 {s.vision.objects.map((box) => (
                   <div key={box.trackId}>
-                    <b>{box.label}</b>
+                    <b>{labelName(box.label)}</b>
                     <span className="mono">#{box.trackId.slice(0, 6)}</span>
                     <span>{Math.round(100 * box.score)}%</span>
                   </div>
                 ))}
                 {!s.vision.model && <p>{t('motionOnly')}</p>}
               </div>
+            )}
+            {!!ai.worker?.labels.length && (
+              <details>
+                <summary>
+                  {t('knownObjects')} · {ai.worker.labels.length}
+                </summary>
+                <p>{ai.worker.labels.map(labelName).join(', ')}</p>
+              </details>
             )}
           </>
         )}
@@ -190,7 +200,7 @@ export function VisionPanel({ s, admin, ai }: { s: State; admin: boolean; ai?: E
             <option value="@motion">{t('motion')}</option>
             {options.map((v) => (
               <option key={v} value={'label:' + v}>
-                {v}
+                {labelName(v)}
               </option>
             ))}
           </select>
@@ -204,7 +214,7 @@ export function VisionPanel({ s, admin, ai }: { s: State; admin: boolean; ai?: E
           {matches.slice(0, limit).map((event) => (
             <div key={event.id}>
               <span>
-                <strong>{event.label || t('motion')}</strong>
+                <strong>{event.label ? labelName(event.label) : t('motion')}</strong>
                 {event.label && <small className="mono">#{event.id.slice(0, 6)}</small>}
               </span>
               <span>

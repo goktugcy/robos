@@ -85,7 +85,7 @@ Only then drive on the floor, starting at a low speed.
 
 ## Connect the camera
 
-The M5Stack [Unit CamS3-5MP (U174-B)](https://docs.m5stack.com/en/unit/Unit_CamS3-5MP) gives the panel its front camera. It connects over Wi-Fi by itself; the robot only supplies its power. Installation, pairing and the picture work on a real camera; the supply from the robot and the SD card have not been tried yet.
+The M5Stack [Unit CamS3-5MP (U174-B)](https://docs.m5stack.com/en/unit/Unit_CamS3-5MP) gives the panel its front camera. It connects over Wi-Fi by itself; the robot only supplies its power. Installation, pairing and the picture work on a real camera; so does the supply from the robot's S3 port. The SD card, and driving for longer with the camera on, have not been tried yet.
 
 ### Install and pair it over USB
 
@@ -99,13 +99,15 @@ Needs Chrome or Edge, as for the CyberPi, and the saved **Robot Wi-Fi** (2.4 GHz
 
 ### Power it from servo port S3
 
-Only two wires go from the mBot2 Shield to the camera's Grove socket. The picture travels over Wi-Fi, so the port's signal pin stays empty, and so do the camera's white and yellow wires.
+Only two wires go from the mBot2 Shield to the camera, and the port's signal pin stays empty, because the picture travels over Wi-Fi. Two male-to-female jumper wires are enough: the female ends go on S3, the male ends into the two black strips on the camera's back. Hold the camera with the lens down and the card slot towards you.
 
-| Servo port S3 | Camera's Grove cable |
-| ------------- | -------------------- |
-| 5 V           | Red                  |
-| GND           | Black                |
-| Signal        | Not connected        |
+| Servo port S3 | Camera's back                           | Or its Grove cable |
+| ------------- | --------------------------------------- | ------------------ |
+| 5 V           | Right strip, lowest hole, marked **5V** | Red                |
+| GND           | Left strip, lowest hole, marked **G**   | Black              |
+| Signal        | Not connected                           | Not connected      |
+
+- Never put 5 V into **G43**, the hole above **5V**: it can destroy the camera. Leave **G0**, above **G**, empty, or the camera starts its loader instead of RobOS.
 
 - Switch the robot off while you connect the wires.
 - **Check the order of the S3 pins on your board first**, by its print or with a multimeter. Makeblock's documents that we could read do not give it. On the project's own robot, measured on 25 December 2026, the middle pin has 5.02 V and the two outer ones are signal and GND. Which outer pin is GND depends on the side you look from, so measure at the wires' ends. Swapped wires can destroy the camera.
@@ -301,7 +303,7 @@ Ancak bundan sonra robotu yere koyup düşük hızla başlayın.
 
 ## Kamerayı bağlayın
 
-M5Stack [Unit CamS3-5MP (U174-B)](https://docs.m5stack.com/en/unit/Unit_CamS3-5MP) panelin ön kamerası olur. Wi-Fi'a kendi başına bağlanır; robottan yalnızca güç alır. Kurulum, eşleştirme ve görüntü gerçek kamerada çalışıyor; robottan besleme ve SD kart henüz denenmedi.
+M5Stack [Unit CamS3-5MP (U174-B)](https://docs.m5stack.com/en/unit/Unit_CamS3-5MP) panelin ön kamerası olur. Wi-Fi'a kendi başına bağlanır; robottan yalnızca güç alır. Kurulum, eşleştirme ve görüntü gerçek kamerada çalışıyor; robotun S3 portundan besleme de çalışıyor. SD kart ve kamera açıkken uzun sürüş henüz denenmedi.
 
 ### USB ile kurma ve eşleştirme
 
@@ -315,13 +317,15 @@ CyberPi'de olduğu gibi Chrome veya Edge ve kayıtlı **Robotun Wi-Fi ağı** (2
 
 ### Servo S3 portundan besleme
 
-mBot2 Shield'den kameranın Grove soketine yalnızca iki kablo gider. Görüntü Wi-Fi ile taşınır; bu yüzden portun sinyal pini ve kameranın beyaz ile sarı kabloları boş kalır.
+mBot2 Shield'den kameraya yalnızca iki kablo gider; görüntü Wi-Fi ile taşındığı için portun sinyal pini boş kalır. İki erkek-dişi jumper yeter: dişi uçlar S3'e, erkek uçlar kameranın arkasındaki iki siyah sıraya girer. Kamerayı lens aşağıda, kart yuvası size doğru olacak şekilde tutun.
 
-| Servo portu S3 | Kameranın Grove kablosu |
-| -------------- | ----------------------- |
-| 5 V            | Kırmızı                 |
-| GND            | Siyah                   |
-| Sinyal         | Bağlanmaz               |
+| Servo portu S3 | Kameranın arkası                     | Veya Grove kablosu |
+| -------------- | ------------------------------------ | ------------------ |
+| 5 V            | Sağ sıra, en alt delik, **5V** yazan | Kırmızı            |
+| GND            | Sol sıra, en alt delik, **G** yazan  | Siyah              |
+| Sinyal         | Bağlanmaz                            | Bağlanmaz          |
+
+- 5 V'u **5V**'un üstündeki **G43** deliğine asla takmayın, kamera bozulabilir. **G**'nin üstündeki **G0** boş kalsın, yoksa kamera RobOS yerine yükleyiciyi başlatır.
 
 - Kabloları takarken robot kapalı olsun.
 - **Önce kendi kartınızda S3 pinlerinin sırasını** baskıdan veya multimetreyle doğrulayın. Okuyabildiğimiz Makeblock belgelerinde bu sıra yazmıyor. Ters kablo kamerayı bozabilir. Projenin robotunda 25 Aralık 2026'da ölçülen: orta pin 5,02 V, dıştaki ikisi sinyal ve GND. Hangi dış pinin GND olduğu baktığınız yöne göre değişir; bu yüzden kabloların ucunda ölçün.

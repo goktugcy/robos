@@ -14,8 +14,9 @@ import {
 } from '@robos/protocol'
 import { Button } from '@robos/ui'
 import { CaptureOptions } from './Library'
-import { useLive, attempt, client } from './store'
+import { attempt, client } from './store'
 import i18n, { t } from './i18n'
+import { labelName, labelOf } from './labels'
 
 function serverTime(value: number) {
   return [Math.floor(value / 60), value % 60].map((v) => String(v).padStart(2, '0')).join(':')
@@ -27,7 +28,7 @@ function condition(rule: Rule) {
   if (trigger === 'interval') return value + ' ' + t('seconds')
   if (trigger === 'battery' || trigger === 'light') return '≤ ' + value + '%'
   if (trigger === 'distance') return '≤ ' + value + ' cm'
-  return rule.label || ''
+  return labelName(rule.label || '')
 }
 
 function Schedule({ status }: { status?: RuleStatus[string] }) {
@@ -74,7 +75,8 @@ function Editor({
   busy: boolean
   limit: boolean
 }) {
-  const vision = useLive((x) => x.state?.vision)
+  const { data: ai } = useQuery({ queryKey: ['/ai'], queryFn: () => get('/ai') })
+  const worker = ai?.worker
   const [recording, setRecording] = useState(rule?.recording ?? defaultRecording)
   const [trigger, choose] = useState<Rule['trigger']>(rule?.trigger ?? 'battery')
   const [actions, select] = useState<Action[]>(rule?.actions ?? ['eco'])
@@ -87,7 +89,7 @@ function Editor({
     save({
       id: rule?.id ?? crypto.randomUUID(),
       trigger,
-      label: trigger === 'object' ? String(data.get('label')).trim() : undefined,
+      label: trigger === 'object' ? labelOf(String(data.get('label'))) : undefined,
       recording: actions.includes('record') ? recording : undefined,
       actions,
       enabled: rule?.enabled ?? true,
@@ -112,7 +114,7 @@ function Editor({
               (k) =>
                 k === trigger ||
                 k === rule?.trigger ||
-                (k === 'object' || k === 'person' ? !!vision?.model : k !== 'motion' || !!vision),
+                (k === 'object' || k === 'person' ? !!worker?.model : k !== 'motion' || !!worker),
             )
             .map((k) => (
               <option key={k} value={k}>
@@ -126,12 +128,18 @@ function Editor({
           {t('objectLabel')}
           <input
             name="label"
-            defaultValue={original?.label}
+            defaultValue={original?.label && labelName(original.label)}
+            list="objects"
             type="text"
             required
             maxLength={60}
             pattern="[^,]+"
           />
+          <datalist id="objects">
+            {worker?.labels.map((name) => (
+              <option key={name} value={labelName(name)} />
+            ))}
+          </datalist>
         </label>
       )}
       {sensor && (

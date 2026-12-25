@@ -15,7 +15,9 @@
 #   ROBOS_PORT       loopback port of the panel. Default: the one in use, else the first free from 8080
 #   ROBOS_TAILSCALE  1 to publish over Tailscale HTTPS (default), 0 for loopback only
 #   ROBOS_HTTPS_PORT Tailscale HTTPS port. Default: the one in use, else the first free of 443, 8443, 10000
-#   ROBOS_BUILD      1 to build the image on this host instead of pulling it
+#   ROBOS_AI         1 to run the camera analysis, which finds people and things on this host (default),
+#                    0 to leave it out. Kept on upgrades. The panel switches the analysis itself on
+#   ROBOS_BUILD      1 to build the images on this host instead of pulling them
 set -euo pipefail
 
 # The release workflow fills these in.
@@ -29,6 +31,7 @@ PORT="${ROBOS_PORT:-}"
 HTTPS_PORT="${ROBOS_HTTPS_PORT:-}"
 TAILSCALE="${ROBOS_TAILSCALE:-}"
 BUILD="${ROBOS_BUILD:-0}"
+AI="${ROBOS_AI:-}"
 
 say() { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m!!\033[0m %s\n' "$*" >&2; }
@@ -191,6 +194,30 @@ configure() {
   set_env "$env" ROBOS_ORIGIN "$origin"
   set_env "$env" ROBOS_ROBOT_BIND "$ip"
   set_env "$env" ROBOS_ROBOT_ADDRESS "$ip"
+  [ -n "$AI" ] || AI=$(get_env ROBOS_AI)
+  [ "$AI" = 0 ] || AI=1
+  set_env "$env" ROBOS_AI "$AI"
+  # In the server's package, under a tag of its own.
+  set_env "$env" ROBOS_VISION_IMAGE "$IMAGE_NAME:vision-$VERSION"
+  # Two cores for the analysis where that leaves two for everything else.
+  if [ -z "$(get_env VISION_CPUS)" ]; then
+    if [ "$(nproc 2>/dev/null || echo 1)" -ge 4 ]; then set_env "$env" VISION_CPUS 2; else set_env "$env" VISION_CPUS 1; fi
+  fi
+}
+
+# The camera analysis is an extra: whatever goes wrong with it, the panel and driving stay up.
+start_ai() {
+  if [ "$AI" = 0 ]; then
+    compose --profile ai rm -sf vision >/dev/null 2>&1 || true
+    return 0
+  fi
+  say "Starting the camera analysis / Kamera analizi başlatılıyor"
+  if [ "$BUILD" = 1 ] || ! compose --profile ai pull vision; then
+    [ "$BUILD" = 1 ] || warn "Pulling its image failed, building it here / imajı çekilemedi, burada derleniyor"
+    compose --profile ai build vision || true
+  fi
+  compose --profile ai up -d --wait --no-build vision ||
+    warn "The camera analysis did not start; everything else works / Kamera analizi başlamadı, diğer her şey çalışıyor: docker compose logs vision"
 }
 
 start() {
@@ -224,6 +251,7 @@ main() {
   fi
   configure "$ip" "$origin"
   start
+  start_ai
   local key
   key=$(compose exec -T robos cat /storage/server/setup-key 2>/dev/null || true)
   say "RobOS Rasta v$VERSION is running / çalışıyor"

@@ -774,8 +774,9 @@ export async function createServer(
     log('historyCleared', 'info', req.account.name)
     return { ok: true }
   })
-  app.get(v + '/ai', () => ({
+  app.get(v + '/ai', async () => ({
     vision: vision.configured,
+    worker: await vision.worker(),
     analyze: vision.enabled,
     settings: vision.options.settings,
     configured: !!ollama && !!model,
@@ -902,7 +903,13 @@ export async function createServer(
       void store.prune()
       recorder.cleanup(retention)
     }, 3600000),
-    setInterval(() => void vision.tick(camera.online && settings.power.vision, frame), 125),
+    setInterval(
+      () =>
+        void vision.tick(camera.online && settings.power.vision, () =>
+          camera.sample(vision.options.settings.fps),
+        ),
+      125,
+    ),
     setInterval(checkAI, 30000),
     setInterval(() => voice.update(), 1000),
     setInterval(keepRecording, 1000),

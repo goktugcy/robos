@@ -65,7 +65,7 @@ POST /automations replaces the complete list. GET /automations returns that list
 
 ## Camera analysis
 
-GET /ai returns `vision` for worker configuration, `analyze` for the saved switch and `settings` for the current filter. POST /ai/vision accepts either or both fields in this example. Supply all three settings when changing the filter.
+GET /ai returns `vision` for worker configuration, `worker` with the running worker's `model` name and `labels` (null while it does not answer; `model` is null for motion only), `analyze` for the saved switch and `settings` for the current filter. POST /ai/vision accepts either or both fields in this example. Supply all three settings when changing the filter.
 
 ```json
 {

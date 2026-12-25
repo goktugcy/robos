@@ -19,7 +19,8 @@ import type { CameraAdapter } from '@robos/shared'
 const maxPacket = 512 * 1024
 // Without a picture for this long the camera counts as offline.
 const freshMs = 4000
-// Nobody asked for a picture this long: one a second is enough, and leaves the Wi-Fi to driving.
+// Nobody asked for a picture this long: one a second is enough, or as many as the analysis takes.
+// That leaves the Wi-Fi to driving.
 const idleMs = 5000
 const repeatMs = 1000
 
@@ -67,6 +68,7 @@ export class LinkCamera implements CameraAdapter {
   private size = 0
   private heardAt = 0
   private wantedAt = 0
+  private analysis = { at: 0, fps: 1 }
   private sentAt = 0
   private sent = ''
   private sequence = 0
@@ -178,7 +180,9 @@ export class LinkCamera implements CameraAdapter {
     }
     const { fps } = this.power()
     const { size, flip, light } = this.look
-    const rate = now - this.wantedAt < idleMs ? fps : 1
+    const { analysis } = this
+    const least = now - analysis.at < idleMs ? Math.min(fps, Math.max(1, analysis.fps)) : 1
+    const rate = now - this.wantedAt < idleMs ? fps : least
     const text = [size, Number(flip), clockDivider(size, light), rate].join('|')
     if (text === this.sent && now - this.sentAt < repeatMs) return
     this.sent = text
@@ -207,10 +211,18 @@ export class LinkCamera implements CameraAdapter {
     this.wantedAt = Date.now()
     if (idle) this.tick()
   }
-  async frame() {
-    this.want()
+  private newest() {
     if (!this.online) throw Error('camera')
     return this.latest!.jpeg
+  }
+  async frame() {
+    this.want()
+    return this.newest()
+  }
+  // Analysis alone does not make the camera send at its full rate.
+  async sample(fps: number) {
+    this.analysis = { at: Date.now(), fps }
+    return this.newest()
   }
   // The newest picture that is not the one the viewer has, as soon as there is one.
   async newer(after: number, ms = 1500): Promise<Frame | null> {

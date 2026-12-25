@@ -1,6 +1,5 @@
 name: robos
-x-server: &server
-  # The installer sets a released image from GHCR; a checkout builds its own.
+x-server: &server # The installer sets a released image from GHCR; a checkout builds its own.
   image: ${ROBOS_IMAGE:-robos:local}
   build:
     context: .
@@ -11,12 +10,12 @@ x-logs: &logs
   driver: json-file
   options:
     max-size: 10m
-    max-file: "3"
+    max-file: '3'
 services:
   init:
     <<: *server
-    user: "0:0"
-    command: ["node", "infrastructure/docker/init.mjs"]
+    user: '0:0'
+    command: ['node', 'infrastructure/docker/init.mjs']
     network_mode: none
     volumes:
       - database:/storage
@@ -35,9 +34,9 @@ services:
     init: true
     security_opt: [no-new-privileges:true]
     ports:
-      - "127.0.0.1:${ROBOS_PORT:-8080}:4100"
+      - '127.0.0.1:${ROBOS_PORT:-8080}:4100'
       # The mBot2 dials this port. Set ROBOS_ROBOT_BIND to the host's LAN address to reach it.
-      - "${ROBOS_ROBOT_BIND:-127.0.0.1}:${ROBOS_ROBOT_PORT:-4110}:4110"
+      - '${ROBOS_ROBOT_BIND:-127.0.0.1}:${ROBOS_ROBOT_PORT:-4110}:4110'
     environment:
       ROBOS_HOST: 0.0.0.0
       ROBOS_ROBOT_PORT: 4110
@@ -59,7 +58,8 @@ services:
       - ${ROBOS_RECORDINGS:-recordings}:/media
       - api-keys:/keys:ro
     healthcheck:
-      test: ["CMD","node","-e","fetch('http://127.0.0.1:4100/health').then(r=>process.exit(r.ok?0:1))"]
+      test:
+        ['CMD', 'node', '-e', "fetch('http://127.0.0.1:4100/health').then(r=>process.exit(r.ok?0:1))"]
       interval: 30s
       timeout: 4s
       retries: 3
@@ -68,8 +68,8 @@ services:
   mqtt:
     image: eclipse-mosquitto:2
     restart: unless-stopped
-    user: "1883:1883"
-    entrypoint: ["/bin/sh","/mosquitto/config/start.sh"]
+    user: '1883:1883'
+    entrypoint: ['/bin/sh', '/mosquitto/config/start.sh']
     depends_on:
       init:
         condition: service_completed_successfully
@@ -78,22 +78,28 @@ services:
       - mqtt-key:/keys:ro
     logging: *logs
     mem_limit: 96m
+  # Finds people and things in the camera's pictures, on this host only. The installer starts it.
   vision:
     profiles: [ai]
+    image: ${ROBOS_VISION_IMAGE:-robos-vision:local}
     build:
       context: .
       dockerfile: infrastructure/docker/vision.Dockerfile
     restart: unless-stopped
     environment:
       VISION_SECRET_FILE: /keys/token
+      VISION_THREADS: ${VISION_CPUS:-1}
     depends_on:
       init:
         condition: service_completed_successfully
     volumes:
       - worker-key:/keys:ro
       - ${ROBOS_MODELS:-models}:/models:ro
+    security_opt: [no-new-privileges:true]
     mem_limit: ${VISION_MEMORY:-1024m}
-    cpus: 1
+    # At most this many cores, and when they are all busy the server goes first: driving.
+    cpus: ${VISION_CPUS:-1}
+    cpu_shares: 256
     logging: *logs
 volumes:
   database:

@@ -18,6 +18,8 @@ export const visionUpdate = z
   .object({ enabled: z.boolean().optional(), settings: visionSettings.optional() })
   .strict()
   .refine((v) => v.enabled !== undefined || v.settings !== undefined)
+// The analysis service: its model, null for motion only, and what that can recognise.
+export type VisionWorker = { model: string | null; labels: string[] }
 export type DetectionEvent = {
   id: string
   time: number

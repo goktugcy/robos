@@ -98,10 +98,14 @@ jobs:
           name: cams3-firmware
           path: firmware/cams3/prebuilt
       - run: docker compose --profile ai config -q
-      - run: docker compose up -d --build --wait
+      - run: docker compose --profile ai up -d --build --wait
       - run: curl -fsS http://127.0.0.1:8080/health
       # The image holds the firmware of both boards, which the panel installs over USB.
       - run: docker compose exec -T robos grep -c robot31-rasta firmware/cyberpi-native/.pio/build/cyberpi/firmware.bin
       - run: docker compose exec -T robos grep -c cams3-rasta firmware/cams3/.pio/build/u174b/firmware.bin
+      # The camera analysis with its real model.
+      - run: scripts/check-vision.sh docker compose
+      - if: failure()
+        run: docker compose --profile ai logs --tail 100
       - if: always()
-        run: docker compose down
+        run: docker compose --profile ai down

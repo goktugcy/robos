@@ -55,9 +55,10 @@ beforeEach(() => {
   stub('ss', 'case " $STUB_USED " in *" ${2##*:} "*) echo LISTEN ;; esac')
   stub('systemctl', 'exit 0')
   stub('sleep', 'exit 0')
+  stub('nproc', 'echo "${STUB_CORES:-4}"')
   stub(
     'docker',
-    'case "$*" in *" pull "*) exit "${STUB_PULL:-0}" ;; *"exec -T robos cat"*) echo setupkey123 ;; esac',
+    'case "$*" in *" pull "*) exit "${STUB_PULL:-0}" ;; *" up "*vision) exit "${STUB_AI:-0}" ;; *"exec -T robos cat"*) echo setupkey123 ;; esac',
   )
   stub(
     'tailscale',
@@ -107,6 +108,35 @@ test('installs a release with its image, the LAN address for the robot and the T
   expect(run.stdout).toContain('https://pi.tail1234.ts.net')
   expect(run.stdout).toContain('192.168.0.50:4110')
   expect(run.stdout).toContain('setupkey123')
+})
+
+test('starts the camera analysis after the panel, and leaves it out on request for good', () => {
+  let run = install()
+  expect(run.status, run.stderr).toBe(0)
+  for (const line of [
+    'ROBOS_AI=1',
+    'ROBOS_VISION_IMAGE=ghcr.io/goktugcy/robos:vision-2026.12.1',
+    'VISION_CPUS=2',
+  ])
+    expect(settings().split('\n')).toContain(line)
+  expect(calls()).toMatch(
+    /up -d --wait --remove-orphans\n[^]*--profile ai pull vision\n[^]*--profile ai up -d --wait --no-build vision\n/,
+  )
+  expect(install({ ROBOS_AI: '0' }).status).toBe(0)
+  writeFileSync(log, '')
+  run = install()
+  expect(run.status, run.stderr).toBe(0)
+  expect(settings()).toContain('ROBOS_AI=0\n')
+  expect(calls()).toContain('--profile ai rm -sf vision')
+  expect(calls()).not.toContain('up -d --wait --no-build vision')
+})
+
+test('keeps the panel when the camera analysis fails, and one core for it on a small host', () => {
+  const run = install({ STUB_AI: '1', STUB_CORES: '2' })
+  expect(run.status, run.stderr).toBe(0)
+  expect(run.stderr).toContain('camera analysis did not start')
+  expect(run.stdout).toContain('https://pi.tail1234.ts.net')
+  expect(settings()).toContain('VISION_CPUS=1\n')
 })
 
 test('running it again keeps the settings, without duplicate lines', () => {
@@ -189,6 +219,7 @@ test('builds the image on the host when it cannot be pulled, and can skip Tailsc
   const run = install({ STUB_PULL: '1', ROBOS_TAILSCALE: '0' })
   expect(run.status, run.stderr).toBe(0)
   expect(calls()).toContain('build robos')
+  expect(calls()).toContain('--profile ai build vision')
   expect(calls()).not.toContain('tailscale')
   expect(settings()).toContain('ROBOS_ORIGIN=http://127.0.0.1:8080\n')
 })

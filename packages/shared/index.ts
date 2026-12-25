@@ -27,6 +27,8 @@ export interface CameraAdapter {
   readonly online: boolean
   // The newest JPEG.
   frame(power: EffectivePower): Promise<Buffer>
+  // The newest JPEG for the analysis, which needs only this many a second.
+  sample(fps: number): Promise<Buffer>
   // Waits for a picture other than the one with this number. Null if none comes in time.
   newer(after: number): Promise<{ id: number; jpeg: Buffer } | null>
 }

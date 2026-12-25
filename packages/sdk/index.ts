@@ -16,6 +16,7 @@ import {
   type RobotLinkInfo,
   type PowerHistory,
   type VisionSettings,
+  type VisionWorker,
   type DetectionEvent,
 } from '@robos/protocol'
 export type Endpoints = {
@@ -37,6 +38,7 @@ export type Endpoints = {
   '/ai': {
     settings: VisionSettings
     vision: boolean
+    worker: VisionWorker | null
     analyze: boolean
     model: string | null
     enabled: boolean

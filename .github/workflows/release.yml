@@ -1,8 +1,9 @@
 name: release
 # Actions > release > Run workflow releases main as the next version, year.month.number, for
 # example 2026.12.1. Pushing such a tag by hand releases that commit. Both run every check, build
-# the server image for amd64 and arm64 (Raspberry Pi), push it to GitHub Container Registry and
-# publish a GitHub Release whose install.sh installs that version with one command:
+# the images of the server and the camera analysis for amd64 and arm64 (Raspberry Pi), push them to
+# GitHub Container Registry and publish a GitHub Release whose install.sh installs that version
+# with one command:
 #   curl -fsSL https://github.com/OWNER/REPO/releases/latest/download/install.sh | sudo bash
 on:
   workflow_dispatch:
@@ -88,16 +89,31 @@ jobs:
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
           cache-from: type=gha,scope=${{ matrix.platform }}
           cache-to: type=gha,mode=max,scope=${{ matrix.platform }}
-      - name: Keep the digest
+      # The camera analysis with its model. In the same package, which is already public.
+      - id: vision
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: infrastructure/docker/vision.Dockerfile
+          platforms: ${{ matrix.platform }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.version=${{ needs.version.outputs.version }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          cache-from: type=gha,scope=vision-${{ matrix.platform }}
+          cache-to: type=gha,mode=max,scope=vision-${{ matrix.platform }}
+      - name: Keep the digests
         run: |
-          mkdir -p "$RUNNER_TEMP/digests"
-          touch "$RUNNER_TEMP/digests/${DIGEST#sha256:}"
+          mkdir -p "$RUNNER_TEMP/digests/server" "$RUNNER_TEMP/digests/vision"
+          touch "$RUNNER_TEMP/digests/server/${SERVER#sha256:}" "$RUNNER_TEMP/digests/vision/${VISION#sha256:}"
         env:
-          DIGEST: ${{ steps.build.outputs.digest }}
+          SERVER: ${{ steps.build.outputs.digest }}
+          VISION: ${{ steps.vision.outputs.digest }}
       - uses: actions/upload-artifact@v4
         with:
           name: digest-${{ matrix.runner }}
-          path: ${{ runner.temp }}/digests/*
+          path: ${{ runner.temp }}/digests
           if-no-files-found: error
           retention-days: 1
 
@@ -130,9 +146,13 @@ jobs:
           tags=(-t "$IMAGE:$VERSION")
           [[ "$VERSION" == *-* ]] || tags+=(-t "$IMAGE:latest")
           sources=()
-          for digest in *; do sources+=("$IMAGE@sha256:$digest"); done
+          for digest in server/*; do sources+=("$IMAGE@sha256:${digest#*/}"); done
           docker buildx imagetools create "${tags[@]}" "${sources[@]}"
           docker buildx imagetools inspect "$IMAGE:$VERSION"
+          sources=()
+          for digest in vision/*; do sources+=("$IMAGE@sha256:${digest#*/}"); done
+          docker buildx imagetools create -t "$IMAGE:vision-$VERSION" "${sources[@]}"
+          docker buildx imagetools inspect "$IMAGE:vision-$VERSION"
 
   release:
     needs: [version, manifest]
@@ -184,5 +204,9 @@ jobs:
       - run: curl -fsS http://127.0.0.1:8080/health
       - run: sudo env ROBOS_TAILSCALE=0 bash install.sh
       - run: curl -fsS http://127.0.0.1:8080/health
+      - name: Camera analysis with its model
+        run: >-
+          sudo bash /opt/robos/current/scripts/check-vision.sh
+          docker compose -f /opt/robos/current/docker-compose.yml --env-file /opt/robos/.env
       - if: failure()
-        run: sudo docker compose -f /opt/robos/current/docker-compose.yml --env-file /opt/robos/.env logs --tail 100
+        run: sudo docker compose -f /opt/robos/current/docker-compose.yml --env-file /opt/robos/.env --profile ai logs --tail 100
