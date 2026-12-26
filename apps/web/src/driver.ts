@@ -5,7 +5,8 @@ import type { State } from '@robos/protocol'
 import { samplePad, usePad } from './gamepad'
 import { defaultButtons, press, type PadFunction } from './buttons'
 import { vibrate } from './haptics'
-import { link, useLive } from './store'
+import { t } from './i18n'
+import { link, notify, useLive } from './store'
 
 export type Axes = [number, number]
 const keys: Record<string, string> = {
@@ -178,12 +179,21 @@ export function useDriver(s: State | null) {
         if (!pressed || before[i]) return
         const wanted = functions[i]
         const { speed, precision } = useDrive.getState().profile
-        if (wanted === 'stop') stop()
-        else if (wanted === 'end') release()
-        else if (wanted === 'precision') updateProfile({ precision: !precision })
-        else if (wanted === 'faster') updateProfile({ speed: Math.min(100, speed + speedStep) })
-        else if (wanted === 'slower') updateProfile({ speed: Math.max(speedStep, speed - speedStep) })
-        else if (wanted) press(wanted)
+        if (wanted === 'stop') {
+          stop()
+          notify(wanted, t('noticeStop'))
+        } else if (wanted === 'end') {
+          release()
+          notify(wanted, t('released'), true)
+        } else if (wanted === 'precision') {
+          updateProfile({ precision: !precision })
+          notify(wanted, t('precision') + ': ' + t(precision ? 'disabled' : 'enabled'), precision)
+        } else if (wanted === 'faster' || wanted === 'slower') {
+          const step = wanted === 'faster' ? speedStep : -speedStep
+          const next = Math.min(100, Math.max(speedStep, speed + step))
+          updateProfile({ speed: next })
+          notify(wanted, t('speed') + ': ' + next + '%')
+        } else if (wanted) void press(wanted)
       })
     }
     // The gas button drives forward and the reverse button backward, as far as they are pressed,

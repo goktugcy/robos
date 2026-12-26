@@ -44,6 +44,7 @@ import { useDriver } from './driver'
 import Pilot from './Pilot'
 import { PadBadge, PadDetails, PadToast } from './GamepadStatus'
 import { usePad, watchPads } from './gamepad'
+import { Toasts } from './Toast'
 import '@fontsource-variable/inter'
 import '@fontsource/jetbrains-mono/400.css'
 import './style.css'
@@ -455,15 +456,10 @@ function App() {
     staleTime: Infinity,
     refetchInterval: (query) => (query.state.error ? 2000 : false),
   })
-  const error = useLive((s) => s.error)
   return (
     <>
       <PadToast />
-      {(error || isError) && (
-        <div role="alert" className="toast">
-          {t(error || 'failed')}
-        </div>
-      )}
+      <Toasts failed={isError} />
       {!data ? <Loading /> : data.user ? <Shell user={data.user} /> : <Auth data={data} />}
     </>
   )

@@ -1,7 +1,8 @@
 import { request } from '@robos/sdk'
-import { lineLights } from '@robos/protocol'
+import { lineLights, type Change, type State } from '@robos/protocol'
+import { t } from './i18n'
 import { toggleVoice } from './voice'
-import { attempt, client, configure, emergency, record, useLive } from './store'
+import { attempt, client, configure, emergency, notify, record, useLive, warn } from './store'
 
 // What a button of the controller can do. Gas and reverse follow how far it is pressed; the rest
 // happens once for each press.
@@ -47,37 +48,63 @@ export function assign(buttons: Record<number, PadFunction>, index: number, want
   return next
 }
 export function takePhoto() {
-  return attempt(request('/photos', {}).then(() => client.invalidateQueries({ queryKey: ['/photos'] })))
+  return attempt(
+    request('/photos', {}).then(() => {
+      void client.invalidateQueries({ queryKey: ['/photos'] })
+      return true
+    }),
+  )
 }
 // The colour the LEDs return to after they were switched off here.
 let colour = '#00baff'
+// The driver looks at the picture or the robot, so every button says what it did, once it is done.
+// What fails says so instead.
+function tell(wanted: PadFunction, name: string, on: boolean) {
+  notify(wanted, name + ': ' + t(on ? 'enabled' : 'disabled'), !on)
+}
 // What concerns the robot but not the driver's own controls, which driver.ts handles itself.
-export function press(wanted: PadFunction) {
+export async function press(wanted: PadFunction) {
   const { state: s } = useLive.getState()
   if (!s) return
+  const light = async (change: Change, done: (now: State) => void) => {
+    const now = await configure(change)
+    if (!now) return
+    if (now.power.lighting) done(now)
+    else warn('noticeNoLight')
+  }
   switch (wanted) {
     case 'emergency':
-      return emergency()
+      return void ((await emergency()) && notify(wanted, t('emergency')))
     case 'horn':
-      return void attempt(request('/robot/sound', { tone: 440 }))
+      return void (
+        (await attempt(request('/robot/sound', { tone: 440 }))) && notify(wanted, t('pad_horn'))
+      )
     case 'photo':
-      return void takePhoto()
-    case 'record':
-      return record(!s.recording)
+      return void ((await takePhoto()) && notify(wanted, t('photoTaken')))
+    case 'record': {
+      const on = !s.recording
+      return void ((await record(on)) && notify(wanted, t(on ? 'recordStart' : 'recordEnd'), !on))
+    }
     case 'lights': {
       const on = s.lights !== '#000000'
       if (on) colour = s.lights
-      return void configure({ lights: on ? '#000000' : colour })
+      return light({ lights: on ? '#000000' : colour }, () => tell(wanted, t('lights'), !on))
     }
-    case 'eyes':
-      return void configure({ eyeLight: s.eyeLight ? 0 : 100 })
+    case 'eyes': {
+      const on = !s.eyeLight
+      return light({ eyeLight: on ? 100 : 0 }, () => tell(wanted, t('eyeLight'), on))
+    }
     case 'talk':
-      return toggleVoice('talk')
-    case 'listen':
-      return toggleVoice('listen')
-    case 'floor':
-      return void configure({
-        lineLight: lineLights[(lineLights.indexOf(s.lineLight) + 1) % lineLights.length],
-      })
+    case 'listen': {
+      const on = await toggleVoice(wanted)
+      if (on !== null) tell(wanted, t(wanted === 'talk' ? 'myMicrophone' : 'robotMicrophone'), on)
+      return
+    }
+    case 'floor': {
+      const next = lineLights[(lineLights.indexOf(s.lineLight) + 1) % lineLights.length]
+      return light({ lineLight: next }, () =>
+        notify(wanted, t('lineLight') + ': ' + t(next), next === 'off'),
+      )
+    }
   }
 }

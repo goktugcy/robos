@@ -238,8 +238,12 @@ test('controller badge, local notices and the live diagram work before taking co
     // lights and the circle to stop, after which the trigger has to be let go.
     robot.readings.distance = 120
     const precision = page.getByLabel('Precision mode', { exact: true })
+    const notice = page.locator('.toast.done')
+    // Driving says nothing.
+    await expect(notice).toHaveCount(0)
     await press({ 4: 1 })
     await expect(precision).toBeChecked()
+    await expect(notice).toHaveText('Precision mode: Enabled')
     await page.waitForTimeout(150)
     await expect(precision).toBeChecked()
     await press({ 4: 0 })
@@ -248,19 +252,44 @@ test('controller badge, local notices and the live diagram work before taking co
     await expect(precision).not.toBeChecked()
     await press({ 4: 0, 12: 1 })
     await expect(page.getByRole('slider', { name: 'Speed' })).toHaveValue('60')
+    await expect(notice).toHaveText('Speed: 60%')
     const lights = async () =>
       (await (await page.request.get(origin + '/api/v1/robots')).json()).lights as string
     const colour = await lights()
     await press({ 12: 0, 5: 1 })
     await expect.poll(lights).toBe('#000000')
+    await expect(notice).toHaveText('CyberPi LEDs: Disabled')
+    for (const width of [1440, 375]) {
+      await fit(width)
+      await page.screenshot({ path: test.info().outputPath('notice-' + width + '.png') })
+    }
+    await fit(1440)
     await press({ 5: 0 })
     await page.waitForTimeout(80)
     await press({ 5: 1 })
     await expect.poll(lights).toBe(colour)
+    await expect(notice).toHaveText('CyberPi LEDs: Enabled')
+    // Also over a camera picture that fills the screen.
+    await page.locator('h1').click()
+    await page.evaluate(() => document.querySelector('.feed')!.requestFullscreen())
+    await press({ 5: 0, 12: 1 })
+    await expect(notice).toHaveText('Speed: 70%')
+    expect(await notice.evaluate((e) => e.matches(':popover-open'))).toBe(true)
+    await page.screenshot({ path: test.info().outputPath('notice-full.png') })
+    await press({ 12: 0, 13: 1 })
+    await expect(notice).toHaveText('Speed: 60%')
+    await press({ 13: 0 })
+    await page.evaluate(() => document.exitFullscreen())
+    // Without a camera there is no photo, and nothing claims so.
+    await press({ 5: 0, 2: 1 })
+    await expect(page.getByRole('alert')).toBeVisible()
+    await expect(notice).toHaveCount(0)
+    await press({ 2: 0 })
     await press({ 5: 0, 7: 1 })
     await expect(left).not.toHaveText('0%')
     await press({ 1: 1 })
     await expect(left).toHaveText('0%')
+    await expect(notice).toHaveText('Wheels stopped')
     await press({ 1: 0 })
     await page.waitForTimeout(200)
     await expect(left).toHaveText('0%')

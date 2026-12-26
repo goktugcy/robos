@@ -236,7 +236,7 @@ export function Feed({ s, pilot = false }: { s: State; pilot?: boolean }) {
               disabled={!active && !s.recording}
               title={t(s.recording ? 'finish' : 'record')}
               aria-label={t(s.recording ? 'finish' : 'record')}
-              onClick={() => record(!s.recording)}
+              onClick={() => void record(!s.recording)}
             >
               {s.recording ? (
                 <>

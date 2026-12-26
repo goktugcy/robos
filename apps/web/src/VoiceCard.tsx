@@ -36,7 +36,7 @@ export function VoiceToggles() {
             aria-pressed={on}
             disabled={!!why}
             title={why ? t(why) + (why === 'voiceBusy' ? ' ' + voice.talker : '') : undefined}
-            onClick={() => toggleVoice(which)}
+            onClick={() => void toggleVoice(which)}
           >
             <Icon size={16} />
             {t(which === 'talk' ? 'myMicrophone' : 'robotMicrophone')}

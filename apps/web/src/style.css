@@ -1028,6 +1028,30 @@ time {
   z-index: 200;
   box-shadow: 0 8px 30px #0007;
 }
+/* The browser would centre a popover on the page. */
+.toast[popover] {
+  top: auto;
+  right: auto;
+  margin: 0;
+  pointer-events: none;
+}
+.toast.done {
+  top: calc(var(--top, 60px) + 12px);
+  bottom: auto;
+  width: max-content;
+  max-width: 90%;
+  padding: 14px 22px;
+  background: #10302a;
+  border-color: #2b8a69;
+  color: #d9fbec;
+  font-size: 17px;
+  font-weight: 600;
+}
+.toast.done.off {
+  background: #1b2430;
+  border-color: #45566b;
+  color: #d5deea;
+}
 .auth,
 .loading {
   min-height: 100dvh;
@@ -3027,7 +3051,7 @@ header:has(.padPopover) .estop {
 .docked:has(.dockFold[aria-expanded='false']) article {
   padding-bottom: 140px;
 }
-body:has(.driveDock) .toast {
+body:has(.driveDock) .toast[popover] {
   top: calc(var(--top, 60px) + 12px);
   bottom: auto;
 }

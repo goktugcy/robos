@@ -428,6 +428,8 @@ photos|Photos|Fotoğraflar
 photoTake|Take a photo|Fotoğraf çek
 photosEmpty|No photos yet. Take one here, with the controller or through the assistant.|Henüz fotoğraf yok. Buradan, kumandayla ya da asistana söyleyerek çekebilirsiniz.
 photoDeleteConfirm|Delete this photo?|Bu fotoğraf silinsin mi?
+noticeStop|Wheels stopped|Tekerlekler durduruldu
+noticeNoLight|Saved, but the power mode keeps the lights off.|Kaydedildi ama güç modu ışıkları kapalı tutuyor.
 photoTaken|Photo taken|Fotoğraf çekildi
 photoDeleted|Photo deleted|Fotoğraf silindi
 chat|Conversation|Sohbet

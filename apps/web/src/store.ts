@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { Link, get, patch, request } from '@robos/sdk'
 import { recordingProfile, defaultRecording, samplePoint } from '@robos/protocol'
 import type { Change, Sample, State, User } from '@robos/protocol'
+import type { PadFunction } from './buttons'
 import { QueryClient } from '@tanstack/react-query'
 export const client = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
@@ -11,6 +12,8 @@ type Live = {
   state: State | null
   history: Sample[]
   error: string
+  // What a button of the controller has just done. `off` when it switched something off.
+  notice: { id: number; what: PadFunction; text: string; off: boolean } | null
   beats: number[]
   rtt: number[]
   online: boolean
@@ -20,15 +23,23 @@ export const useLive = create<Live>(() => ({
   user: { name: '', role: 'viewer' },
   history: [],
   error: '',
+  notice: null,
   beats: [],
   rtt: [],
   online: false,
 }))
-let timeout = 0
-export function warn(error: unknown) {
-  useLive.setState({ error: error instanceof Error ? error.message : String(error) })
+let timeout = 0,
+  notices = 0
+function show(change: Pick<Live, 'error' | 'notice'>, ms: number) {
+  useLive.setState(change)
   clearTimeout(timeout)
-  timeout = window.setTimeout(() => useLive.setState({ error: '' }), 4000)
+  timeout = window.setTimeout(() => useLive.setState({ error: '', notice: null }), ms)
+}
+export function warn(error: unknown) {
+  show({ error: error instanceof Error ? error.message : String(error), notice: null }, 4000)
+}
+export function notify(what: PadFunction, text: string, off = false) {
+  show({ error: '', notice: { id: ++notices, what, text, off } }, 2500)
 }
 export function attempt<T>(p: Promise<T>) {
   return p.catch((err) => {
@@ -87,15 +98,16 @@ export function manualProfile(bench = false) {
   }
 }
 export function record(start: boolean) {
-  void attempt(
-    request('/recordings', start ? { start, profile: manualProfile() } : { start }).then(() =>
-      client.invalidateQueries({ queryKey: ['/recordings'] }),
-    ),
+  return attempt(
+    request('/recordings', start ? { start, profile: manualProfile() } : { start }).then(() => {
+      void client.invalidateQueries({ queryKey: ['/recordings'] })
+      return true
+    }),
   )
 }
 export function emergency() {
   link.send('emergency')
-  void attempt(request('/control/emergency', {}))
+  return attempt(request('/control/emergency', {}))
 }
 export const timeOf = (ms: number) => new Date(ms).toTimeString().slice(0, 8)
 export const usable = (s: State) => s.online && !s.stale

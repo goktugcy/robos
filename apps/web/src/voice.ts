@@ -116,14 +116,17 @@ export function setVoice(change: { listen?: boolean; talk?: boolean }) {
     end()
     warn(error)
   })
+  return work
 }
 // The controller's buttons for the two. Nothing can be switched on without a robot that has sound,
 // or while another user speaks.
-export function toggleVoice(which: 'listen' | 'talk') {
+export async function toggleVoice(which: 'listen' | 'talk') {
   const on = useVoice.getState()[which]
   const missing = on ? null : voiceMissing(which)
   if (missing) warn(missing)
-  else setVoice({ [which]: !on })
+  else await setVoice({ [which]: !on })
+  // Whether it is on now, or null when that failed.
+  return useVoice.getState()[which] === on ? null : !on
 }
 // Why sound cannot be switched on now, or null.
 export function voiceMissing(which: 'listen' | 'talk') {
