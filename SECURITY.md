@@ -19,9 +19,9 @@ Only the main camera's frames go to the configured private worker, never those o
 
 ## Assistants
 
-An assistant can read the state, change lights, sound, screen and power mode, take photos, record, and drive in short steps while a driver has opened the permission. It cannot clear the emergency stop or touch pairing, accounts, rules or files. A model can misunderstand you or be misled by text in a picture or a message, so stay beside the robot while it may drive. Pictures reach a model only after an administrator allows it; questions, sensor values and object names always do, and a cloud model sends them to its provider. Anyone who can write to your Hermes Agent can use the robot's tools through it: keep its channels private.
+An assistant can read the state, change lights, sound, screen and power mode, take photos, record, and drive in short steps, also one after another by itself, while a driver has opened the permission. It cannot clear the emergency stop or touch pairing, accounts, rules or files. A model can misunderstand you or be misled by text in a picture or a message, so stay beside the robot while it may drive. Pictures reach a model only after an administrator allows it; questions, sensor values and object names always do, and a cloud model sends them to its provider. Anyone who can write to your Hermes Agent can use the robot's tools through it: keep its channels private.
 
-Hermes and the server hold a key of each other's. The server keeps Hermes's encrypted and only the digest of its own. /mcp takes that key and nothing else, refuses requests from web pages and opens no other route. The bridge container shares the host's network, holds no rights and passes only the fixed ports of these programs.
+Hermes and the server hold a key of each other's. The server keeps Hermes's encrypted and only the digest of its own. /mcp takes that key and nothing else, refuses requests from web pages and opens no other route. The bridge container shares the host's network, holds no rights and passes requests only to Hermes's ports and to programs that answer as a model server. To find those it asks each program on the host's loopback address, from port 1024 on, once for its front page and `/v1/models`. A server of the kind OpenAI API may itself pass messages on to a cloud.
 
 ## Device credentials and media
 

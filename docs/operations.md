@@ -55,15 +55,17 @@ When restoring a backup, keep the server isolated until you have reviewed and re
 
 ### Assistant
 
-**AI Assistant** lists what it finds on the server's computer: Hermes Agent on port 8642, Ollama on 11434, LM Studio on 1234, llama.cpp on 8080 and vLLM on 8000. Choose a model and switch the assistant on. A model has to be able to use tools to act; others only talk. Small models on a Raspberry Pi can take minutes. The panel ends an answer after five.
+**AI Assistant** lists what it finds on the server's computer: Hermes Agent on port 8642, and Ollama, LM Studio, llama.cpp, vLLM and other servers with OpenAI's interface on any port. On Linux it finds them by their answers, also in a container whose port is published on the host; on a Mac and on Windows only on their usual ports 11434, 1234, 8080 and 8000. A server has to be running and hold a model. Choose a model and switch the assistant on. A model has to be able to use tools to act; others only talk. Small models on a Raspberry Pi can take minutes. The panel ends an answer after five.
 
-With Compose on Linux the server reaches these programs through the `bridge` service, which the installer starts. In a checkout run `docker compose --profile assistant up -d`. `scripts/check-bridge.sh docker compose` checks it while nothing else uses port 11434.
+With Compose on Linux the server reaches these programs through the `bridge` service, which the installer starts. In a checkout run `docker compose --profile assistant up -d`. `scripts/check-bridge.sh docker compose` checks it while no Ollama runs.
 
 **Hermes Agent** answers with its own model and memory, and can use the robot from its terminal, Telegram and other channels too. Select **Connect Hermes** and run the command shown on the server as the user who runs Hermes. It switches on Hermes's local interface, trades keys with the panel, adds RobOS as an MCP server and restarts Hermes's gateway, all with `hermes config set`. Hermes's port has to be between 8642 and 8659 with Compose. The connection was tried with Hermes Agent 1.0.6 and a stand-in for its model. **Disconnect** makes the key useless at once; `hermes config unset mcp_servers.robos` removes the entry in Hermes.
 
 **May look at the camera picture** is off at first. With a cloud model, or Hermes using one, pictures then go to that provider; without it the model still gets your messages, the sensor values and the names of recognised objects.
 
-To let it drive, select **Start driving** and then 1, 5 or 15 minutes beside **Let the assistant drive**. Stay beside the robot and keep the tab visible. Any drive control, key or trigger takes over and ends the permission. See [the limits](architecture.md#boundaries). No assistant has driven the real robot yet.
+To let it drive, select **Start driving** and then 1, 5 or 15 minutes beside **Let the assistant drive**. Stay beside the robot and keep the tab visible. Any drive control, key or trigger takes over and ends the permission. See [the limits](architecture.md#boundaries).
+
+Ask in your own words: "drive around", "draw a square", "dance", "follow me", "find a cup and take its photo". The robot goes on by itself until it is done or the permission is up, turning away from what its distance sensor sees. It misses stairs, edges, thin chair legs and low things: block stairs and keep it on the floor. Finding and following need **Camera analysis** switched on, and following is slow. **End permission** or any drive control stops everything. How well a request is understood depends on the model; small local ones manage simple requests only. After an upgrade from 2026.12.5 restart Hermes once with `hermes gateway restart`, because it reads the list of tools at its start. No assistant has driven the real robot yet.
 
 ### Camera analysis
 

@@ -401,18 +401,20 @@ photoDeleteConfirm|Delete this photo?|Bu fotoğraf silinsin mi?
 photoTaken|Photo taken|Fotoğraf çekildi
 photoDeleted|Photo deleted|Fotoğraf silindi
 chat|Conversation|Sohbet
-chatEmpty|Ask about the robot or tell it what to do, for example: "How is the battery?", "Turn the lights red", "Take a photo".|Robotu sorun ya da ne yapacağını söyleyin. Örneğin: "Pil nasıl?", "Işıkları kırmızı yap", "Fotoğraf çek".
+chatEmpty|Ask about the robot or tell it what to do, for example: "How is the battery?", "Dance", "Follow me", "Find a cup and take its photo".|Robotu sorun ya da ne yapacağını söyleyin. Örneğin: "Pil nasıl?", "Dans et", "Beni takip et", "Bir bardak bul ve fotoğrafını çek".
 chatOff|Choose an assistant and switch it on.|Bir asistan seçip açın.
 chatBusy|Working|Çalışıyor
 chatStop|Stop|Durdur
 chatClear|Clear the conversation|Sohbeti temizle
 aiBusy|The assistant is still answering.|Asistan hâlâ yanıtlıyor.
 aiStopped|Stopped.|Durduruldu.
-aiSlow|No answer within five minutes. Try a smaller model.|Beş dakika içinde yanıt gelmedi. Daha küçük bir model deneyin.
+aiSlow|No answer in time. Try a smaller model.|Zamanında yanıt gelmedi. Daha küçük bir model deneyin.
 aiFailed|The assistant did not answer|Asistan yanıt vermedi
 aiFound|Assistants on the server|Sunucudaki asistanlar
 aiSearch|Search again|Yeniden ara
-aiNone|None found. RobOS looks for Hermes Agent, Ollama, LM Studio, llama.cpp and vLLM on the computer it runs on.|Bulunamadı. RobOS, çalıştığı bilgisayarda Hermes Agent, Ollama, LM Studio, llama.cpp ve vLLM arar.
+aiNone|None found. RobOS looks for Hermes Agent, Ollama, LM Studio, llama.cpp, vLLM and similar model servers on the computer it runs on. The server has to be running, not only installed.|Bulunamadı. RobOS, çalıştığı bilgisayarda Hermes Agent, Ollama, LM Studio, llama.cpp, vLLM ve benzeri model sunucularını arar. Sunucunun yalnızca kurulu değil, çalışıyor olması da gerekir.
+aiForwards|may pass your messages on to a cloud|mesajlarınızı buluta iletebilir
+aiNoModels|running, but without a model for conversations|çalışıyor ama içinde sohbet modeli yok
 aiGone|Not reachable now:|Şu an ulaşılamıyor:
 aiCloud|Cloud|Bulut
 aiNoTools|cannot use tools, only talks|araç kullanamaz, yalnızca konuşur
@@ -421,12 +423,24 @@ aiCan|It may read the sensors and what the camera analysis recognises, change li
 aiPictures|May look at the camera picture|Kamera görüntüsüne bakabilsin
 aiPicturesHelp|With a cloud model, and with Hermes if it uses one, the pictures then leave your home and go to that provider. Switched off, the assistant only gets the names of what the analysis recognises.|Bulut modelde (Hermes bulut model kullanıyorsa onda da) görüntüler evinizden çıkıp o sağlayıcıya gider. Kapalıyken asistan yalnızca analizin tanıdığı nesnelerin adını alır.
 aiDrive|Let the assistant drive|YZ sürüş izni
-aiDriveHelp|Short, slow movements only. The obstacle brake stays on, and touching any control ends the permission.|Yalnızca kısa ve yavaş hareketler. Engel freni açık kalır; herhangi bir kontrole dokunmanız izni bitirir.
+aiDriveHelp|Short, slow movements only, one after another during a task. The obstacle brake stays on, and touching any control ends the permission. The robot cannot see stairs or edges.|Yalnızca kısa ve yavaş hareketler; görevlerde art arda. Engel freni açık kalır; herhangi bir kontrole dokunmanız izni bitirir. Robot merdiveni ve kenarları göremez.
 aiMayDrive|The assistant may drive|YZ sürebilir
 aiDriving|The assistant is driving|YZ sürüyor
 aiDriveEnd|End permission|İzni bitir
 aiDriveHere|To let it drive, open the driving permission in the driving panel below.|Sürmesini istiyorsanız aşağıdaki sürüş panelinden YZ sürüş iznini açın.
 aiDriveHow|To let it drive, press Start driving, then open the driving permission for 1, 5 or 15 minutes. Keep this tab visible.|Sürmesini istiyorsanız önce Sürüşü başlat'a basın, sonra 1, 5 ya da 15 dakikalık YZ sürüş iznini açın. Bu sekme görünür kalmalı.
+aiTask_explore|The assistant is exploring|YZ dolaşıyor
+aiTask_approach|The assistant is on its way|YZ hedefe gidiyor
+aiTaskEnd|Finished|Bitti
+tool_explore|Exploring|Dolaşma
+tool_go_to|Going to|Hedefe gitme
+tool_follow|Following|Takip
+taskEnd_time|time is up|süre doldu
+taskEnd_stuck|found no way on|çıkış yolu bulamadı
+taskEnd_blind|no distance or camera analysis|mesafe ya da kamera analizi yok
+taskEnd_stopped|stopped|durduruldu
+taskEnd_reached|reached|ulaştı
+taskEnd_lost|not found|bulamadı
 aiDriveOn|Assistant may drive|YZ sürüş izni açıldı
 aiDriveOff|Assistant's driving permission ended|YZ sürüş izni bitti
 aiTool|Assistant|YZ asistanı

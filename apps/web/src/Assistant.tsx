@@ -17,6 +17,7 @@ import { Button } from '@robos/ui'
 import { get, request } from '@robos/sdk'
 import type { AiChoice, AiKind, AiStatus, ChatEntry, State } from '@robos/protocol'
 import i18n, { t } from './i18n'
+import { labelName } from './labels'
 import { attempt, client } from './store'
 
 const statusPath = '/ai/assistant',
@@ -27,6 +28,7 @@ const names: Record<AiKind, string> = {
   lmstudio: 'LM Studio',
   llamacpp: 'llama.cpp',
   vllm: 'vLLM',
+  openai: 'OpenAI API',
 }
 async function change(work: Promise<AiStatus>) {
   const status = await attempt(work)
@@ -39,17 +41,29 @@ const words = ['forward', 'back', 'left', 'right', 'red', 'green', 'blue', 'off'
 function Step({ text }: { text: string }) {
   const failed = text.endsWith(' ✗')
   const [tool, ...values] = (failed ? text.slice(0, -2) : text).split(' ')
+  // Reported by the server when the robot has finished something it went on with by itself.
+  if (tool === 'ended') {
+    const [task, meters, end] = values
+    return (
+      <p className="step">
+        <Check size={14} /> {t('aiTaskEnd')}: {t('tool_' + (task === 'explore' ? task : 'go_to'))} ·{' '}
+        {meters} m · {t('taskEnd_' + end)}
+      </p>
+    )
+  }
+  const target = tool === 'go_to' || tool === 'follow'
   const known = i18n.exists('tool_' + tool)
   return (
     <p className={'step' + (failed ? ' amber' : '')}>
       {failed ? '✗' : <Check size={14} />} {known ? t('tool_' + tool) : tool}{' '}
-      {values
+      {(target ? [labelName(values.join(' '))] : values)
         .map((v) =>
           v === 'true' ? t('toolStart') : v === 'false' ? t('toolFinish') : words.includes(v) ? t(v) : v,
         )
         .join(' ')}
       {tool === 'move' && ' cm'}
       {tool === 'turn' && '°'}
+      {tool === 'explore' && values.length > 0 && ' ' + t('minutes')}
     </p>
   )
 }
@@ -82,6 +96,11 @@ function Conversation({ s, status }: { s: State; status: AiStatus }) {
     if (box) box.scrollTop = box.scrollHeight
   }, [count, data?.busy])
   const refresh = () => client.invalidateQueries({ queryKey: [chatPath] })
+  // The end of a task is noted in the conversation at a time of its own.
+  const working = !!s.autopilot?.task
+  useEffect(() => {
+    if (!working) void client.invalidateQueries({ queryKey: [chatPath] })
+  }, [working])
   async function ask(e: FormEvent) {
     e.preventDefault()
     const question = text.trim()
@@ -249,7 +268,7 @@ function Setup({ status }: { status: AiStatus }) {
           {t('aiSearch')}
         </Button>
       </div>
-      {!options.length && <p>{t('aiNone')}</p>}
+      {!services.length && <p>{t('aiNone')}</p>}
       {!!options.length && (
         <div className="aiModels" role="radiogroup" aria-labelledby="assistants">
           {options.map((o) => (
@@ -266,6 +285,7 @@ function Setup({ status }: { status: AiStatus }) {
                 <small>
                   {o.kind !== 'hermes' && names[o.kind]}
                   {o.kind === 'hermes' && t(o.locked ? 'hermesLocked' : 'hermesModel')}
+                  {o.kind === 'openai' && ' · ' + t('aiForwards')}
                   {o.tools === false && ' · ' + t('aiNoTools')}
                 </small>
               </span>
@@ -279,6 +299,13 @@ function Setup({ status }: { status: AiStatus }) {
           ))}
         </div>
       )}
+      {services
+        .filter(({ models }) => !models.length)
+        .map(({ kind }) => (
+          <p key={kind} role="status">
+            {names[kind]}: {t('aiNoModels')}
+          </p>
+        ))}
       {choice.kind && !current && (
         <p className="amber" role="status">
           {t('aiGone')} {names[choice.kind]} {choice.model}

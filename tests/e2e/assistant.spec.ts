@@ -28,6 +28,7 @@ test('choosing an assistant, talking to it and letting it drive', async ({ page 
     if (last.role === 'tool')
       return send({ message: { content: last.content.includes('Not allowed') ? 'May I?' : 'Done.' } })
     if (last.content.includes('photo')) return tool('take_photo', {})
+    if (last.content.includes('around')) return tool('explore', {})
     return tool('move', { direction: 'forward', centimeters: 50 })
   }).listen(0, '127.0.0.1')
   await once(model, 'listening')
@@ -88,6 +89,15 @@ test('choosing an assistant, talking to it and letting it drive', async ({ page 
       })
     }
     await page.setViewportSize({ width: 1440, height: 900 })
+    // Exploring goes on after the answer, until the user ends it.
+    await say('Drive around')
+    await expect(log.locator('.say.assistant').last()).toHaveText('Done.')
+    await expect(dock.locator('.delegate')).toContainText('The assistant is exploring')
+    await expect.poll(() => robot!.motors[0]).toBeGreaterThan(0)
+    await dock.getByRole('button', { name: 'End permission' }).click()
+    await expect(log.locator('.step').last()).toHaveText(/Finished: Exploring · [\d.]+ m · stopped/)
+    await expect.poll(() => robot!.motors.join()).toBe('0,0')
+    await dock.getByRole('button', { name: '1 min', exact: true }).click()
     await say('Come here')
     await expect(dock.locator('.delegate')).toContainText('The assistant is driving')
     await expect.poll(() => robot!.motors[0]).toBeGreaterThan(0)

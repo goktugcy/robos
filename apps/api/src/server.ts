@@ -328,7 +328,14 @@ export async function createServer(
     log('emergency', 'critical')
     latchWork = latchWork.then(() => writeFile(latch, '1')).catch((err) => app.log.error(err))
   }
-  const autopilot = new Autopilot(robot)
+  const autopilot = new Autopilot(
+    robot,
+    ({ task, meters, end }) => {
+      log('aiTaskEnd', 'info', meters + ' m')
+      assistant?.note(['ended', task, meters, end].join(' '))
+    },
+    () => vision.read(),
+  )
   let assistant: Assistant | null = null
   const control = new Control(robot, snapshot, log, emergency, autopilot)
   const voice = new Voice(
@@ -786,6 +793,7 @@ export async function createServer(
     configure,
     play: playSound,
     perform: (code) => perform(code, 'aiAction'),
+    labels: async () => (await vision.worker())?.labels ?? [],
     done: (who, step) => {
       log('aiTool', 'info', who + ' · ' + step)
       assistant?.step(step)

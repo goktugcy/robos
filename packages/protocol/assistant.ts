@@ -2,7 +2,8 @@ import { z } from 'zod'
 
 // The assistants the server looks for on its own computer. Hermes Agent brings its own model and
 // uses the robot through RobOS's tools; the others only serve a model, which RobOS gives the tools.
-export const aiKinds = ['hermes', 'ollama', 'lmstudio', 'llamacpp', 'vllm'] as const
+// `openai` is any other server with OpenAI's interface.
+export const aiKinds = ['hermes', 'ollama', 'lmstudio', 'llamacpp', 'vllm', 'openai'] as const
 export type AiKind = (typeof aiKinds)[number]
 export type AiModel = {
   name: string
@@ -49,4 +50,13 @@ export type AiStatus = {
 export const permissionMinutes = [1, 5, 15] as const
 // The bounds of a single movement by the assistant.
 export const moveLimits = { forward: 50, back: 20, turn: 180 } as const
-export type Permission = { until: number; moving: boolean }
+// What the server goes on with by itself, as the assistant asked, out of such movements: driving
+// around, or going to something that the camera analysis recognises.
+export type Task = 'explore' | 'approach'
+export type Permission = { until: number; moving: boolean; task: Task | null }
+// How such a task went: the way driven forward, and why it ended.
+export type TaskResult = {
+  task: Task
+  meters: number
+  end: 'time' | 'stuck' | 'blind' | 'stopped' | 'reached' | 'lost'
+}

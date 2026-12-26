@@ -19,6 +19,7 @@ import {
   type ServerFrame,
   type State,
 } from '@robos/protocol'
+import { serverFinder } from '../../apps/api/src/listeners'
 import type { ToolResult } from '../../apps/api/src/tools'
 import { TestCamera } from '../camera'
 import { pairRobot, until, type TestRobot } from '../robot'
@@ -338,7 +339,7 @@ describe('the robot’s tools for Hermes', () => {
     const names = result.tools.map((t: { name: string }) => t.name)
     expect(names).toContain('move')
     // Nothing for the latch, pairing, accounts, rules or files.
-    expect(names).toHaveLength(11)
+    expect(names).toHaveLength(15)
     expect((await rpc('tools/list', {}, { authorization: 'Bearer ' + 'x'.repeat(43) })).status).toBe(401)
     expect((await rpc('tools/list', {}, { origin: 'https://page.invalid' })).status).toBe(403)
     expect((await raw('/mcp')).status).toBe(405)
@@ -379,7 +380,10 @@ describe('driving with the user’s permission', () => {
     for (const each of drivers) each.close()
     drivers.clear()
     robot.readings.distance = 120
-    await until(async () => (await state()).ready && !(await state()).owner)
+    await until(async () => {
+      const { ready, owner, distance } = await state()
+      return ready && !owner && distance === 120
+    })
   })
   const forward = (centimeters: number) => use('move', { direction: 'forward', centimeters })
   const running = () => until(async () => robot.motors[0] > 0)
@@ -455,6 +459,94 @@ describe('driving with the user’s permission', () => {
     expect((await state()).autopilot).toBeNull()
     if (way === 'emergency') await call('/control/reset', {})
   })
+  it('explores by itself, turns away from obstacles and ends with the driver', async () => {
+    expect((await use('explore')).text).toContain('Not allowed')
+    const pilot = await driver()
+    await pilot.take(5)
+    const start = robot.angles[0]
+    // The answer does not wait for the drive.
+    expect(await use('explore')).toMatchObject({
+      failed: false,
+      text: expect.stringContaining('5 minutes'),
+    })
+    expect((await state()).autopilot).toMatchObject({ task: 'explore' })
+    expect((await forward(10)).text).toContain('still at its task')
+    // More than one step of 50 cm, without another call.
+    await until(async () => robot.angles[0] - start > 1.2 * 360 * (50 / (6.4 * Math.PI)), 12000)
+    // Close to something, but not yet at the brake: it turns instead of driving on.
+    robot.readings.distance = (await state()).threshold + 5
+    await until(async () => robot.motors[0] * robot.motors[1] < 0)
+    robot.readings.distance = 120
+    await running()
+    expect(await pilot.send('drive')).toBe('ok')
+    expect((await state()).autopilot).toBeNull()
+    const status = JSON.parse((await use('get_status')).text)
+    expect(status).toMatchObject({ task: null, lastTask: { task: 'explore', end: 'stopped' } })
+    expect(status.lastTask.meters).toBeGreaterThan(0.4)
+    expect(texts(await call<Chat>('/ai/chat')).at(-1)).toMatch(/^step: ended explore .* stopped$/)
+    await still()
+  }, 25000)
+  it('carries out a list of steps, and drops the rest after a stop', async () => {
+    const square = [
+      { do: 'set_lights', color: '#00ff00' },
+      { do: 'move', direction: 'forward', centimeters: 5 },
+      { do: 'turn', direction: 'right', degrees: 90 },
+    ]
+    expect((await use('run_steps', { steps: square })).text).toMatch(/^Step 2 of 3, move: Not allowed/)
+    expect((await use('run_steps', { steps: [{ do: 'explore' }] })).failed).toBe(true)
+    const pilot = await driver()
+    await pilot.take(5)
+    expect(await use('run_steps', { steps: square, repeat: 2 })).toEqual({
+      failed: false,
+      text: 'All 6 steps done.',
+    })
+    expect((await state()).lights).toBe('#00ff00')
+    // Stopped while it waits, so nothing moves at that moment.
+    const list = use('run_steps', { steps: [{ do: 'wait', seconds: 3 }, square[1]] })
+    await new Promise((done) => setTimeout(done, 300))
+    await use('stop')
+    expect((await list).text).toContain('Step 2 of 2, move: stopped')
+    expect(robot.motors).toEqual([0, 0])
+  }, 20000)
+  it('waits for the end of a task, and goes to nothing without the camera analysis', async () => {
+    expect((await use('go_to', { object: 'cup' })).text).toContain('camera analysis')
+    const pilot = await driver()
+    await pilot.take(5)
+    await use('explore')
+    const waiting = use('wait', { seconds: 30 })
+    await running()
+    // The request to wait has to arrive first.
+    await new Promise((done) => setTimeout(done, 300))
+    await pilot.send('stop')
+    expect((await waiting).text).toContain('"end":"stopped"')
+    expect((await use('wait', { seconds: 0.2, until_sees: 'dog' })).text).toContain('did not see')
+  })
+  it('stops exploring on request, but keeps the permission', async () => {
+    const pilot = await driver()
+    await pilot.take(5)
+    await use('explore', { minutes: 1 })
+    await running()
+    await use('stop')
+    await still()
+    expect((await state()).autopilot).toMatchObject({ task: null, moving: false })
+    expect((await use('turn', { direction: 'left', degrees: 20 })).failed).toBe(false)
+  })
+  it('gives up when there is no way on', async () => {
+    const pilot = await driver()
+    await pilot.take(5)
+    robot.readings.distance = 12
+    await until(async () => (await state()).distance === 12)
+    await use('explore')
+    const before = robot.angles[0] + robot.angles[1]
+    await until(async () => !(await state()).autopilot?.task, 25000)
+    expect(JSON.parse((await use('get_status')).text).lastTask).toEqual({
+      task: 'explore',
+      meters: 0,
+      end: 'stuck',
+    })
+    // Never forward: only turns and a little back.
+    expect(robot.angles[0] + robot.angles[1]).toBeLessThan(before)
+  }, 30000)
   it('lets the panel’s stop button interrupt a movement', async () => {
     const pilot = await driver()
     await pilot.take(5)
@@ -467,6 +559,62 @@ describe('driving with the user’s permission', () => {
     await raw('/ai/chat/stop', {})
     await still()
   })
+})
+
+it('finds model servers on any port by their answers, and asks other programs once', async () => {
+  let others = 0
+  const listen = async (reply: (url: string) => string | number) => {
+    const server = http((req, res) => {
+      const answer = reply(req.url!)
+      if (typeof answer === 'number') res.writeHead(answer).end()
+      else res.end(answer)
+    }).listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    return server
+  }
+  const list = (owned_by: string) => (url: string) =>
+    url === '/v1/models' ? JSON.stringify({ object: 'list', data: [{ id: 'm', owned_by }] }) : 404
+  let loading = true
+  const servers = await Promise.all([
+    listen(() => (others++, 'A web page')),
+    listen((url) => (url === '/' ? 'Ollama is running' : 404)),
+    listen(list('llamacpp')),
+    listen(list('somebody')),
+    listen((url) => (loading ? 503 : list('vllm')(url))),
+  ])
+  const [web, ollamaPort, llama, other, vllm] = servers.map(
+    (server) => (server.address() as AddressInfo).port,
+  )
+  const row = (n: number, id: number, state = '0A', address = '0100007F') =>
+    `  0: ${address}:${n.toString(16).toUpperCase().padStart(4, '0')} 00000000:0000 ${state} 00000000:00000000 00:00000000 00000000 0 0 ${id} 1`
+  const rest = [row(web, 1), row(llama, 3), row(other, 4, '0A', '00000000'), row(vllm, 5)]
+  let rows = [...rest, row(ollamaPort, 2)]
+  const find = serverFinder(() => (rows.length ? ['  sl  local_address\n' + rows.join('\n')] : []))
+  expect(await Promise.all([find('ollama'), find('llamacpp'), find('openai')])).toEqual([
+    ollamaPort,
+    llama,
+    other,
+  ])
+  expect(await find('lmstudio')).toBeNull()
+  // A connection from such a port, or a server on another address only, is none here.
+  rows = [...rest, row(ollamaPort, 6, '01'), row(ollamaPort, 7, '0A', '1900A8C0')]
+  expect(await find('ollama')).toBeNull()
+  // Started again.
+  rows = [...rest, row(ollamaPort, 8)]
+  expect(await find('ollama')).toBe(ollamaPort)
+  // Asked for the front page and the models, once.
+  expect(others).toBe(2)
+  // One that was still loading is asked again after a minute.
+  loading = false
+  expect(await find('vllm')).toBeNull()
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 61000 })
+  expect(await find('vllm')).toBe(vllm)
+  vi.useRealTimers()
+  // Without Linux's tables only the usual ports are left.
+  rows = []
+  expect(await find('ollama')).toBe(11434)
+  expect(await find('openai')).toBeNull()
+  servers.forEach((server) => server.close())
 })
 
 it('keeps the connection over a restart, sealed, and forgets it on request', async () => {

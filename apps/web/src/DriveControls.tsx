@@ -182,7 +182,13 @@ export function Delegate({ s }: { s: State }) {
       <div className="delegate on" role="status">
         <Sparkles size={17} />
         <span>
-          {t(s.autopilot!.moving ? 'aiDriving' : 'aiMayDrive')}
+          {t(
+            s.autopilot!.task
+              ? 'aiTask_' + s.autopilot!.task
+              : s.autopilot!.moving
+                ? 'aiDriving'
+                : 'aiMayDrive',
+          )}
           <b className="mono">
             {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}
           </b>

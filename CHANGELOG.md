@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **The assistant carries out whole tasks.** From a free sentence it can drive around until the driving permission is up, find something the camera analysis recognises and drive up to it or follow it, and carry out lists of steps such as a square, a dance or a light show. It starts a task once and the server goes on in the same short slow steps, turning away from obstacles; before, every step waited for the model, so it gave up after one or two. Hermes Agent has to be restarted once to see the new tools. The robot cannot see stairs or edges.
+- **AI Assistant** finds Ollama, LM Studio, llama.cpp, vLLM and other servers with OpenAI's interface on any port of a Linux host, by their answers, also when Docker picked the port.
+
 - **AI Assistant** finds Hermes Agent, Ollama, LM Studio, llama.cpp and vLLM on the server's computer and lets the one you choose use the robot: read the sensors, lights, sound, screen, power mode, photos and recordings, with every step shown in the conversation. **Connect Hermes** gives Hermes Agent the same tools for its terminal, Telegram and other channels. The earlier question box with its confirm button and `OLLAMA_MODEL` are gone.
 - **Let the assistant drive** opens a permission for 1, 5 or 15 minutes while you are driving. It moves in short slow steps, and any drive control, the obstacle brake and the emergency stop end or interrupt it.
 - An assistant sees the camera picture only after you allow it.
