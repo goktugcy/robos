@@ -131,7 +131,8 @@ export class Autopilot {
     const moved = await this.begin({ direction, amount })
     if (this.trip !== trip) return null
     if (!moved || moved.end === 'cancelled') {
-      this.finishTrip('stopped')
+      // The permission can run out between two movements, before the next tick sees it.
+      this.finishTrip(this.until <= Date.now() ? 'time' : 'stopped')
       return null
     }
     if (direction === 'forward') trip.cm += moved.measured ?? (moved.end === 'done' ? amount : 0)

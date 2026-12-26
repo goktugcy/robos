@@ -21,6 +21,8 @@ test('choosing an assistant, talking to it and letting it drive', async ({ page 
     const send = (body: object) => res.end(JSON.stringify(body))
     if (req.url === '/api/tags')
       return send({ models: [{ name: 'small:4b' }, { name: 'big:cloud', remote_host: 'https://x' }] })
+    // On Linux the search for model servers asks this one too.
+    if (req.method !== 'POST') return res.writeHead(404).end()
     if (req.url === '/api/show') return send({ capabilities: ['completion', 'tools'] })
     const last = JSON.parse(raw).messages.at(-1)
     const tool = (name: string, args: object) =>

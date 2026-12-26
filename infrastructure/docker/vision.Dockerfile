@@ -11,8 +11,7 @@ ADD --chmod=755 --checksum=sha256:c5c2d13e59ae883e6af3b45daea64af4833a4951c92d11
   https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_s.onnx model/
 ADD --chmod=755 --checksum=sha256:427cc366d34e27ff7a03e2899b5e3671425c262ea2291f88bb942bc1cc70b0f7 \
   https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_tiny.onnx model/
-ADD --chmod=755 --checksum=sha256:577c03d505ec80f667ebf96ebd0cc4f6825c817ca1088ee348c48aaabd51bd92 \
-  https://raw.githubusercontent.com/Megvii-BaseDetection/YOLOX/0.1.1rc0/LICENSE model/
+COPY --chmod=755 services/ai/YOLOX-LICENSE model/LICENSE
 COPY services/ai/main.py services/ai/smoke.py services/ai/coco.txt ./
 USER 1000:1000
 ENV PATH=/worker/.venv/bin:$PATH

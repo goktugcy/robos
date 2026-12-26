@@ -53,6 +53,8 @@ const ollama = http(async (req, res) => {
         { name: 'nomic-embed-text:latest' },
       ],
     })
+  // On Linux the search for model servers asks this one too.
+  if (req.method !== 'POST') return res.writeHead(404).end()
   const body = await json(req)
   if (req.url === '/api/show')
     return send({ capabilities: body.model === 'talker:1b' ? ['completion'] : ['completion', 'tools'] })
