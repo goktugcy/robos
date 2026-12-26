@@ -18,13 +18,29 @@ function fromMulaw(byte) {
 
 // The user's microphone. Silence is not sent: the robot mutes its own microphone while it
 // plays, so the user could otherwise never hear it with their microphone on.
+// Two things make it clear on the robot's eight-bit speaker: a filter keeps out what 16 kHz cannot
+// carry, and speech is brought to nearly full level, because a quiet voice drowns in the noise.
 class Capture extends AudioWorkletProcessor {
+  // Input samples for each one sent, and the filter around it, for several fractions of a sample.
+  step = sampleRate / RATE
+  reach = Math.ceil(8 * Math.max(1, this.step))
+  filters = Array.from({ length: 33 }, (_, part) => {
+    const taps = Float32Array.from({ length: this.reach * 2 }, (_, i) => {
+      const x = i - this.reach + 1 - part / 32
+      const wave = (x / Math.max(1, this.step)) * 0.9 * Math.PI
+      return (
+        (wave ? Math.sin(wave) / wave : 1) * (0.5 + 0.5 * Math.cos((Math.PI * x) / (this.reach + 1)))
+      )
+    })
+    const sum = taps.reduce((a, b) => a + b)
+    return taps.map((tap) => tap / sum)
+  })
+  past = new Float32Array(this.reach * 2)
+  at = 0
   phase = 0
-  sum = 0
-  count = 0
-  block = new Uint8Array(BLOCK)
+  samples = new Float32Array(BLOCK)
   filled = 0
-  energy = 0
+  gain = 1
   // The blocks before speech starts, so that its first sound is not cut off.
   before = []
   open = 0
@@ -32,26 +48,43 @@ class Capture extends AudioWorkletProcessor {
   loudest = 0
   process([[input]]) {
     if (!input) return true
+    const { past } = this
     for (const value of input) {
-      this.sum += value
-      this.count++
-      this.phase += RATE / sampleRate
-      if (this.phase < 1) continue
-      this.phase -= 1
-      const sample = this.sum / this.count
-      this.sum = this.count = 0
-      this.energy += sample * sample
-      this.block[this.filled++] = toMulaw(sample)
-      if (this.filled === BLOCK) this.finish()
+      past[this.at] = value
+      this.at = (this.at + 1) % past.length
+      this.phase += 1
+      // Slower microphones, as of a Bluetooth headset, give several for one.
+      while (this.phase >= this.step) {
+        this.phase -= this.step
+        const taps = this.filters[Math.round(Math.max(0, 1 - Math.min(1, this.phase)) * 32)]
+        let sum = 0
+        for (let i = 0; i < taps.length; i++) sum += taps[i] * past[(this.at + i) % past.length]
+        this.samples[this.filled++] = sum
+        if (this.filled === BLOCK) this.finish()
+      }
     }
     return true
   }
   finish() {
-    const level = Math.sqrt(this.energy / BLOCK)
-    this.filled = this.energy = 0
+    let energy = 0,
+      peak = 0
+    for (const sample of this.samples) {
+      energy += sample * sample
+      peak = Math.max(peak, Math.abs(sample))
+    }
+    const level = Math.sqrt(energy / BLOCK)
+    this.filled = 0
     if (level > 0.01) this.open = 20
-    this.before.push(this.block)
-    this.block = new Uint8Array(BLOCK)
+    // Quickly down and slowly up, and only while somebody speaks, so pauses do not grow loud.
+    const most = 0.95 / Math.max(peak, 0.01)
+    const wanted = Math.min(8, Math.max(1, 0.25 / Math.max(level, 0.001)))
+    const start = Math.min(this.gain, most)
+    if (level > 0.01) this.gain += (wanted - this.gain) * (wanted < this.gain ? 0.5 : 0.08)
+    this.gain = Math.min(this.gain, most)
+    const block = new Uint8Array(BLOCK)
+    for (let i = 0; i < BLOCK; i++)
+      block[i] = toMulaw(this.samples[i] * (start + ((this.gain - start) * i) / BLOCK))
+    this.before.push(block)
     if (this.open) {
       this.open--
       for (const { buffer } of this.before.splice(0)) this.port.postMessage(buffer, [buffer])

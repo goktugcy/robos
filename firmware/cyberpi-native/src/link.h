@@ -26,8 +26,8 @@
 namespace robos {
 
 // The server takes the first number as the version of the link's features. The panel shows
-// robot31-rasta.1 as RobOS Rasta v1.
-constexpr const char *FIRMWARE = "robot31-rasta.1", *NAME = "RobOS Rasta v1";
+// robot31-rasta.2 as RobOS Rasta v2.
+constexpr const char *FIRMWARE = "robot31-rasta.2", *NAME = "RobOS Rasta v2";
 constexpr const char *CAPS = "light,loudness,battery,distance,line,orientation,acceleration,gyro,inputs,encoderAngles,encoderSpeeds";
 constexpr int SILENCE_MS = 3000, TELEMETRY_MS = 200, INFO_MS = 5000, POWER_MS = 2000;
 

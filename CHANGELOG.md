@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **RobOS Rasta v2** for the CyberPi clears up the voice on the robot's speaker, which was mostly crackle. The speaker now plays four times as many steps with its rounding noise moved above the voice, no longer swaps pairs of samples, and fades over gaps of a slow network. Install it once under **Robot connection** over USB. Measured on a computer: noise 23 dB lower for a quiet tone. Not heard on the robot yet.
+- Your voice is brought to an even, higher level before it is sent, also for a robot with Rasta v1.
+- **My microphone** and **Robot’s microphone** are beside the driving controls on every page and can be switched while driving, also with buttons of the controller of your choice under **Gamepad → Button functions**. Sound now stays on from page to page while you drive.
+- **Overview → Telemetry → All** shows every reading at once, live, each on its own scale.
+- **The assistant drives without stopping** when it explores, goes to something or follows it: faster in the open, slower and in a bend near obstacles, at up to half of the robot's speed. It follows by each new analysed picture and keeps the direction with the gyro in between, and the camera analysis runs at its highest rate meanwhile. A shake no longer counts as a collision; wheels that are driven but do not turn, or slip, do. Tried in a simulated room only, not on the real robot yet.
+
 - **The assistant carries out whole tasks.** From a free sentence it can drive around until the driving permission is up, find something the camera analysis recognises and drive up to it or follow it, and carry out lists of steps such as a square, a dance or a light show. It starts a task once and the server goes on in the same short slow steps, turning away from obstacles; before, every step waited for the model, so it gave up after one or two. Hermes Agent has to be restarted once to see the new tools. The robot cannot see stairs or edges.
 - **AI Assistant** finds Ollama, LM Studio, llama.cpp, vLLM and other servers with OpenAI's interface on any port of a Linux host, by their answers, also when Docker picked the port.
 

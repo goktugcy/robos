@@ -4,20 +4,88 @@ import type { Sample } from '@robos/protocol'
 import { ChartSpline } from 'lucide-react'
 import { t } from './i18n'
 import { timeOf } from './store'
+
+// Unit, colour and the room above and below the line.
 const options = {
-  distance: ['cm', '#28d1ef'],
-  latency: ['ms', '#a38bff'],
-  battery: ['%', '#35dba2'],
-  light: ['%', '#fbbf24'],
-  speed: ['m/s', '#38bdf8'],
+  distance: ['cm', '#28d1ef', 2],
+  latency: ['ms', '#a38bff', 2],
+  battery: ['%', '#35dba2', 2],
+  light: ['%', '#fbbf24', 2],
+  speed: ['m/s', '#38bdf8', 0.05],
+} as const
+type Name = keyof typeof options
+const names = Object.keys(options) as Name[]
+const short = (n: number) => Number(n.toFixed(2)).toString()
+
+// One reading over time. Small ones stand side by side, each on its own scale, and show the same
+// moment under the pointer.
+function Line({ name, data, small }: { name: Name; data: Sample[]; small?: boolean }) {
+  const [unit, color, room] = options[name]
+  if (data.every((row) => row[name] === null)) return <p className="plotEmpty">{t('noReadings')}</p>
+  return (
+    <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+      <AreaChart
+        data={data}
+        syncId="telemetry"
+        margin={
+          small
+            ? { left: -14, top: 6, right: 6, bottom: 0 }
+            : { left: -16, top: 12, right: 18, bottom: 0 }
+        }
+      >
+        <defs>
+          <linearGradient id={'fill-' + name} x1="0" y1="0" x2="0" y2="1">
+            <stop stopColor={color} stopOpacity=".23" />
+            <stop offset="100%" stopColor={color} stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        <CartesianGrid vertical={false} stroke="#28313d" strokeDasharray="4 4" />
+        <XAxis
+          dataKey="time"
+          type="number"
+          domain={['dataMin', 'dataMax']}
+          scale="time"
+          tickFormatter={timeOf}
+          minTickGap={42}
+          axisLine={false}
+          tickLine={false}
+          tickMargin={small ? 4 : 9}
+          height={small ? 20 : 30}
+        />
+        <YAxis
+          domain={[(least: number) => least - room, (most: number) => most + room]}
+          width={56}
+          tickCount={small ? 3 : 5}
+          tickFormatter={short}
+          tickLine={false}
+          axisLine={false}
+        />
+        <Tooltip
+          contentStyle={{ background: '#161d27', border: '1px solid #354050', borderRadius: 8 }}
+          labelFormatter={(n) => timeOf(Number(n))}
+        />
+        <Area
+          type="monotone"
+          dataKey={name}
+          unit={' ' + unit}
+          name={t(name)}
+          isAnimationActive={false}
+          stroke={color}
+          strokeWidth={2}
+          fill={'url(#fill-' + name + ')'}
+        />
+      </AreaChart>
+    </ResponsiveContainer>
+  )
 }
+
 export default function Plot({ samples }: { samples: Sample[] }) {
-  const [key, select] = useState<keyof typeof options>('distance'),
+  const [key, select] = useState<Name | 'all'>(() =>
+      localStorage.telemetry === 'all' ? 'all' : 'distance',
+    ),
     [period, set] = useState(60)
-  const [unit, color] = options[key]
   const now = samples.at(-1)?.time || Date.now()
   const data = samples.filter((row) => row.time > now - period * 1000)
-  const empty = data.every((row) => row[key] === null)
   return (
     <section className="panel plot">
       <div className="panelHead">
@@ -34,67 +102,50 @@ export default function Plot({ samples }: { samples: Sample[] }) {
         </select>
       </div>
       <div className="keys">
-        {Object.entries(options).map(([name, [u, c]]) => (
+        {(['all', ...names] as const).map((name) => (
           <button
             key={name}
             aria-pressed={key === name}
-            onClick={() => select(name as keyof typeof options)}
+            onClick={() => {
+              localStorage.telemetry = name
+              select(name)
+            }}
           >
-            <i style={{ background: c }} />
-            {t(name)}
-            {name === key ? ' (' + u + ')' : ''}
+            {name === 'all' ? (
+              t('allReadings')
+            ) : (
+              <>
+                <i style={{ background: options[name][1] }} />
+                {t(name)}
+                {name === key ? ' (' + options[name][0] + ')' : ''}
+              </>
+            )}
           </button>
         ))}
       </div>
-      <div style={{ height: 169 }}>
-        {empty ? (
-          <p className="plotEmpty">{t('noReadings')}</p>
-        ) : (
-          <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-            <AreaChart data={data} margin={{ left: -16, top: 12, right: 18, bottom: 0 }}>
-              <defs>
-                <linearGradient id="fill" x1="0" y1="0" x2="0" y2="1">
-                  <stop stopColor={color} stopOpacity=".23" />
-                  <stop offset="100%" stopColor={color} stopOpacity="0" />
-                </linearGradient>
-              </defs>
-              <CartesianGrid vertical={false} stroke="#28313d" strokeDasharray="4 4" />
-              <XAxis
-                dataKey="time"
-                type="number"
-                domain={['dataMin', 'dataMax']}
-                scale="time"
-                tickFormatter={timeOf}
-                minTickGap={42}
-                axisLine={false}
-                tickLine={false}
-                tickMargin={9}
-              />
-              <YAxis
-                domain={['dataMin - 2', 'dataMax + 2']}
-                width={56}
-                tickFormatter={(n) => Number(n.toFixed(2)).toString()}
-                tickLine={false}
-                axisLine={false}
-              />
-              <Tooltip
-                contentStyle={{ background: '#161d27', border: '1px solid #354050', borderRadius: 8 }}
-                labelFormatter={(n) => timeOf(Number(n))}
-              />
-              <Area
-                type="monotone"
-                dataKey={key}
-                unit={' ' + unit}
-                name={t(key)}
-                isAnimationActive={false}
-                stroke={color}
-                strokeWidth={2}
-                fill="url(#fill)"
-              />
-            </AreaChart>
-          </ResponsiveContainer>
-        )}
-      </div>
+      {key === 'all' ? (
+        <div className="plots">
+          {names.map((name) => {
+            const value = samples.at(-1)?.[name] ?? null
+            return (
+              <figure key={name}>
+                <figcaption>
+                  <i style={{ background: options[name][1] }} />
+                  {t(name)}
+                  <b className="mono">{value === null ? '—' : short(value) + ' ' + options[name][0]}</b>
+                </figcaption>
+                <div style={{ height: 96 }}>
+                  <Line name={name} data={data} small />
+                </div>
+              </figure>
+            )
+          })}
+        </div>
+      ) : (
+        <div style={{ height: 169 }}>
+          <Line name={key} data={data} />
+        </div>
+      )}
     </section>
   )
 }

@@ -2734,6 +2734,32 @@ header:has(.padPopover) .estop {
     padding-inline: 3px;
   }
 }
+.plots {
+  padding: 0 20px 6px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 14px 18px;
+}
+.plots figure {
+  margin: 0;
+  min-width: 0;
+}
+.plots figcaption {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.plots figcaption i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.plots figcaption b {
+  margin-left: auto;
+  color: var(--text);
+}
 .plotEmpty {
   height: 100%;
   display: grid;
@@ -2792,6 +2818,20 @@ header:has(.padPopover) .estop {
   grid-template-columns: max-content minmax(0, 1fr);
   align-items: center;
   gap: 10px 14px;
+}
+.voiceToggles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 10px;
+}
+.voiceToggles .btn {
+  min-width: 0;
+  min-height: 40px;
+  height: auto;
+  padding: 6px 8px;
+  font-size: 13px;
+  white-space: normal;
 }
 .loudness {
   height: 6px;

@@ -878,13 +878,10 @@ export async function createServer(
       void store.prune()
       recorder.cleanup(retention)
     }, 3600000),
-    setInterval(
-      () =>
-        void vision.tick(camera.online && settings.power.vision, () =>
-          camera.sample(vision.options.settings.fps),
-        ),
-      25,
-    ),
+    setInterval(() => {
+      vision.hurry = autopilot.permission?.task === 'approach'
+      void vision.tick(camera.online && settings.power.vision, () => camera.sample(vision.rate))
+    }, 25),
     setInterval(() => voice.update(), 1000),
     setInterval(keepRecording, 1000),
   ]

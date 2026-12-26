@@ -1,5 +1,6 @@
 import { request } from '@robos/sdk'
 import { lineLights } from '@robos/protocol'
+import { toggleVoice } from './voice'
 import { attempt, client, configure, emergency, record, useLive } from './store'
 
 // What a button of the controller can do. Gas and reverse follow how far it is pressed; the rest
@@ -20,6 +21,8 @@ export const padFunctions = [
   'lights',
   'eyes',
   'floor',
+  'talk',
+  'listen',
 ] as const
 export type PadFunction = (typeof padFunctions)[number]
 // The standard layout: × ○ □ △, L1 R1 L2 R2, and up and down on the directional pad.
@@ -68,6 +71,10 @@ export function press(wanted: PadFunction) {
     }
     case 'eyes':
       return void configure({ eyeLight: s.eyeLight ? 0 : 100 })
+    case 'talk':
+      return toggleVoice('talk')
+    case 'listen':
+      return toggleVoice('listen')
     case 'floor':
       return void configure({
         lineLight: lineLights[(lineLights.indexOf(s.lineLight) + 1) % lineLights.length],

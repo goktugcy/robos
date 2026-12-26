@@ -17,6 +17,7 @@
 #include "../src/frames.h"
 #include "../src/link.h"
 #include "../src/sounds.h"
+#include "../src/speaker.h"
 #include "../src/voice.h"
 
 using namespace robos;
@@ -138,6 +139,53 @@ static void self() {
   int worst = 0;
   for (int v = -32000; v <= 32000; v += 7) worst = std::max(worst, std::abs(fromMulaw(toMulaw(v)) - v) * 100 / (std::abs(v) + 200));
   check(worst <= 4 && toMulaw(0) == 0xff && fromMulaw(0xff) == 0, "mu-law there and back");
+
+  // A quiet tone as the ear gets it, without what lies above the voice. The old way, whole
+  // steps at 16 kHz, is the measure.
+  auto noise = [](bool better) {
+    Fine fine;
+    const double turn = 2 * 3.14159265358979 * 440 / 64000;
+    float smooth[4] = {};
+    double in = 0, quad = 0, all = 0, sum = 0;
+    const int count = 64000;
+    for (int i = -4000; i < count; i++) {
+      static uint8_t out[4];
+      if ((i & 3) == 0) {
+        float value = 0.03f * std::sin(turn * i);
+        if (better) fine.add(value, out);
+        else for (uint8_t &level : out) level = uint16_t(32768 + value * 32000) >> 8;
+      }
+      float v = (out[i & 3] - 128) / 127.0f;
+      for (float &stage : smooth) stage += (v - stage) * 0.35f, v = stage;
+      if (i < 0) continue;
+      in += v * std::sin(turn * i), quad += v * std::cos(turn * i), all += v * v, sum += v;
+    }
+    double mean = sum / count, tone = 2 * (in * in + quad * quad) / count;
+    return std::pair<double, double>(tone / count, (all - tone - mean * mean * count) / count);
+  };
+  auto [oldTone, oldNoise] = noise(false);
+  auto [newTone, newNoise] = noise(true);
+  double oldRatio = 10 * std::log10(oldTone / oldNoise), newRatio = 10 * std::log10(newTone / newNoise);
+  say(format("quiet tone over noise: %.1f dB before, %.1f dB now", oldRatio, newRatio));
+  check(newRatio > oldRatio + 10, "the speaker's rounding noise");
+  Fine still;
+  uint8_t levels[4];
+  for (int i = 0; i < 400; i++) still.add(i < 100 ? std::sin(i * 0.3f) : 0, levels);
+  check(levels[0] == 128 && levels[1] == 128 && levels[2] == 128 && levels[3] == 128, "silence rests");
+  for (int i = 0; i < 400; i++) still.add(i % 40 < 20 ? 1 : -1, levels), check(levels[0] > 0, "no overflow");
+
+  // A voice with a gap in it: no jump at either edge, and a new reserve before it goes on.
+  Joiner joiner;
+  float before = 0, jump = 0;
+  for (int i = 0; i < 1000; i++) {
+    float value = joiner.next(i < 300 || i > 600, i < 300 || i > 600 ? 0.8f : 0);
+    jump = std::max(jump, std::fabs(value - before)), before = value;
+    if (i == 500) check(value == 0, "silent in a gap");
+  }
+  check(jump < 0.02f && before == 0.8f, "no clicks at a gap");
+  check(!joiner.ready(900, 960) && joiner.ready(960, 960) && joiner.ready(10, 960), "a reserve first");
+  joiner.gap();
+  check(!joiner.ready(10, 960), "a new reserve after a gap");
 
   // RFC 7748, section 6.1.
   auto curve = [](const char *secret, const char *point) {

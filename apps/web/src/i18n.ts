@@ -220,6 +220,7 @@ separateDevices|Bench-01 groups one controller and one camera. Pairing never ena
 unpaired|Not paired|Eşleşmedi
 noRobot|No mBot2 is paired yet.|Henüz mBot2 eşleştirilmedi.
 noDevice|No device is paired yet. Pair the mBot2 to see its sensors.|Henüz eşleşmiş cihaz yok. Sensörleri görmek için mBot2’yi eşleştirin.
+allReadings|All|Tümü
 noReadings|No readings to show yet.|Henüz gösterilecek ölçüm yok.
 sourceType|Device type|Cihaz türü
 testCamera|Test camera|Test kamerası
@@ -393,6 +394,8 @@ pad_slower|Speed limit down|Hız sınırını azalt
 pad_lights|LEDs on or off|LED'leri aç / kapat
 pad_eyes|Eyes on or off|Gözleri aç / kapat
 pad_floor|Next floor light colour|Alt ışık rengini değiştir
+pad_talk|My microphone on or off|Mikrofonumu aç / kapat
+pad_listen|Robot's microphone on or off|Robotun mikrofonunu aç / kapat
 photo|Photo|Fotoğraf
 photos|Photos|Fotoğraflar
 photoTake|Take a photo|Fotoğraf çek
@@ -423,7 +426,7 @@ aiCan|It may read the sensors and what the camera analysis recognises, change li
 aiPictures|May look at the camera picture|Kamera görüntüsüne bakabilsin
 aiPicturesHelp|With a cloud model, and with Hermes if it uses one, the pictures then leave your home and go to that provider. Switched off, the assistant only gets the names of what the analysis recognises.|Bulut modelde (Hermes bulut model kullanıyorsa onda da) görüntüler evinizden çıkıp o sağlayıcıya gider. Kapalıyken asistan yalnızca analizin tanıdığı nesnelerin adını alır.
 aiDrive|Let the assistant drive|YZ sürüş izni
-aiDriveHelp|Short, slow movements only, one after another during a task. The obstacle brake stays on, and touching any control ends the permission. The robot cannot see stairs or edges.|Yalnızca kısa ve yavaş hareketler; görevlerde art arda. Engel freni açık kalır; herhangi bir kontrole dokunmanız izni bitirir. Robot merdiveni ve kenarları göremez.
+aiDriveHelp|At up to half of the robot's speed. It drives without stopping while it explores, goes to something or follows it. The obstacle brake stays on, and touching any control ends the permission. The robot cannot see stairs or edges.|En fazla robotun yarı hızında sürer. Gezerken, bir hedefe giderken ya da takip ederken durmadan ilerler. Engel freni açık kalır; herhangi bir kontrole dokunmanız izni bitirir. Robot merdiveni ve kenarları göremez.
 aiMayDrive|The assistant may drive|YZ sürebilir
 aiDriving|The assistant is driving|YZ sürüyor
 aiDriveEnd|End permission|İzni bitir
@@ -605,6 +608,7 @@ joinApprove|The codes match, pair|Kodlar aynı, eşleştir
 joinGone|This code is no longer valid. Compare the new one.|Bu kod artık geçerli değil. Yeni kodu karşılaştırın.
 voice|Two-way sound|Sesli iletişim
 listenRobot|Listen to the robot|Robotu dinle
+robotMicrophone|Robot’s microphone|Robotun mikrofonu
 myMicrophone|My microphone|Mikrofonum
 voiceHelp|Your voice plays on the robot's speaker. The robot's microphone pauses while it plays, and its screen shows when somebody listens. Nothing is recorded.|Sesiniz robotun hoparlöründen çıkar. O sırada robotun mikrofonu susar; dinleme açıkken bu, robotun ekranında yazar. Hiçbir ses kaydedilmez.
 voiceBusy|Speaking through the robot now:|Şu anda robottan konuşan:

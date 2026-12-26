@@ -45,7 +45,7 @@ const ends: Record<Moved['end'], string> = {
   done: 'Finished.',
   time: 'Stopped by the time limit before the requested amount.',
   obstacle: 'Stopped by the obstacle brake: something is in front of the robot.',
-  bump: 'Stopped because the robot felt a knock.',
+  stuck: 'Stopped because the wheels were driven but did not turn: something holds the robot.',
   cancelled: 'Stopped: the driver took over or the permission ended.',
 }
 
@@ -189,12 +189,12 @@ export function robotTools(host: Host) {
       ({ direction, degrees }, signal) => drive(direction, degrees, signal),
     ),
     explore: tool(
-      "Wander around by itself, for requests such as 'drive around', 'explore' or 'patrol'. Returns at once while the robot goes on: straight ahead in short slow steps, turning away from obstacles, until the time or the user's driving permission is up. Leave out minutes to use the whole permission. get_status, look, wait, lights, sound and photos work meanwhile, and stop ends it. It cannot see stairs or edges.",
+      "Wander around by itself, for requests such as 'drive around', 'explore' or 'patrol'. Returns at once while the robot goes on: driving without a pause, faster in the open and slower near things, bending away from obstacles, until the time or the user's driving permission is up. Leave out minutes to use the whole permission. get_status, look, wait, lights, sound and photos work meanwhile, and stop ends it. It cannot see stairs or edges.",
       z.object({ minutes: minutesInput }),
       async ({ minutes }) => begin(() => host.autopilot.explore(minutes), minutes),
     ),
     go_to: tool(
-      'Find something with the camera analysis, turn to it and drive up to it; with follow, keep following it. Returns at once while the robot goes on by itself; use wait for the end, and read lastTask in get_status: reached, lost, stuck, time. It searches all around first. object is an English name as the analysis uses it, such as person, dog, cat, cup, bottle, chair or sports ball.',
+      'Find something with the camera analysis, turn to it and drive up to it without stopping; with follow, keep following it. Returns at once while the robot goes on by itself; use wait for the end, and read lastTask in get_status: reached, lost, stuck, time. It searches all around first. object is an English name as the analysis uses it, such as person, dog, cat, cup, bottle, chair or sports ball.',
       z.object({
         object: z.string().trim().toLowerCase().min(1).max(60),
         follow: z.boolean().optional(),

@@ -51,7 +51,7 @@ Choose an analysis rate, a minimum confidence and optional comma-separated objec
 
 ## AI assistant
 
-**AI Assistant** finds Hermes Agent, Ollama, LM Studio, llama.cpp, vLLM and similar servers on the computer RobOS runs on. Choose one, switch it on and write to it: "How is the battery?", "Drive around", "Dance", "Follow me", "Find a cup and take its photo". Hermes can use the robot from its terminal, Telegram and other channels as well, after **Connect Hermes**. An assistant drives only while you let it, for 1, 5 or 15 minutes, in short slow steps, and any drive control takes over. It sees the camera picture only if you allow that. See [operations](docs/operations.md#assistant).
+**AI Assistant** finds Hermes Agent, Ollama, LM Studio, llama.cpp, vLLM and similar servers on the computer RobOS runs on. Choose one, switch it on and write to it: "How is the battery?", "Drive around", "Dance", "Follow me", "Find a cup and take its photo". Hermes can use the robot from its terminal, Telegram and other channels as well, after **Connect Hermes**. An assistant drives only while you let it, for 1, 5 or 15 minutes, at up to half of the robot's speed, and any drive control takes over. It sees the camera picture only if you allow that. See [operations](docs/operations.md#assistant).
 
 ## Automations
 

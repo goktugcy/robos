@@ -4,6 +4,7 @@ import { z } from 'zod'
 import {
   detectionLabel,
   visionModels,
+  visionRates,
   type Analysis,
   type Detection,
   type DetectionEvent,
@@ -102,6 +103,11 @@ export class Vision {
     private save: (items: DetectionEvent[]) => void,
     private frameReady: () => void = () => {},
   ) {}
+  // Analyse as often as can be, whatever is set: while the robot steers by what is seen.
+  hurry = false
+  get rate() {
+    return this.hurry ? Math.max(...visionRates) : this.options.settings.fps
+  }
   get enabled() {
     return this.options.enabled
   }
@@ -141,7 +147,7 @@ export class Vision {
     const time = Date.now()
     if (this.pending || time < this.next) return
     const controller = (this.pending = new AbortController())
-    const { classes, fps, confidence, model } = this.options.settings
+    const { classes, confidence, model } = this.options.settings
     try {
       const body = new Uint8Array(await capture())
       if (controller.signal.aborted) return
@@ -174,7 +180,7 @@ export class Vision {
       this.notice('person', objects.some(person), !!prev?.objects.some(person), time)
       this.result = { motion: frame.motion, model: frame.model, ms: frame.ms, objects, time }
       // Never without a pause, so a slow host analyses less often than was asked for.
-      this.next = time + Math.max(1000 / fps, Math.max(duration, frame.ms) * 1.25)
+      this.next = time + Math.max(1000 / this.rate, Math.max(duration, frame.ms) * 1.25)
       if (events.length) this.save(events)
       this.frameReady()
     } catch {

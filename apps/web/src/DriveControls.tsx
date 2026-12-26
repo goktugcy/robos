@@ -17,6 +17,7 @@ import { Button } from '@robos/ui'
 import { permissionMinutes, type State } from '@robos/protocol'
 import { halt, steer, touch, updateProfile, useDrive, type Axes } from './driver'
 import { Range } from './Range'
+import { VoiceToggles } from './VoiceCard'
 import { t } from './i18n'
 import { link, useLive } from './store'
 
@@ -256,6 +257,7 @@ export function DriveDock({ s }: { s: State }) {
           </dd>
         </div>
       </dl>
+      <VoiceToggles />
       <Delegate s={s} />
       {open && (
         <div className="dockBody">

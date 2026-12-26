@@ -7,7 +7,7 @@ import { NumberBox } from './Fields'
 import { updateProfile, useDrive } from './driver'
 import { t } from './i18n'
 import { configure, useLive } from './store'
-import { VoiceCard } from './VoiceCard'
+import { VoiceCard, VoiceToggles } from './VoiceCard'
 
 const GamepadCard = lazy(() => import('./GamepadCard'))
 export function Lines({ s }: { s: State }) {
@@ -51,6 +51,7 @@ export default function Pilot({ s }: { s: State }) {
           </div>
           <p className="amber">{t('realDriveWarning')}</p>
           <DrivePad s={s} />
+          {s.lease && <VoiceToggles />}
           <Delegate s={s} />
           <p>{t('keyboard')}</p>
           <SpeedControls />

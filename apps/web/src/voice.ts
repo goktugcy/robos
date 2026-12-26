@@ -1,6 +1,6 @@
 import { create } from 'zustand'
-import { voiceBlock, type VoiceState } from '@robos/protocol'
-import { warn } from './store'
+import { hasVoice, voiceBlock, type VoiceState } from '@robos/protocol'
+import { useLive, warn } from './store'
 
 type Store = {
   // What the user switched on here.
@@ -117,8 +117,30 @@ export function setVoice(change: { listen?: boolean; talk?: boolean }) {
     warn(error)
   })
 }
-// Sound stays on while a page with the voice card is open. Changing from one such page to
-// another takes a moment, so it ends a second after the last card has gone.
+// The controller's buttons for the two. Nothing can be switched on without a robot that has sound,
+// or while another user speaks.
+export function toggleVoice(which: 'listen' | 'talk') {
+  const on = useVoice.getState()[which]
+  const missing = on ? null : voiceMissing(which)
+  if (missing) warn(missing)
+  else setVoice({ [which]: !on })
+}
+// Why sound cannot be switched on now, or null.
+export function voiceMissing(which: 'listen' | 'talk') {
+  const { state: s, user } = useLive.getState()
+  // Browsers give the microphone and audio worklets only to secure pages.
+  if (!window.isSecureContext) return 'voiceNeedsHttps'
+  if (!s?.robot.online) return 'robotOffline'
+  if (!hasVoice(s.robot.firmware)) return 'voiceNeedsFirmware'
+  if (user.role === 'viewer') return 'denied'
+  if (which === 'listen') return null
+  if (!s.power.sound) return 'voicePower'
+  if (!s.volume) return 'voiceMuted'
+  return useVoice.getState().talker ? 'voiceBusy' : null
+}
+
+// Sound stays on while a page with the voice card is open, and everywhere while driving. Changing
+// from one such page to another takes a moment, so it ends a second after the last has gone.
 let cards = 0
 export function holdVoice() {
   cards++
