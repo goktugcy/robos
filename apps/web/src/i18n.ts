@@ -7,6 +7,33 @@ camera|Camera|Kamera
 recordings|Recordings|Kayıtlar
 assistant|AI Assistant|YZ Asistanı
 automations|Automations|Otomasyonlar
+map|Home map|Ev haritası
+mapEmpty|There is no map yet. Start mapping and drive the robot through the rooms.|Henüz harita yok. Haritalamayı başlatıp robotu odalarda gezdirin.
+mapRecording|mapping|haritalanıyor
+mapSearching|The robot does not know where on the map it is. Drive it to a place it has already seen, facing the same way as then.|Robot haritanın neresinde olduğunu bilmiyor. Daha önce gördüğü bir yere götürün ve aynı yöne baktırın.
+mapBlind|No place is recognised now, so the map drifts. It needs the camera, the analysis service and a power mode with camera analysis.|Şu an yer tanıma çalışmıyor, bu yüzden harita kayar. Kamera, analiz servisi ve kamera analizine izin veren bir güç modu gerekir.
+mapFull|The map is full. Erase it to begin a new one.|Harita doldu. Yenisine başlamak için silin.
+mapLost|There is no map yet, or the robot does not know where on it it is.|Henüz harita yok ya da robot haritadaki yerini bilmiyor.
+mapNoDrive|The robot cannot drive by itself now. Open the driving permission first, and wait until other tasks end.|Robot şu an kendi başına süremez. Önce YZ sürüş iznini açın ve varsa diğer görevin bitmesini bekleyin.
+mapSpots|Spots|Nokta
+mapRecognised|Places recognised again|Yeniden tanınan yer
+mapMaking|Mapping|Haritalama
+mapHow|The robot measures its way with its wheels and gyro and draws obstacles from the distance sensor. When the camera recognises a place, the map is set right. Drive slowly through every room with the lights on and return to where you began. Blurred walls and gaps are normal.|Robot yolunu tekerlekleri ve jiroskopuyla ölçer, engelleri mesafe sensöründen çizer. Kamera bir yeri yeniden tanıyınca harita düzelir. Işıklar açıkken her odayı yavaşça gezdirin ve başladığınız yere dönün. Duvarların dağınık ve boşluklu görünmesi normaldir.
+mapStart|Start mapping|Haritalamayı başlat
+mapGoOn|Continue mapping|Haritalamaya devam et
+mapStop|Stop mapping|Haritalamayı durdur
+mapRoam|Let it roam by itself|Kendi dolaşsın
+mapRoamHow|Drive it yourself, or open the assistant's driving permission to let it roam by itself. It cannot see stairs or edges.|Kendiniz sürün ya da kendi dolaşması için YZ sürüş iznini açın. Robot merdiveni ve kenarları göremez.
+mapPlaces|Rooms and places|Odalar ve yerler
+mapName|Name, such as Kitchen|Ad, örneğin Mutfak
+mapNameHere|Name this place|Buraya ad ver
+mapNoPlaces|Drive the robot into a room and give it a name.|Robotu bir odaya götürüp ad verin.
+mapRename|New name|Yeni ad
+mapClear|Erase the map|Haritayı sil
+mapClearConfirm|Erase the whole map with its places?|Tüm harita ve yerler silinsin mi?
+mapCleared|Home map erased|Ev haritası silindi
+tool_map_home|Home mapping|Ev haritalama
+tool_name_place|Named a place|Yere ad verdi
 sensors|Sensors|Sensörler
 lighting|Lighting|Aydınlatma
 audio|Audio|Ses

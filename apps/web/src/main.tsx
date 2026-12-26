@@ -5,6 +5,7 @@ import { QueryClientProvider, useQuery } from '@tanstack/react-query'
 import {
   Activity,
   LayoutGrid,
+  MapPinned,
   Gamepad2,
   UserRound,
   Video,
@@ -55,6 +56,7 @@ const groups = [
       overview: LayoutGrid,
       pilot: Gamepad2,
       camera: Video,
+      map: MapPinned,
       automations: Workflow,
       assistant: Sparkles,
     },

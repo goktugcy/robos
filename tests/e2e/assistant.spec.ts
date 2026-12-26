@@ -69,8 +69,9 @@ test('choosing an assistant, talking to it and letting it drive', async ({ page 
       await page.keyboard.press('Enter')
     }
     await say('Take a photo')
-    await expect(log.locator('.step')).toHaveText(/Took a photo/)
     await expect(log.locator('.say.assistant')).toHaveText('Done.')
+    await expect(log.getByRole('status')).toHaveCount(0)
+    await expect(log.locator('.step')).toHaveText(/Took a photo/)
     // Without the permission it cannot move.
     await say('Come here')
     await expect(log.locator('.step.amber')).toContainText('Drove Forward 50 cm')

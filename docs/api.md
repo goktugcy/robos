@@ -36,6 +36,9 @@ Use the same origin as the browser. All paths below are relative to `/api/v1`. S
 | GET or POST /photos | Newest first, at most 500. Pilot or admin take one; 503 camOffline |
 | GET or DELETE /photos/{id} | The JPEG, or admin deletion |
 | POST /ai/vision | Update camera analysis settings or enable status as admin with a configured worker |
+| GET or DELETE /map | The home map: `spots`, `recognised`, `lost`, `pose`, `area` with one character a square (`#` obstacle, space free, `.` unknown), `places` and `things`, in centimetres. DELETE erases it, admin only |
+| POST /map/record, /map/roam | Pilot or admin. `on` starts or ends mapping, 409 mapFull. `roam` lets the robot drive around inside the driving permission, 409 mapNoDrive without one |
+| POST /map/places, PUT or DELETE /map/places/{id} | Pilot or admin. `name` for the place where the robot is, 409 mapLost while that is unknown; renames or removes one |
 | GET or DELETE /ai/vision/history | Read detection events or clear all as admin |
 | GET /diagnostics | Node CPU, RSS, uptime, storage, quota and free space |
 | GET /robot/link | Admin. Whether the robot link listens, its port, the suggested LAN addresses, the name of the saved Wi-Fi `network` and `robotId` once paired, so the panel can build an updated program without pairing again. `firmware` names the CyberPi firmware this server can install, or null, and `join` is a robot asking to be paired over Wi-Fi: its `code`, `firmware` and whether button B was pressed (`confirmed`), or null |

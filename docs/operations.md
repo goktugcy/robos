@@ -69,6 +69,12 @@ Ask in your own words: "drive around", "draw a square", "dance", "follow me", "f
 
 ### Camera analysis
 
+### Home map
+
+Under **Home map** select **Start mapping**, then drive slowly through every room with the lights on, and come back to where you began. Or open the driving permission and select **Let it roam by itself**; stay with the robot, which cannot see stairs or edges. The camera must be connected, the analysis service must run, and eco mode pauses it. The camera analysis itself need not be on; with it, furniture appears on the map.
+
+**Places recognised again** should grow when the robot returns somewhere. Without that the map drifts by a few percent of the way. Plain walls, darkness and much faster driving prevent it, and so can quite different light. On photos of ten real rooms the service recognised all ten from 10 to 20 cm beside, seven of them in other light as well, and mistook none. After a restart the panel says that the robot does not know where it is; drive it to a place it has seen, facing the same way.
+
 The installer starts the camera analysis. In a checkout run `docker compose --profile ai up -d --build`. Then enable **Camera analysis** in AI Assistant, which also shows whether the service runs, its model and the milliseconds per picture. The image holds YOLOX Nano, Tiny and S, trained on the 80 classes in [coco.txt](../services/ai/coco.txt); the build downloads them from the official release and checks their SHA-256. **Fast**, **Balanced** and **Accurate** choose between them, and only the chosen one is in memory. The running service has no published port and downloads nothing. It takes every picture size of the camera and scales it to 416 × 416, or 640 × 640 for Accurate, which finds smaller things and takes about two and a half times as long as Balanced.
 
 ```sh

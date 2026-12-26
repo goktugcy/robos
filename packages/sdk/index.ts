@@ -1,5 +1,6 @@
 import {
   type AiStatus,
+  type HomeMap,
   type Chat,
   robotId,
   TTL,
@@ -45,6 +46,7 @@ export type Endpoints = {
   }
   '/ai/assistant': AiStatus
   '/ai/chat': Chat
+  '/map': HomeMap
   '/photos': { id: string; time: number }[]
 }
 export async function request<T = unknown>(

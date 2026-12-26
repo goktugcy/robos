@@ -33,13 +33,14 @@ const detections = sqliteTable('detections', {
   score: real(),
 })
 const samples = sqliteTable('samples', { time: integer().primaryKey(), value: text().notNull() })
+const mapViews = sqliteTable('map_views', { id: integer().primaryKey(), view: text().notNull() })
 export async function database(file: string) {
   const client = createClient({ url: pathToFileURL(file).href })
   await client.executeMultiple(
     'PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; ' +
       (await readFile(new URL('./migrations/001_core.sql', import.meta.url), 'utf8')),
   )
-  for (const name of ['002_devices', '003_detections', '004_real_devices']) {
+  for (const name of ['002_devices', '003_detections', '004_real_devices', '005_map']) {
     const applied = await client.execute({ sql: 'SELECT id FROM migrations WHERE id = ?', args: [name] })
     if (!applied.rows.length)
       await client.executeMultiple(
@@ -65,6 +66,11 @@ export async function database(file: string) {
     async unset(key: string) {
       await db.delete(settings).where(eq(settings.key, key))
     },
+    mapViews: () => db.select().from(mapViews).all(),
+    async saveMapView(id: number, view: string) {
+      await db.insert(mapViews).values({ id, view }).onConflictDoNothing()
+    },
+    clearMapViews: () => db.delete(mapViews).run(),
     async log(event: string, detail: string, level: string) {
       return (await db.insert(audit).values({ event, detail, level, time: Date.now() }).returning())[0]
     },

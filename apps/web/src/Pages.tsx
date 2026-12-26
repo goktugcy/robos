@@ -27,6 +27,7 @@ import { RobotLink } from './RobotLink'
 import { Clips } from './Library'
 import { Rules } from './Rules'
 import { AssistantPanels } from './Assistant'
+import { HomeMapPage } from './HomeMap'
 import { Photos } from './Photos'
 import { VisionPanel } from './VisionPanel'
 import { Power } from './Power'
@@ -288,6 +289,8 @@ export default function Pages(props: Props) {
       return <CameraPage s={s} admin={admin} />
     case 'assistant':
       return <AssistantPage admin={admin} s={s} />
+    case 'map':
+      return <HomeMapPage s={s} admin={admin} driver={user.role !== 'viewer'} />
     case 'automations':
       return <Rules admin={admin} />
     case 'diagnostics':

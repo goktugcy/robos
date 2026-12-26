@@ -19,6 +19,8 @@ Only the main camera's frames go to the configured private worker, never those o
 
 ## Assistants
 
+The home map shows the layout of the rooms to every account, viewers included. It stays on the server, with descriptions of picture corners but no pictures; an administrator can erase it. An assistant can read its place names and distances, and a cloud model then receives them.
+
 An assistant can read the state, change lights, sound, screen and power mode, take photos, record, and drive while a driver has opened the permission: in short steps, or without stopping, at up to half of the speed range, when it explores or follows something. It cannot clear the emergency stop or touch pairing, accounts, rules or files. A model can misunderstand you or be misled by text in a picture or a message, so stay beside the robot while it may drive. Pictures reach a model only after an administrator allows it; questions, sensor values and object names always do, and a cloud model sends them to its provider. Anyone who can write to your Hermes Agent can use the robot's tools through it: keep its channels private.
 
 Hermes and the server hold a key of each other's. The server keeps Hermes's encrypted and only the digest of its own. /mcp takes that key and nothing else, refuses requests from web pages and opens no other route. The bridge container shares the host's network, holds no rights and passes requests only to Hermes's ports and to programs that answer as a model server. To find those it asks each program on the host's loopback address, from port 1024 on, once for its front page and `/v1/models`. A server of the kind OpenAI API may itself pass messages on to a cloud.

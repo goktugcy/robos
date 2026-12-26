@@ -55,6 +55,8 @@ import { Control } from './control'
 import { Autopilot } from './autopilot'
 import { assistantRoutes } from './ai'
 import { Photos } from './photos'
+import { mapRoutes } from './map-routes'
+import { MapEyes, Mapper } from './map'
 import { robotTools } from './tools'
 import { bundledFirmware, firmwareRoutes } from './firmware'
 import { LinkCamera } from './camera'
@@ -337,6 +339,16 @@ export async function createServer(
     () => vision.read(),
   )
   let assistant: Assistant | null = null
+  const mapper = new Mapper(await store.get('homeMap', null))
+  const eyes = new MapEyes(mapper, vision, store)
+  let mapWrite = Promise.resolve()
+  function keepMap() {
+    if (!mapper.changed) return mapWrite
+    mapper.changed = false
+    return (mapWrite = mapWrite
+      .then(() => store.set('homeMap', mapper.kept))
+      .catch((err) => app.log.error(err)))
+  }
   const control = new Control(robot, snapshot, log, emergency, autopilot)
   const voice = new Voice(
     () => link,
@@ -784,7 +796,29 @@ export async function createServer(
     log('historyCleared', 'info', req.account.name)
     return { ok: true }
   })
+  const map = {
+    state: () => mapper.state(eyes.sees),
+    record: (on: boolean) => {
+      if (on && mapper.full) return false
+      mapper.recording = on
+      if (!on) void keepMap()
+      return true
+    },
+    name: (name: string) => mapper.name(name),
+  }
+  mapRoutes(app, {
+    ...map,
+    roam: () => autopilot.explore(),
+    rename: (id, name) => mapper.rename(id, name),
+    clear: async (user) => {
+      await eyes.clear()
+      await keepMap()
+      log('mapCleared', 'info', user)
+    },
+    keep: keepMap,
+  })
   const tools = robotTools({
+    map,
     state: snapshot,
     autopilot,
     pictures: () => !!assistant?.choice.pictures,
@@ -834,6 +868,7 @@ export async function createServer(
   }
   let warning = '',
     obstacle = false,
+    mapped = 0,
     charge: Charge | null = null
   const timers = [
     setInterval(() => control.tick(Date.now()), 25),
@@ -882,6 +917,26 @@ export async function createServer(
       vision.hurry = autopilot.permission?.task === 'approach'
       void vision.tick(camera.online && settings.power.vision, () => camera.sample(vision.rate))
     }, 25),
+    setInterval(() => {
+      const latest = robot.latest()
+      if (latest && latest.time !== mapped) {
+        mapped = latest.time
+        const { encoderAngles: angles, orientation, distance } = latest.readings
+        const { time, motors } = latest
+        mapper.report({ time, angles, motors, heading: orientation?.[2], distance })
+      }
+      // Following needs every picture the analysis can take.
+      if (autopilot.permission?.task === 'approach') return
+      void eyes.tick(
+        async () => {
+          if (!camera.online || !settings.power.vision) throw Error('camera')
+          const jpeg = await camera.sample(Math.max(4, vision.rate))
+          return { jpeg, time: camera.taken ?? Date.now() }
+        },
+        () => vision.read()?.objects ?? [],
+      )
+    }, 25),
+    setInterval(() => void keepMap(), 15000),
     setInterval(() => voice.update(), 1000),
     setInterval(keepRecording, 1000),
   ]
@@ -926,6 +981,7 @@ export async function createServer(
     await recorder.stop()
     await visionWrite
     await historyWrite
+    await keepMap()
     await latchWork
   })
   app.addHook('onClose', async () => store.close())

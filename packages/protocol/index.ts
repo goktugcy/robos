@@ -4,6 +4,7 @@ import { modes, powerProfile, type Mode, type PowerProfile, type EffectivePower 
 export * from './power'
 export * from './vision'
 export * from './assistant'
+export * from './map'
 import { permissionMinutes, type Permission } from './assistant'
 import { detectionLabel, type Analysis } from './vision'
 import type { CameraStatus, Hardware, RobotStatus } from './devices'

@@ -341,7 +341,7 @@ describe('the robot’s tools for Hermes', () => {
     const names = result.tools.map((t: { name: string }) => t.name)
     expect(names).toContain('move')
     // Nothing for the latch, pairing, accounts, rules or files.
-    expect(names).toHaveLength(15)
+    expect(names).toHaveLength(18)
     expect((await rpc('tools/list', {}, { authorization: 'Bearer ' + 'x'.repeat(43) })).status).toBe(401)
     expect((await rpc('tools/list', {}, { origin: 'https://page.invalid' })).status).toBe(403)
     expect((await raw('/mcp')).status).toBe(405)
@@ -488,6 +488,30 @@ describe('driving with the user’s permission', () => {
     expect(texts(await call<Chat>('/ai/chat')).at(-1)).toMatch(/^step: ended explore .* stopped$/)
     await still()
   }, 25000)
+  it('maps the home, and drives for it only with the permission', async () => {
+    const read = async () => JSON.parse((await use('get_map')).text)
+    expect(await read()).toMatchObject({ exists: false, mapping: false, places: [] })
+    expect((await use('name_place', { name: 'Kitchen' })).failed).toBe(true)
+    // The map is switched on all the same: the user can drive.
+    expect(await use('map_home', { on: true, drive: true })).toMatchObject({
+      failed: true,
+      text: expect.stringMatching(/^Mapping is on.*Not allowed/),
+    })
+    await until(async () => (await read()).exists)
+    const pilot = await driver()
+    await pilot.take(1)
+    expect((await use('map_home', { on: true, drive: true })).failed).toBe(false)
+    expect((await state()).autopilot).toMatchObject({ task: 'explore' })
+    await running()
+    await use('stop')
+    await still()
+    expect((await use('name_place', { name: 'Kitchen' })).failed).toBe(false)
+    expect((await read()).places).toMatchObject([
+      { name: 'Kitchen', meters: expect.any(Number), degreesToTheRight: expect.any(Number) },
+    ])
+    expect((await use('map_home', { on: false })).failed).toBe(false)
+    expect(await read()).toMatchObject({ exists: true, mapping: false })
+  })
   it('carries out a list of steps, and drops the rest after a stop', async () => {
     const square = [
       { do: 'set_lights', color: '#00ff00' },

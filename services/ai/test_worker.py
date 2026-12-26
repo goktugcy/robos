@@ -110,3 +110,50 @@ def test_yolox_grid_and_scale(monkeypatch, size):
     assert center == pytest.approx((168 / 416, 84 / 416 * width / height), abs=0.005)
     assert (found["w"], found["h"]) == pytest.approx((64 / 416, 32 / 416 * width / height), abs=0.005)
     assert main.detect(np.zeros((height, width, 3), dtype=np.uint8), 0.75) == []
+
+
+def room(shift=0, scale=1.0, seed=1):
+    """A made-up wall full of things, seen from a little beside or nearer."""
+    rng = np.random.default_rng(seed)
+    wall = np.full((900, 1600, 3), 200, dtype=np.uint8)
+    for _ in range(160):
+        x, y = int(rng.integers(0, 1500)), int(rng.integers(0, 850))
+        w, h = (int(v) for v in rng.integers(15, 110, 2))
+        cv2.rectangle(wall, (x, y), (x + w, y + h), rng.integers(0, 255, 3).tolist(), -1)
+    w, h = 640 / scale, 480 / scale
+    x, y = 800 - w / 2 + shift, 450 - h / 2
+    corners = np.float32([[x, y], [x + w, y], [x, y + h]])
+    move = cv2.getAffineTransform(corners, np.float32([[0, 0], [640, 0], [0, 480]]))
+    noise = rng.normal(0, 4, (480, 640, 3))
+    seen = np.clip(cv2.warpAffine(wall, move, (640, 480)) + noise, 0, 255).astype(np.uint8)
+    return cv2.imencode(".jpg", seen)[1].tobytes()
+
+
+def test_knows_a_view_again(monkeypatch):
+    monkeypatch.setenv("VISION_SECRET", "k" * 32)
+    monkeypatch.delenv("VISION_SECRET_FILE", raising=False)
+    monkeypatch.setattr(main, "views", {})
+    client = TestClient(main.app)
+    head = {"Authorization": "Bearer " + "k" * 32}
+    look = lambda content, query="": client.post("/view" + query, headers=head, content=content).json()
+    assert client.post("/view", content=room()).status_code == 403
+    assert client.put("/views", json={}).status_code == 403
+    first, other = look(room()), look(room(seed=2))
+    assert first["matches"] == [] and first["corners"] > 200
+    assert client.put("/views", headers=head, json={"7": first["view"], "8": other["view"]}).json() == {"known": 2}
+    [same] = look(room())["matches"]
+    assert same["id"] == 7 and abs(same["turn"]) < 1 and same["scale"] == pytest.approx(1, abs=0.02)
+    # Turned to the right, things move to the left.
+    [right] = look(room(shift=100))["matches"]
+    assert right["id"] == 7 and 10 < right["turn"] < 18
+    [left] = look(room(shift=-100))["matches"]
+    assert -18 < left["turn"] < -10
+    [nearer] = look(room(scale=1.2))["matches"]
+    assert nearer["scale"] == pytest.approx(1.2, abs=0.05)
+    # Another place, an empty wall and views left out are not taken for it.
+    assert look(room(seed=3))["matches"] == []
+    assert look(picture(120, 640, 480))["matches"] == []
+    assert look(room(), "?near=8")["matches"] == []
+    assert client.post("/view?near=a", headers=head, content=room()).status_code == 400
+    assert client.put("/views", headers=head, json={"9": "AAAA"}).status_code == 400
+    assert client.put("/views?fresh=true", headers=head, json={}).json() == {"known": 0}

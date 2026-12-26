@@ -1,9 +1,11 @@
 import {
   moveLimits,
+  placeName,
   robotSounds,
   sensorView,
   type Action,
   type Change,
+  type HomeMap,
   type RobotSound,
   type State,
 } from '@robos/protocol'
@@ -25,6 +27,11 @@ type Host = {
   perform: (action: Action) => boolean
   // What the camera analysis can recognise.
   labels: () => Promise<string[]>
+  map: {
+    state: () => HomeMap
+    record: (on: boolean) => boolean
+    name: (name: string) => number | null
+  }
   // Every use of a tool that does something, for the activity log and the chat.
   done: (who: string, step: string) => void
 }
@@ -211,6 +218,53 @@ export function robotTools(host: Host) {
         return begin(() => host.autopilot.approach(object, follow, minutes), minutes)
       },
     ),
+    map_home: tool(
+      'Make or extend the map of the home, for requests such as "map the house" or "learn the rooms". Switches the map on, and with drive also wanders around by itself like explore, which needs the driving permission. The robot also maps while the user drives it, which reaches every room sooner: say so. on: false stops mapping; the map stays.',
+      z.object({ on: z.boolean(), drive: z.boolean().optional(), minutes: minutesInput }),
+      async ({ on, drive = false, minutes }) => {
+        if (!host.map.record(on)) return refusal('The map is full. The user can clear it in the panel.')
+        if (!on) return 'Mapping ended. The map stays.'
+        const { lost } = host.map.state()
+        const note = lost
+          ? 'Mapping is on, but the robot does not know yet where on the old map it is: it finds out at a place it has seen. '
+          : 'Mapping is on. '
+        if (!drive) return note
+        const started = begin(() => host.autopilot.explore(minutes), minutes)
+        return typeof started === 'string'
+          ? note + started
+          : refusal(note + started.content.map((c) => (c.type === 'text' ? c.text : '')).join(' '))
+      },
+    ),
+    get_map: tool(
+      'Read the map of the home: named places and furniture, with how far and in which direction from the robot they are in a straight line, through walls too. The robot cannot drive to a place on the map by itself yet: say so when asked, and offer explore or go_to instead.',
+      z.object({}),
+      async () => {
+        const { pose, places, things, recording, lost, spots } = host.map.state()
+        const where = ({ x, y }: { x: number; y: number }) => {
+          if (!pose) return {}
+          const angle = (Math.atan2(y - pose.y, x - pose.x) * 180) / Math.PI - pose.heading
+          return {
+            meters: Math.round(Math.hypot(x - pose.x, y - pose.y) / 10) / 10,
+            degreesToTheRight: Math.round(((((angle + 180) % 360) + 360) % 360) - 180),
+          }
+        }
+        return JSON.stringify({
+          exists: spots > 0,
+          mapping: recording,
+          robotKnowsWhereItIs: !lost && !!pose,
+          places: places.map((p) => ({ name: p.name, ...where(p) })),
+          furnitureSeenFrom: things.map((p) => ({ what: p.label, ...where(p) })),
+        })
+      },
+    ),
+    name_place: tool(
+      'Give the place where the robot stands now a name on the map, when the user says what it is, such as "this is the kitchen". Never guess a name.',
+      z.object({ name: placeName }),
+      async ({ name }) =>
+        host.map.name(name) === null
+          ? refusal('There is no map yet, or the robot does not know where on it it is.')
+          : 'Named.',
+    ),
     run_steps: tool(
       'Carry out a list of steps in order with one call: for figures such as a square, dances, light shows and routines. Each step names a tool in `do` and has its arguments beside it. Movements need the driving permission and keep their limits, so split longer ways. Returns when all is done; a movement that fails ends the list.',
       z.object({
@@ -316,7 +370,7 @@ export function robotTools(host: Host) {
     ),
   }
   // The steps of a list are noted one by one.
-  const silent = ['get_status', 'stop', 'wait', 'run_steps']
+  const silent = ['get_status', 'get_map', 'stop', 'wait', 'run_steps']
   async function call(
     who: string,
     name: string,
@@ -330,7 +384,9 @@ export function robotTools(host: Host) {
     const result = await found.run(input.data as never, signal, who)
     const answer = typeof result === 'string' ? text(result) : result
     const { follow, ...rest } = input.data
-    const values = (name === 'go_to' ? [rest.object] : Object.values(rest)).join(' ')
+    const values = (
+      name === 'go_to' ? [rest.object] : name === 'map_home' ? [rest.on] : Object.values(rest)
+    ).join(' ')
     if (!silent.includes(name))
       host.done(
         who,

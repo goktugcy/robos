@@ -93,6 +93,9 @@ export class LinkCamera implements CameraAdapter {
   get online() {
     return this.connected && !!this.latest && Date.now() - this.latest.time < freshMs
   }
+  get taken() {
+    return this.latest?.time
+  }
   attach(socket: Socket, firmware: string) {
     this.socket?.destroy()
     this.socket = socket

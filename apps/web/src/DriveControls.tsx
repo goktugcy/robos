@@ -1,5 +1,5 @@
 import { useEffect, useState, type PointerEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import {
   ArrowDown,
   ArrowLeft,
@@ -168,6 +168,7 @@ export function SpeedControls() {
 // control ends it, so the button to end it only stops the wheels.
 export function Delegate({ s }: { s: State }) {
   const until = s.autopilot?.until
+  const mapping = useLocation().pathname === '/map'
   const [now, set] = useState(Date.now)
   useEffect(() => {
     if (!until) return
@@ -175,7 +176,8 @@ export function Delegate({ s }: { s: State }) {
     const timer = setInterval(() => set(Date.now()), 1000)
     return () => clearInterval(timer)
   }, [until])
-  if (!s.lease || (!s.assistant && !until)) return null
+  // The map lets the robot roam by itself under the same permission, also without an assistant.
+  if (!s.lease || (!s.assistant && !until && !mapping)) return null
   if (until) {
     // The server's clock ends the permission; the browser's may differ from it.
     const left = Math.max(0, Math.round((until - now) / 1000))
