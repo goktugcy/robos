@@ -39,6 +39,7 @@ Use the same origin as the browser. All paths below are relative to `/api/v1`. S
 | GET or DELETE /map | The home map: `spots`, `recognised`, `lost`, `pose`, `area` with one character a square (`#` obstacle, space free, `.` unknown), `places` and `things`, in centimetres. DELETE erases it, admin only |
 | POST /map/record, /map/roam | Pilot or admin. `on` starts or ends mapping, 409 mapFull. `roam` lets the robot drive around inside the driving permission, 409 mapNoDrive without one |
 | POST /map/places, PUT or DELETE /map/places/{id} | Pilot or admin. `name` for the place where the robot is, 409 mapLost while that is unknown; renames or removes one |
+| POST or DELETE /ai/vision/wide | Admin. Download the wide model with `{"accept": true}`, which accepts its [terms](../NOTICE.md#the-wide-model), or delete it. DELETE is 409 during the download |
 | GET or DELETE /ai/vision/history | Read detection events or clear all as admin |
 | GET /diagnostics | Node CPU, RSS, uptime, storage, quota and free space |
 | GET /robot/link | Admin. Whether the robot link listens, its port, the suggested LAN addresses, the name of the saved Wi-Fi `network` and `robotId` once paired, so the panel can build an updated program without pairing again. `firmware` names the CyberPi firmware this server can install, or null, and `join` is a robot asking to be paired over Wi-Fi: its `code`, `firmware` and whether button B was pressed (`confirmed`), or null |
@@ -76,7 +77,7 @@ POST /automations replaces the complete list. GET /automations returns that list
 
 ## Camera analysis
 
-GET /ai returns `vision` for worker configuration, `worker` with the running worker's `model` name and `labels` (null while it does not answer; `model` is null for motion only), `analyze` for the saved switch and `settings` for the current filter. POST /ai/vision accepts either or both fields in this example. Supply all three settings when changing the filter.
+GET /ai returns `vision` for worker configuration, `worker` with the running worker's `model` name and `labels` (null while it does not answer; `model` is null for motion only), `analyze` for the saved switch `settings` for the current filter and `wide` with the `state` of the wide model, `none`, `loading`, `ready` or `failed`, and the `percent` while it loads. POST /ai/vision accepts either or both fields in this example. Supply all three settings when changing the filter.
 
 ```json
 {
@@ -85,7 +86,7 @@ GET /ai returns `vision` for worker configuration, `worker` with the running wor
 }
 ```
 
-The [schema](../packages/protocol/vision.ts) allows the models `fast`, `balanced` and `accurate`, 0.5, 1, 2, 4 or 8 FPS and confidence from 0.1 to 1. The worker's `models` lists those it holds; a detector of your own replaces them. Use up to 32 case-insensitive labels, each 1–60 characters without commas or control characters. Defaults are balanced, 4 FPS, 0.45 and an empty list for all classes. Select `trigger: "object"`, `label: "cup"` and `value: 0` in an automation to respond when the filtered class first appears. Motion detection is independent of the class filter.
+The [schema](../packages/protocol/vision.ts) allows the models `fast`, `balanced`, `accurate` and `wide` (409 wideMissing before its download), 0.5, 1, 2, 4 or 8 FPS and confidence from 0.1 to 1. The worker's `models` lists those it can use; a detector of your own replaces them. Use up to 32 case-insensitive labels, each 1–60 characters without commas or control characters. Defaults are balanced, 4 FPS, 0.45 and an empty list for all classes. Select `trigger: "object"`, `label: "cup"` and `value: 0` in an automation to respond when the filtered class first appears. Motion detection is independent of the class filter.
 
 GET /robots and WebSocket updates contain a nullable `hardware` object for the real sensor source: the paired mBot2 (`source: "mbot2"`), otherwise a real CyberPi attached to the bench controller slot (`source: "cyberpi"`). It holds `online`, `lastSeen`, `capabilities` and the current `readings`, which are empty once stale. Clients choose values through `sensorView` in the [protocol package](../packages/protocol/sensors.ts). GET /sensors rows from a real source carry its `source` marker, null speed and signal, and for the mBot2 the link round trip as latency. GET /power/history battery points carry the same marker.
 

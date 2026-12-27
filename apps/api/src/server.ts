@@ -64,6 +64,7 @@ import { Voice } from './voice'
 import { deviceGateway } from './devices'
 import type { Assistant } from './assistant'
 import { Vision } from './vision'
+import { WideModel, wideRoutes, wideSource } from './wide'
 import { Rules, savedRules } from './rules'
 import { robotLink, type RobotLink } from './link'
 import { secrets } from './secrets'
@@ -89,6 +90,8 @@ export async function createServer(
     robot?: { host: string; port: number }
     // A stand-in for the camera that dials the robot link.
     camera?: CameraAdapter
+    // Another source for the wide model.
+    wide?: typeof wideSource
   } = {},
 ) {
   const data = resolve(options.data || join(root, 'data-' + (process.getuid?.() ?? 'local')))
@@ -159,6 +162,7 @@ export async function createServer(
     settings: visionDefaults,
   })
   let visionWrite = Promise.resolve()
+  const wide = new WideModel(data, options.wide)
   const vision = new Vision(
     z.object({ enabled: z.boolean(), settings: visionSettings }).parse(savedVision),
     log,
@@ -168,6 +172,7 @@ export async function createServer(
         .catch((err) => app.log.error(err))
     },
     () => runRules(snapshot()),
+    wide,
   )
   const quota = z.coerce
     .number()
@@ -770,6 +775,12 @@ export async function createServer(
     if (req.account.role !== 'admin' || !vision.configured)
       return res.code(403).send({ error: 'denied' })
     const update = visionUpdate.parse(req.body)
+    if (update.settings?.model === 'wide' && !wide.ready)
+      return res.code(409).send({ error: 'wideMissing' })
+    await setVision(update, req.account.name)
+    return { ok: true }
+  })
+  function setVision(update: z.infer<typeof visionUpdate>, user: string) {
     const write = visionWrite.then(async () => {
       const options = {
         enabled: update.enabled ?? vision.enabled,
@@ -779,12 +790,22 @@ export async function createServer(
       await store.set('visionOptions', options)
       vision.clear()
       vision.options = options
-      log('visionChanged', 'info', req.account.name)
+      log('visionChanged', 'info', user)
     })
     visionWrite = write.catch(() => {})
-    await write
-    return { ok: true }
-  })
+    return write
+  }
+  wideRoutes(
+    app,
+    wide,
+    async (user) => {
+      const { settings } = vision.options
+      if (settings.model === 'wide')
+        await setVision({ settings: { ...settings, model: 'balanced' } }, user)
+      await vision.forget()
+    },
+    log,
+  )
   app.get(v + '/ai/vision/history', () => store.detectionHistory())
   app.delete(v + '/ai/vision/history', async (req, res) => {
     if (req.account.role !== 'admin') return res.code(403).send({ error: 'denied' })
@@ -846,6 +867,7 @@ export async function createServer(
     worker: await vision.worker(),
     analyze: vision.enabled,
     settings: vision.options.settings,
+    wide: wide.status(),
   }))
   let cpu = 0,
     usage = process.cpuUsage(),
@@ -915,6 +937,7 @@ export async function createServer(
     }, 3600000),
     setInterval(() => {
       vision.hurry = autopilot.permission?.task === 'approach'
+      vision.target = autopilot.seeks
       void vision.tick(camera.online && settings.power.vision, () => camera.sample(vision.rate))
     }, 25),
     setInterval(() => {
@@ -977,6 +1000,7 @@ export async function createServer(
     await link?.close()
     broker?.end(true)
     vision.clear()
+    wide.stop()
     await rules.flush()
     await recorder.stop()
     await visionWrite

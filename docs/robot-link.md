@@ -14,6 +14,8 @@ flowchart LR
 
 ## 1. Prepare the server
 
+New here? The [installation guide](../INSTALLATION.md) leads through all steps in order.
+
 **One command on a Raspberry Pi or any 64-bit Linux host.** Needs a [Tailscale](https://tailscale.com) account; the panel is then reachable over HTTPS from your own devices in the tailnet, which also lets browsers use a gamepad.
 
 ```sh
@@ -232,6 +234,8 @@ Version 8 on the robot made only about three loop turns a second, The buttons, d
 Gerçek mBot2 **robot bağlantısı** üzerinden sürülür. CyberPi Wi-Fi ağınıza katılır ve RobOS panelini sunan bilgisayara kendisi bağlanır. Bu bilgisayar aynı ağdaki sürekli açık herhangi bir makine olabilir: geliştirme yaptığınız Mac, bir Raspberry Pi veya küçük bir sunucu. Robot dışarıdan bağlantı kabul etmez.
 
 ## 1. Sunucuyu hazırlayın
+
+İlk kez mi kuruyorsunuz? [Kurulum rehberi](../INSTALLATION.md#kurulum) bütün adımları sırayla anlatır.
 
 **Raspberry Pi'de veya herhangi bir 64 bit Linux sunucuda tek komut.** Bir [Tailscale](https://tailscale.com) hesabı gerekir; panel böylece tailnet içindeki kendi cihazlarınızdan HTTPS ile açılır ve tarayıcılar gamepad'i de kullanabilir.
 

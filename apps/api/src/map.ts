@@ -43,6 +43,14 @@ const furniture = [
   'dining table',
   'chair',
   'potted plant',
+  'cabinet',
+  'desk',
+  'coffee table',
+  'nightstand',
+  'bathtub',
+  'washing machine',
+  'dishwasher',
+  'piano',
 ]
 
 const number = z.number().finite()

@@ -19,6 +19,8 @@ Only the main camera's frames go to the configured private worker, never those o
 
 ## Assistants
 
+The wide model of the camera analysis is the only file the server fetches for it, once an administrator accepts its terms. It comes over HTTPS from Hugging Face, which sees the server's address, and is kept only if its SHA-256 is the one in the source code. The server hands it to the analysis service, which itself downloads nothing. No picture leaves the server.
+
 The home map shows the layout of the rooms to every account, viewers included. It stays on the server, with descriptions of picture corners but no pictures; an administrator can erase it. An assistant can read its place names and distances, and a cloud model then receives them.
 
 An assistant can read the state, change lights, sound, screen and power mode, take photos, record, and drive while a driver has opened the permission: in short steps, or without stopping, at up to half of the speed range, when it explores or follows something. It cannot clear the emergency stop or touch pairing, accounts, rules or files. A model can misunderstand you or be misled by text in a picture or a message, so stay beside the robot while it may drive. Pictures reach a model only after an administrator allows it; questions, sensor values and object names always do, and a cloud model sends them to its provider. Anyone who can write to your Hermes Agent can use the robot's tools through it: keep its channels private.

@@ -20,6 +20,7 @@ import {
   type PowerHistory,
   type VisionSettings,
   type VisionWorker,
+  type WideModel,
   type DetectionEvent,
 } from '@robos/protocol'
 export type Endpoints = {
@@ -43,6 +44,7 @@ export type Endpoints = {
     vision: boolean
     worker: VisionWorker | null
     analyze: boolean
+    wide: WideModel
   }
   '/ai/assistant': AiStatus
   '/ai/chat': Chat

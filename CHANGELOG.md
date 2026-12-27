@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **The camera analysis can recognise 365 kinds of things** instead of 80, among them cabinets, lamps, boxes, carpets and trash cans, with names in English and Turkish that also work in filters, rules and the assistant's tasks. The new **Wide** model is optional: its training data is for academic use only, so RobOS does not include it, and the server downloads it (42 MB) once an administrator accepts its terms under **AI Assistant → Camera analysis → Wide model**. It took about two and a half times as long as Balanced on a Mac. While the robot drives to something that Balanced knows, Balanced does the work, so following stays as quick. Not tried on the Pi or with the robot's camera yet.
+- A robot that drives around by itself does not take a carpet for an obstacle.
+- [INSTALLATION.md](INSTALLATION.md) leads from an empty server to the first drive, in English and Turkish, and the README is reordered, with new screenshots.
+- The notices say under which license FFmpeg is in the server image and where its source is.
+
 - **Buttons of the controller say what they did**, such as "Photo taken", "CyberPi LEDs: Enabled" or "Speed: 60%", in a notice at the top, also over a camera picture that fills the screen. The notice comes when it is done; if it fails, the reason is shown instead. Gas, reverse and steering stay silent.
 - **Home map** draws the rooms while the robot drives, whether you drive it or it roams by itself, without markers or other preparation. It measures its way with the wheels and the gyro and draws obstacles from the distance sensor. When the camera recognises a place, the drift is taken out of the whole map. Rooms get names in the panel or in the assistant's conversation, and furniture that the camera analysis sees is marked. The map stays after a restart; the robot then finds itself at a place it knows. Pictures are not kept, only descriptions of their corners, on the server itself. The robot does not drive to a room by itself yet. Tried in a simulated home and with photos of real rooms, not on the real robot yet.
 

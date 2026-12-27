@@ -62,7 +62,11 @@ class Room {
     return ((((angle + 180) % 360) + 360) % 360) - 180
   }
   away = (thing: Thing) => Math.hypot(thing.x - this.x, thing.y - this.y) - thing.radius
+  // What the camera sees right in front of the robot, at the lower edge of the picture.
+  below: string | null = null
   private see() {
+    if (this.below)
+      return [{ label: this.below, score: 0.9, trackId: 'b', x: 0.2, y: 0.7, w: 0.6, h: 0.3 }]
     return this.things.flatMap((thing): Detection[] => {
       const angle = this.bearing(thing)
       if (!thing.label || Math.abs(angle) > 30) return []
@@ -202,6 +206,21 @@ describe('driving around', () => {
     room.run(30)
     expect(room.stops).toBe(0)
     expect(room.path).toBeGreaterThan(600)
+  })
+  it.each([
+    ['carpet', false],
+    ['cat', true],
+  ])('goes around what is close ahead, but drives over a carpet: %s', (below, around) => {
+    chance(5)
+    const room = new Room()
+    room.width = 5000
+    room.height = 5000
+    ;[room.x, room.y] = [2500, 2500]
+    room.below = below
+    room.autopilot.allow(1)
+    room.autopilot.explore()
+    room.run(30)
+    expect(room.path < 600).toBe(around)
   })
   it('ends after the given time and keeps the permission', () => {
     const room = new Room()

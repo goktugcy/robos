@@ -2375,6 +2375,10 @@ input {
 .visionSettings input[type='checkbox'] {
   width: 18px;
 }
+.wideModel p,
+.wideModel label {
+  margin: 10px 0;
+}
 .visionEvents > div,
 .visionObjects > div {
   display: flex;

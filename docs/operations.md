@@ -2,7 +2,7 @@
 
 ## Host and private access
 
-Use any always-on machine on the robot's network as the central host, for example a Raspberry Pi 5 or the Mac you develop on. The mBot2 connects to it over Wi-Fi, see [remote driving](robot-link.md). Prepare a 64-bit OS, Docker Engine with Compose, correct system time and an NVMe directory dedicated to RobOS. Test available storage on that host. Build and start from the repository as shown in [the README](../README.md). No physical hardware is required or discovered automatically.
+Use any always-on machine on the robot's network as the central host, for example a Raspberry Pi 5 or the Mac you develop on. The mBot2 connects to it over Wi-Fi, see [remote driving](robot-link.md). Prepare a 64-bit OS, Docker Engine with Compose, correct system time and an NVMe directory dedicated to RobOS. Test available storage on that host. Follow the [installation guide](../INSTALLATION.md), or build and start from the repository as shown in [the README](../README.md#development). No physical hardware is required or discovered automatically.
 
 Compose keeps the web server and API in one container, the SQLite volume at `/storage/server`, clips at `/media/robos` and Mosquitto on the internal network. The init job creates credentials and writes only the relevant key to each service volume. No MQTT, model or vision port is published. Keep the loopback port mapping. Use a private reverse proxy with WebSocket forwarding and TLS, for example Tailscale Serve on the Pi, pointing to the loopback HTTP port. Set ROBOS_ORIGIN to the exact HTTPS origin users see, without a trailing slash. Restrict access in the tailnet. Do not use public sharing or port forwarding. Restart Compose after changing environment variables.
 
@@ -77,13 +77,17 @@ Under **Home map** select **Start mapping**, then drive slowly through every roo
 
 The installer starts the camera analysis. In a checkout run `docker compose --profile ai up -d --build`. Then enable **Camera analysis** in AI Assistant, which also shows whether the service runs, its model and the milliseconds per picture. The image holds YOLOX Nano, Tiny and S, trained on the 80 classes in [coco.txt](../services/ai/coco.txt); the build downloads them from the official release and checks their SHA-256. **Fast**, **Balanced** and **Accurate** choose between them, and only the chosen one is in memory. The running service has no published port and downloads nothing. It takes every picture size of the camera and scales it to 416 × 416, or 640 × 640 for Accurate, which finds smaller things and takes about two and a half times as long as Balanced.
 
+**Wide**, D-FINE-S, knows the 365 kinds of things in [objects365.txt](../services/ai/objects365.txt), under the same names as the others where they know them too. It is not in the image, because its training data is for [academic use only](../NOTICE.md#the-wide-model). Under **Wide model** an administrator accepts that and starts the download of 42 MB from Hugging Face; then choose **Wide** under **Model** and save. The file is in the server's data directory under `models/`, and **Delete the model** removes it. The analysis service gets it from the server and again after each of its starts. The service then used about 450 MB of memory on the development Mac; its limit is VISION_MEMORY, 1024m.
+
+On ten photos of real rooms at 640 pixels, with two threads on the development Mac, Balanced found 18 things in 32 ms a picture and Wide 94 in 82 ms. Nobody counted how many of them were right; both make mistakes. While the robot drives to something that Balanced knows, Balanced takes over. The panel shows the time on your own host. If Wide takes longer than about a second there, the robot sees obstacles beside the ultrasonic sensor's beam late or not at all while it drives around by itself: use Balanced for that.
+
 ```sh
 cd /opt/robos/current
 sudo docker compose --env-file /opt/robos/.env --profile ai ps vision
 sudo bash scripts/check-vision.sh docker compose --env-file /opt/robos/.env
 ```
 
-The second command sends YOLOX's example picture through the service, with each model, checks the result and prints the median time on this host. The analysis uses at most VISION_CPUS cores, and the server goes first when all are busy.
+The second command sends YOLOX's example picture through the service, with each bundled model, checks the result and prints the median time on this host. The analysis uses at most VISION_CPUS cores, and the server goes first when all are busy.
 
 To use another trusted detector, put `detector.onnx` and `detector.txt`, one label per line, into ROBOS_MODELS and restart the service. It gets one 640 × 640 RGB picture scaled to 0–1 and must return YOLO output [1, 4 + classes, anchors]: center XYWH in pixels and a confidence per class, without embedded NMS. Such a model has only been tested with synthetic output. The person trigger expects the literal label `person`. Confidence defaults to 0.45.
 

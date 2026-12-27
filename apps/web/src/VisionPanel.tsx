@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Eye, History, Save, Scan, Trash2 } from 'lucide-react'
+import { Download, Eye, History, Save, Scan, Trash2 } from 'lucide-react'
 import { Button } from '@robos/ui'
 import { get, request, type Endpoints } from '@robos/sdk'
 import {
@@ -9,6 +9,7 @@ import {
   type State,
   type VisionSettings,
   type VisionWorker,
+  type WideModel,
 } from '@robos/protocol'
 import i18n, { t } from './i18n'
 import { attempt, client } from './store'
@@ -122,6 +123,67 @@ function Settings({
     </form>
   )
 }
+// The model that RobOS may not ship: downloaded only after its terms are accepted.
+function Wide({ wide }: { wide: WideModel }) {
+  const [accepted, accept] = useState(false),
+    [busy, wait] = useState(false)
+  async function send(method: 'POST' | 'DELETE') {
+    wait(true)
+    await attempt(request('/ai/vision/wide', method === 'POST' ? { accept: true } : undefined, method))
+    await client.invalidateQueries({ queryKey: ['/ai'] })
+    wait(false)
+  }
+  return (
+    <details className="wideModel">
+      <summary>
+        {t('wideModel')}
+        {wide.percent !== null && ` · ${wide.percent}%`}
+      </summary>
+      <p>{t('wideHelp')}</p>
+      {wide.state === 'ready' ? (
+        <>
+          <p>{t('wideChoose')}</p>
+          <Button type="button" disabled={busy} onClick={() => void send('DELETE')}>
+            <Trash2 size={16} />
+            {t('wideRemove')}
+          </Button>
+        </>
+      ) : wide.state === 'loading' ? (
+        <label>
+          {t('wideLoading')}
+          <progress max={100} value={wide.percent ?? 0} />
+        </label>
+      ) : (
+        <>
+          <p>{t('wideTerms')}</p>
+          <p>
+            {t('wideSource')}:{' '}
+            <a href="https://github.com/Peterande/D-FINE" target="_blank" rel="noreferrer">
+              D-FINE
+            </a>
+            {' · '}
+            <a href="https://www.objects365.org/download.html" target="_blank" rel="noreferrer">
+              Objects365
+            </a>
+          </p>
+          {wide.state === 'failed' && (
+            <p role="alert" className="amber">
+              {t('wideFailed')}
+            </p>
+          )}
+          <label className="check">
+            <input type="checkbox" checked={accepted} onChange={(e) => accept(e.target.checked)} />
+            {t('wideAccept')}
+          </label>
+          <Button type="button" disabled={!accepted || busy} onClick={() => void send('POST')}>
+            <Download size={16} />
+            {t('wideGet')}
+          </Button>
+        </>
+      )}
+    </details>
+  )
+}
 export function VisionPanel({ s, admin, ai }: { s: State; admin: boolean; ai?: Endpoints['/ai'] }) {
   const { data, isError } = useQuery({
     queryKey: [path],
@@ -130,6 +192,8 @@ export function VisionPanel({ s, admin, ai }: { s: State; admin: boolean; ai?: E
   })
   const [filter, choose] = useState(''),
     [limit, show] = useState(8)
+  // The wide one can be chosen once the server has it.
+  const models = (ai?.worker?.models ?? []).filter((m) => m !== 'wide' || ai?.wide.state === 'ready')
   const options = [...new Set(data?.map((event) => event.label ?? '')?.filter(Boolean))]
   const matches = (data || []).filter(
     (event) =>
@@ -160,14 +224,15 @@ export function VisionPanel({ s, admin, ai }: { s: State; admin: boolean; ai?: E
             {!s.power.vision && <p className="amber">{t('powerBlocked')}</p>}
             {admin ? (
               <Settings
-                key={JSON.stringify([ai.settings, ai.analyze, ai.worker?.models, i18n.language])}
-                models={ai.worker?.models ?? []}
+                key={JSON.stringify([ai.settings, ai.analyze, models, i18n.language])}
+                models={models}
                 settings={ai.settings}
                 enabled={ai.analyze}
               />
             ) : (
               <p>{t(ai.analyze ? 'enabled' : 'disabled')}</p>
             )}
+            {admin && ai.worker?.models.includes('wide') && <Wide wide={ai.wide} />}
             {ai.analyze && ai.worker && s.power.vision && !s.vision && <p>{t('waitingAnalysis')}</p>}
             {s.vision && (
               <div className="visionObjects">

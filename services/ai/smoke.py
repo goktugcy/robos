@@ -16,8 +16,11 @@ path = os.getenv("VISION_SECRET_FILE")
 key = Path(path).read_text().strip() if path else os.environ["VISION_SECRET"]
 with urlopen(url + "/health", timeout=10) as response:
     health = json.load(response)
-assert health["models"] == ["fast", "balanced", "accurate"] and len(health["labels"]) == 80, health
-for model in health["models"]:
+assert health["models"] == ["fast", "balanced", "accurate", "wide"] and len(health["labels"]) == 80, health
+# The wide model is not in the image. What runs it is, and has to load on this host.
+import onnxruntime  # noqa: E402
+print("onnxruntime", onnxruntime.__version__)
+for model in health["models"][:3]:
     times = []
     for _ in range(11):
         request = Request(url + "/detect?model=" + model, picture, {"Authorization": "Bearer " + key})

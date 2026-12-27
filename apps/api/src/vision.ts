@@ -102,9 +102,13 @@ export class Vision {
     private event: (event: string, level?: Level) => void,
     private save: (items: DetectionEvent[]) => void,
     private frameReady: () => void = () => {},
+    // The wide model's file, while the server has it.
+    private wide: { ready: boolean; read: () => Promise<Buffer> } | null = null,
   ) {}
   // Analyse as often as can be, whatever is set: while the robot steers by what is seen.
   hurry = false
+  // What the robot drives to meanwhile. The service takes the balanced model for it if that knows it.
+  target = ''
   get rate() {
     return this.hurry ? Math.max(...visionRates) : this.options.settings.fps
   }
@@ -114,12 +118,31 @@ export class Vision {
   read() {
     return this.enabled && this.result && Date.now() - this.result.time < stale ? this.result : null
   }
+  // The chosen model, or the balanced one while the wide one's file is missing.
+  get model() {
+    const { model } = this.options.settings
+    return model === 'wide' && !this.wide?.ready ? 'balanced' : model
+  }
+  private async hand(method: 'PUT' | 'DELETE', body?: Uint8Array<ArrayBuffer>) {
+    const response = await fetch(this.url + '/model', {
+      method,
+      body,
+      redirect: 'error',
+      headers: { authorization: 'Bearer ' + this.key },
+      signal: AbortSignal.timeout(60000),
+    })
+    if (!response.ok) throw Error('vision')
+  }
+  // Takes the wide model out of the worker's memory.
+  async forget() {
+    if (this.configured) await this.hand('DELETE').catch(() => {})
+  }
   // What the worker offers, or null while it does not answer.
   async worker() {
     if (!this.configured) return null
     if (Date.now() - this.checked.time >= 5000) {
       this.checked.time = Date.now()
-      this.checked.worker = fetch(this.url + '/health', {
+      this.checked.worker = fetch(this.url + '/health?model=' + this.model, {
         redirect: 'error',
         signal: AbortSignal.timeout(1500),
       })
@@ -138,6 +161,7 @@ export class Vision {
     this.tracker.clear()
     this.result = null
     this.next = 0
+    this.checked.time = 0
   }
   async tick(allowed: boolean, capture: () => Promise<Buffer>) {
     if (!this.configured || !this.enabled || !allowed) {
@@ -147,17 +171,25 @@ export class Vision {
     const time = Date.now()
     if (this.pending || time < this.next) return
     const controller = (this.pending = new AbortController())
-    const { classes, confidence, model } = this.options.settings
+    const { classes, confidence } = this.options.settings
+    const { model } = this
     try {
       const body = new Uint8Array(await capture())
       if (controller.signal.aborted) return
-      const response = await fetch(this.url + '/detect?model=' + model + '&confidence=' + confidence, {
+      const query = new URLSearchParams({ model, confidence: String(confidence) })
+      if (this.hurry && this.target) query.set('target', this.target)
+      const response = await fetch(this.url + '/detect?' + query, {
         method: 'POST',
         body,
         redirect: 'error',
         headers: { authorization: 'Bearer ' + this.key, 'content-type': 'image/jpeg' },
         signal: AbortSignal.any([controller.signal, AbortSignal.timeout(3500)]),
       })
+      // The worker keeps the wide model in memory only, so it needs it again after each start.
+      if (response.status === 409 && model === 'wide' && this.wide) {
+        await this.hand('PUT', new Uint8Array(await this.wide.read()))
+        return
+      }
       if (!response.ok) throw Error('vision')
       const frame = responseSchema.parse(await response.json())
       if (controller.signal.aborted) return

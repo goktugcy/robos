@@ -376,6 +376,19 @@ visionModel|Model|Model
 model_fast|Fast|Hızlı
 model_balanced|Balanced|Dengeli
 model_accurate|Accurate|Hassas
+model_wide|Wide (365 objects)|Geniş (365 cisim)
+wideModel|Wide model: 365 kinds of objects|Geniş model: 365 cisim türü
+wideHelp|Also knows cabinets, lamps, boxes, carpets, trash cans and more. It takes about two and a half times as long as Balanced. While the robot drives to something that Balanced knows, Balanced takes over.|Dolap, lamba, kutu, halı, çöp kutusu gibi cisimleri de tanır. Dengeli modelden yaklaşık iki buçuk kat uzun sürer. Robot, Dengeli modelin bildiği bir şeye giderken işi Dengeli model devralır.
+wideTerms|RobOS does not include this model. The server downloads it from Hugging Face (42 MB). It was trained on Objects365, whose terms allow academic use only, so do not regard it as cleared for commercial use.|Bu model RobOS’un içinde gelmez. Sunucu onu Hugging Face’ten indirir (42 MB). Eğitildiği Objects365 veri seti yalnızca akademik kullanıma açıktır; bu yüzden modeli ticari kullanıma uygun saymayın.
+wideAccept|I have read this and accept the terms|Okudum, şartları kabul ediyorum
+wideSource|Model and terms|Model ve şartlar
+wideGet|Download the model|Modeli indir
+wideLoading|Downloading|İndiriliyor
+wideReady|Wide model downloaded|Geniş model indirildi
+wideChoose|Downloaded. Choose it above under Model and save.|İndirildi. Yukarıda Model alanından seçip kaydedin.
+wideFailed|The wide model could not be downloaded|Geniş model indirilemedi
+wideRemove|Delete the model|Modeli sil
+wideMissing|Download the wide model first|Önce geniş modeli indirin
 visionModelHelp|Accurate finds smaller and more distant things but takes several times as long. If the server cannot keep up with the rate, it analyses less often; driving goes first.|Hassas model daha küçük ve uzak şeyleri bulur ama kat kat uzun sürer. Sunucu seçilen hıza yetişemezse daha seyrek analiz eder; öncelik sürüştedir.
 analysisRate|Analysis rate limit|Analiz hızı sınırı
 confidence|Minimum confidence|Minimum güven

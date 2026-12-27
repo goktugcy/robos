@@ -1,9 +1,11 @@
-"""Private single-camera inference worker. No network access: the image already holds the model."""
+"""Private single-camera inference worker. It downloads nothing: the image holds the bundled models,
+and the server hands over the wide one."""
 
 import base64
 import json
 import os
 import secrets
+from functools import lru_cache
 from pathlib import Path
 from time import perf_counter
 
@@ -14,6 +16,17 @@ from fastapi import FastAPI, Header, HTTPException, Request
 here = Path(__file__).parent
 cv2.setNumThreads(max(1, int(float(os.getenv("VISION_THREADS") or 1))))
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+
+
+def fitted(frame, size):
+    """The picture in a square, its proportions kept, and by how much it was scaled."""
+    height, width = frame.shape[:2]
+    scale = size / max(height, width)
+    small = cv2.resize(frame, (round(width * scale), round(height * scale)),
+                       interpolation=cv2.INTER_AREA if scale < 1 else cv2.INTER_LINEAR)
+    square = np.full((size, size, 3), 114, dtype=np.uint8)
+    square[:small.shape[0], :small.shape[1]] = small
+    return square, scale
 
 
 class Yolox:
@@ -27,8 +40,9 @@ class Yolox:
             [np.stack(np.meshgrid(np.arange(n), np.arange(n)), 2).reshape(-1, 2)
              for n in (self.size // s for s in (8, 16, 32))]).astype(np.float32)
 
-    def blob(self, square):
-        return cv2.dnn.blobFromImage(square)
+    def blob(self, frame):
+        square, scale = fitted(frame, self.size)
+        return cv2.dnn.blobFromImage(square), scale
 
     def rows(self, output, count):
         if output.shape != (1, len(self.grid), 5 + count):
@@ -44,13 +58,55 @@ class Yolo:
 
     size = 640
 
-    def blob(self, square):
-        return cv2.dnn.blobFromImage(square, 1 / 255, swapRB=True)
+    def blob(self, frame):
+        square, scale = fitted(frame, self.size)
+        return cv2.dnn.blobFromImage(square, 1 / 255, swapRB=True), scale
 
     def rows(self, output, count):
         if output.ndim != 3 or output.shape[1] != 4 + count:
             raise HTTPException(422, "Expected YOLO detection output [1, 4 + classes, anchors]")
         return output[0].T[:, :4], output[0].T[:, 4:]
+
+
+class Dfine:
+    """The wide model, D-FINE. Outputs [1, queries, 1 + classes], the first for nothing, and boxes
+    [1, queries, 4] relative to the picture, which it takes stretched to a square."""
+
+    # Its own size is 640. At 480 it found nearly as much in two thirds of the time.
+    size = 480
+
+    def blob(self, frame):
+        height, width = frame.shape[:2]
+        return (cv2.dnn.blobFromImage(frame, 1 / 255, (self.size, self.size), swapRB=True),
+                np.float32([1 / width, 1 / height, 1 / width, 1 / height]))
+
+    def rows(self, output, count):
+        logits, places = output
+        if logits.shape[2] != 1 + count or places.shape != (1, logits.shape[1], 4):
+            raise HTTPException(422, "Expected D-FINE output [1, queries, 1 + classes] and boxes")
+        return places[0], 1 / (1 + np.exp(-logits[0, :, 1:]))
+
+
+class Session:
+    """ONNX Runtime behind OpenCV's calls. OpenCV cannot load D-FINE."""
+
+    def __init__(self, model):
+        # Only here: who does not use the wide model needs no memory for this.
+        import onnxruntime
+        options = onnxruntime.SessionOptions()
+        options.intra_op_num_threads = cv2.getNumThreads()
+        options.inter_op_num_threads = 1
+        # Its threads would otherwise keep the cores busy between two pictures.
+        options.add_session_config_entry("session.intra_op.allow_spinning", "0")
+        self.session = onnxruntime.InferenceSession(model, options, providers=["CPUExecutionProvider"])
+        [taken] = self.session.get_inputs()
+        self.name = taken.name
+
+    def setInput(self, blob):
+        self.batch = blob
+
+    def forward(self):
+        return self.session.run(["logits", "pred_boxes"], {self.name: self.batch})
 
 
 # The bundled models by speed: file, picture size and name. The last one finds smaller and more
@@ -62,16 +118,27 @@ own = Path(os.getenv("VISION_MODEL") or "/models/detector.onnx")
 # None of them while a detector of the user's own is in place.
 choices = [] if own.is_file() else [c for c, (file, *_) in bundled.items()
                                     if (here / "model" / file).is_file()]
+# Besides them the wide model, which the server hands over after a start: it is not in the image.
+wide_name = "D-FINE-S Objects365"
+wide_net = None
+if choices:
+    choices.append("wide")
+
+
+@lru_cache
+def names(choice):
+    return (here / ("objects365.txt" if choice == "wide" else "coco.txt")).read_text().splitlines()
 
 
 def load(choice):
     if own.is_file():
-        names = own.with_suffix(".txt").read_text().splitlines()
-        return cv2.dnn.readNetFromONNX(str(own)), names, Yolo(), own.stem
+        return cv2.dnn.readNetFromONNX(str(own)), own.with_suffix(".txt").read_text().splitlines(), \
+            Yolo(), own.stem
+    if choice == "wide":
+        return wide_net, names(choice), Dfine(), wide_name
     if choice in choices:
         file, size, title = bundled[choice]
-        names = (here / "coco.txt").read_text().splitlines()
-        return cv2.dnn.readNetFromONNX(str(here / "model" / file)), names, Yolox(size), title
+        return cv2.dnn.readNetFromONNX(str(here / "model" / file)), names(choice), Yolox(size), title
     return None, [], None, None
 
 
@@ -81,7 +148,7 @@ previous = None
 
 
 def choose(choice):
-    """Loads another bundled model. Only one stays in memory."""
+    """Loads another model. Only one of the bundled ones stays in memory, and the wide one."""
     global net, labels, kind, name, chosen
     if choice != chosen and choice in choices:
         net, labels, kind, name = load(choice)
@@ -92,12 +159,8 @@ def detect(frame, confidence):
     if not net:
         return []
     height, width = frame.shape[:2]
-    scale = kind.size / max(height, width)
-    small = cv2.resize(frame, (round(width * scale), round(height * scale)),
-                       interpolation=cv2.INTER_AREA if scale < 1 else cv2.INTER_LINEAR)
-    square = np.full((kind.size, kind.size, 3), 114, dtype=np.uint8)
-    square[:small.shape[0], :small.shape[1]] = small
-    net.setInput(kind.blob(square))
+    blob, scale = kind.blob(frame)
+    net.setInput(blob)
     places, scores = kind.rows(net.forward(), len(labels))
     best = scores.max(axis=1)
     boxes, amounts, classes = [], [], []
@@ -121,8 +184,41 @@ def detect(frame, confidence):
 
 
 @app.get("/health")
-async def health():
-    return dict(model=name, labels=labels, models=choices)
+async def health(model: str = ""):
+    """The model and what it knows: the one in use, or the one of the choices that is asked for."""
+    if model not in choices:
+        return dict(model=name, labels=labels, models=choices)
+    return dict(model=wide_name if model == "wide" else bundled[model][2], labels=names(model),
+                models=choices)
+
+
+@app.put("/model")
+async def take(request: Request, authorization: str = Header(default="")):
+    """Takes the wide model. It stays in memory only, so the server hands it over after each start."""
+    global wide_net
+    permit(authorization)
+    if "wide" not in choices:
+        raise HTTPException(409)
+    raw = bytearray()
+    async for chunk in request.stream():
+        raw.extend(chunk)
+        if len(raw) > 64_000_000:
+            raise HTTPException(413)
+    try:
+        wide_net = Session(bytes(raw))
+    except Exception:
+        raise HTTPException(400)
+    return dict(ok=True)
+
+
+@app.delete("/model")
+async def drop(authorization: str = Header(default="")):
+    global wide_net
+    permit(authorization)
+    if chosen == "wide":
+        choose("balanced")
+    wide_net = None
+    return dict(ok=True)
 
 
 async def picture(request, authorization):
@@ -155,11 +251,16 @@ def permit(authorization):
 
 @app.post("/detect")
 async def inference(request: Request, authorization: str = Header(default=""), confidence: float = 0.45,
-                    model: str = "balanced"):
+                    model: str = "balanced", target: str = ""):
     global previous
     permit(authorization)
-    if not 0.1 <= confidence <= 1 or model not in bundled:
+    if not 0.1 <= confidence <= 1 or model not in (*bundled, "wide"):
         raise HTTPException(400)
+    # Driving to something needs quick answers, so the wide model works only on what others do not know.
+    if model == "wide" and target in names("balanced") and "balanced" in choices:
+        model = "balanced"
+    if model == "wide" and "wide" in choices and not wide_net:
+        raise HTTPException(409)
     started = perf_counter()
     frame = await picture(request, authorization)
     height, width = frame.shape[:2]

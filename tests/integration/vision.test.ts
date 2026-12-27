@@ -82,6 +82,20 @@ it('knows the bundled model’s objects in both languages', async () => {
     vi.unstubAllGlobals()
   }
 })
+it('has a Turkish name for everything the wide model knows', async () => {
+  const names = readFileSync('services/ai/objects365.txt', 'utf8').trim().split('\n')
+  vi.stubGlobal('localStorage', { lang: 'tr' })
+  vi.stubGlobal('document', { documentElement: {} })
+  try {
+    const { labelName, labelOf } = await import('../../apps/web/src/labels')
+    expect(new Set(names).size).toBe(365)
+    expect(new Set(names.map(labelName)).size).toBe(365)
+    for (const name of names) expect(labelOf(labelName(name))).toBe(name)
+    expect(labelName('trash can')).toBe('çöp kutusu')
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
 it('drops stale detections and cancels in-flight inference on suspension', async () => {
   vi.stubEnv('ROBOS_VISION_URL', 'http://127.0.0.1:1')
   vi.stubEnv('VISION_SECRET', randomUUID())

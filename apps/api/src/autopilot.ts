@@ -102,6 +102,9 @@ type Trip = {
   found: { time: number; bearing: number | null; offset: number; height: number } | null
 }
 
+// The robot drives over it.
+const flat = ['carpet']
+
 // The assistant's movements: single short ones, and tasks that drive on by themselves. They exist only inside a permission that the driver has opened,
 // on the driver's own lease: it ends with the lease, when its time is up, and as soon as the driver
 // touches the controls. The obstacle brake, both watchdogs and the emergency stop work as always.
@@ -140,6 +143,10 @@ export class Autopilot {
           task: this.trip?.task ?? null,
         }
       : null
+  }
+  // What it drives to, while it does.
+  get seeks() {
+    return this.trip?.task === 'approach' ? this.trip.label : ''
   }
   // The driver took over, or the lease ended.
   end(why: TaskResult['end'] = 'stopped') {
@@ -385,7 +392,9 @@ export class Autopilot {
     const seen = this.vision()
     if (!seen || now - seen.time > sightMs) return null
     const near = seen.objects
-      .filter((o) => o.y + o.h > 0.8 && o.w > 0.1 && o.x < 0.7 && o.x + o.w > 0.3)
+      .filter(
+        (o) => !flat.includes(o.label) && o.y + o.h > 0.8 && o.w > 0.1 && o.x < 0.7 && o.x + o.w > 0.3,
+      )
       .sort((a, b) => b.w * b.h - a.w * a.h)[0]
     return near ? (near.x + near.w / 2 > 0.5 ? -1 : 1) : null
   }

@@ -5,8 +5,14 @@ export const detectionLabel = z
   .min(1)
   .max(60)
   .regex(/^[^,\p{Cc}]+$/u)
-// The bundled models, from the quickest to the one that finds small and distant things.
-export const visionModels = ['fast', 'balanced', 'accurate'] as const
+// The bundled models, from the quickest to the one that finds small and distant things, and the wide
+// one, which knows 365 kinds of things and which an administrator downloads first.
+export const visionModels = ['fast', 'balanced', 'accurate', 'wide'] as const
+export type WideModel = {
+  state: 'none' | 'loading' | 'ready' | 'failed'
+  // While it downloads.
+  percent: number | null
+}
 export const visionRates = [0.5, 1, 2, 4, 8] as const
 export const visionSettings = z
   .object({
@@ -31,7 +37,7 @@ export const visionUpdate = z
 export type VisionWorker = {
   model: string | null
   labels: string[]
-  // The bundled models it can use. Empty with a detector of the user's own.
+  // The models it can use. Empty with a detector of the user's own.
   models: (typeof visionModels)[number][]
 }
 export type DetectionEvent = {

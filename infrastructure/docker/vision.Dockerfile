@@ -12,7 +12,7 @@ ADD --chmod=755 --checksum=sha256:c5c2d13e59ae883e6af3b45daea64af4833a4951c92d11
 ADD --chmod=755 --checksum=sha256:427cc366d34e27ff7a03e2899b5e3671425c262ea2291f88bb942bc1cc70b0f7 \
   https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_tiny.onnx model/
 COPY --chmod=755 services/ai/YOLOX-LICENSE model/LICENSE
-COPY services/ai/main.py services/ai/smoke.py services/ai/coco.txt ./
+COPY services/ai/main.py services/ai/smoke.py services/ai/coco.txt services/ai/objects365.txt ./
 USER 1000:1000
 ENV PATH=/worker/.venv/bin:$PATH
 # A picture of 1920 x 1080 and no more.

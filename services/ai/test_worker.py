@@ -49,6 +49,13 @@ def test_health_names_the_model(monkeypatch):
     monkeypatch.setattr(main, "labels", ["cup", "ball"])
     assert TestClient(main.app).get("/health").json() == {
         "model": "YOLOX-Tiny", "labels": ["cup", "ball"], "models": main.choices}
+    monkeypatch.setattr(main, "choices", ["balanced", "wide"])
+    client = TestClient(main.app)
+    known = {m: client.get("/health?model=" + m).json() for m in main.choices}
+    assert [k["model"] for k in known.values()] == ["YOLOX-Tiny", "D-FINE-S Objects365"]
+    assert [len(k["labels"]) for k in known.values()] == [80, 365]
+    # Rules and filters keep working when the model changes: the same thing has the same name.
+    assert set(known["balanced"]["labels"]) - set(known["wide"]["labels"]) == {"teddy bear"}
 
 
 def test_loads_another_model_only_when_it_is_chosen(post, monkeypatch):
@@ -60,6 +67,54 @@ def test_loads_another_model_only_when_it_is_chosen(post, monkeypatch):
         assert post(picture(0), "?model=" + model).status_code == 200
     assert loads == ["accurate", "fast"]
     assert post(picture(0), "?model=other").status_code == 400
+
+
+def test_wide_model_comes_from_the_server(post, monkeypatch):
+    client = TestClient(main.app)
+    head = {"Authorization": "Bearer " + main.os.environ["VISION_SECRET"]}
+    monkeypatch.setattr(main, "choices", [])
+    assert client.put("/model", headers=head, content=b"model").status_code == 409
+    monkeypatch.setattr(main, "choices", ["balanced", "wide"])
+    monkeypatch.setattr(main, "chosen", "balanced")
+    monkeypatch.setattr(main, "wide_net", None)
+    monkeypatch.setattr(main, "labels", [])
+    monkeypatch.setattr(main, "kind", None)
+    monkeypatch.setattr(main, "name", None)
+    load = main.load
+    monkeypatch.setattr(main, "load", lambda c: load(c) if c == "wide" else (None, [], None, c))
+    assert post(picture(0), "?model=wide").status_code == 409
+    assert client.put("/model", content=b"model").status_code == 403
+    assert client.delete("/model").status_code == 403
+    assert client.put("/model", headers=head, content=b"no model").status_code == 400
+
+    class SyntheticSession:
+        def __init__(self, model):
+            assert model == b"model"
+
+        def setInput(self, batch):
+            assert batch.shape == (1, 3, 480, 480) and batch.max() <= 1
+
+        def forward(self):
+            logits, boxes = np.full((1, 3, 366), -9, np.float32), np.zeros((1, 3, 4), np.float32)
+            boxes[0] = [[0.5, 0.25, 0.2, 0.1], [0.5, 0.25, 0.21, 0.1], [0.1, 0.9, 0.1, 0.1]]
+            # The first is for nothing at all.
+            logits[0, 0, 1 + main.names("wide").index("trash can")] = 2
+            logits[0, 1, 1 + main.names("wide").index("bucket")] = 1
+            logits[0, 2, 0] = 5
+            return logits, boxes
+
+    monkeypatch.setattr(main, "Session", SyntheticSession)
+    assert client.put("/model", headers=head, content=b"model").status_code == 200
+    [found] = post(picture(0), "?model=wide").json()["objects"]
+    assert found["label"] == "trash can" and found["score"] == pytest.approx(0.88, abs=0.01)
+    assert [found[k] for k in "xywh"] == pytest.approx([0.4, 0.2, 0.2, 0.1], abs=0.002)
+    # The way to something that the balanced model knows is its work.
+    assert post(picture(0), "?model=wide&target=person").json()["objects"] == []
+    assert main.chosen == "balanced"
+    assert len(post(picture(0), "?model=wide&target=trash can").json()["objects"]) == 1
+    assert client.delete("/model", headers=head).status_code == 200
+    assert main.chosen == "balanced" and main.wide_net is None
+    assert post(picture(0), "?model=wide").status_code == 409
 
 
 def test_own_detector_postprocessing_with_synthetic_outputs(monkeypatch):
