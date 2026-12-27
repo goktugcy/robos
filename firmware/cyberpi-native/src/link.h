@@ -26,8 +26,8 @@
 namespace robos {
 
 // The server takes the first number as the version of the link's features. The panel shows
-// robot32-rasta.3 as RobOS Rasta v3.
-constexpr const char *FIRMWARE = "robot32-rasta.3", *NAME = "RobOS Rasta v3";
+// robot33-rasta.4 as RobOS Rasta v4.
+constexpr const char *FIRMWARE = "robot33-rasta.4", *NAME = "RobOS Rasta v4";
 constexpr const char *CAPS = "light,loudness,battery,distance,line,orientation,acceleration,gyro,inputs,encoderAngles,encoderSpeeds";
 constexpr int SILENCE_MS = 3000, TELEMETRY_MS = 200, INFO_MS = 5000, POWER_MS = 2000;
 // In standby everything is sent together this often, so that the radio sleeps in between.
@@ -403,7 +403,7 @@ protected:
     }
     if (now >= info) {
       info = now + (rest ? REST_MS : INFO_MS);
-      frame("I", format("native up=%lld last=%s n=%d gap=%d win=%d shake=%.2f", (long long)(now / 1000), last.substr(0, 16).c_str(), turns, longest, int(now - window), peak));
+      frame("I", format("native up=%lld boot=%d last=%s n=%d gap=%d win=%d shake=%.2f", (long long)(now / 1000), bootReason(), last.substr(0, 16).c_str(), turns, longest, int(now - window), peak));
       window = now, turns = longest = 0;
     }
   }

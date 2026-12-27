@@ -59,6 +59,9 @@ struct Shared {
 };
 
 int64_t nowMs();
+// Why the board last started, as esp_reset_reason() counts: 1 power, 3 restart, 4 crash, 5 to 7
+// watchdog, 9 low voltage.
+int bootReason();
 void randomBytes(uint8_t *out, size_t size);
 void sha256(const uint8_t *data, size_t size, uint8_t out[32]);
 bool loadKey(std::string &robot, uint8_t key[32]);

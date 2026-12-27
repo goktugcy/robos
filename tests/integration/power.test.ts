@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto'
 import { groundSpeed, PhysicalRobotAdapter } from '../../apps/api/src/physical'
 import { database } from '../../packages/database'
 import { RobotSettings } from '../../apps/api/src/settings'
-import { defaultPower, TTL, robotId, type Drive, type PowerProfile } from '@robos/protocol'
+import { canRest, defaultPower, TTL, robotId, type Drive, type PowerProfile } from '@robos/protocol'
 
 const profile: PowerProfile = {
   ...defaultPower,
@@ -22,6 +22,12 @@ const profile: PowerProfile = {
 }
 const start = 2058 * 60000
 const lease = randomUUID()
+
+it('sends only firmware that can sleep into the deep standby', () => {
+  // Rasta v3 restarts over and over in it.
+  expect(['robot31-rasta.2', 'robot32-rasta.3', 'cams3-rasta.3', null].filter(canRest)).toEqual([])
+  expect(['robot33-rasta.4', 'cams3-rasta.4'].every(canRest)).toBe(true)
+})
 
 it('keeps the chosen outputs while a power mode holds them back, and stores the choices', () => {
   const settings = new RobotSettings()

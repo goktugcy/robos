@@ -82,7 +82,7 @@ The shield's frames, the display's setup and the microphone's follow the MIT-lic
 
 ## Türkçe
 
-Rasta v3 [beklemeyi](../../docs/robot-link.md#bekleme) getirir; robotta henüz denenmedi.
+Rasta v4 [beklemeyi](../../docs/robot-link.md#bekleme) getirir; robotta henüz denenmedi.
 
 **RobOS Rasta**, mBot2'nin CyberPi'sindeki Makeblock yazılımının (CyberOS) yerine geçer. Panelle `robot.py` ile aynı bağlantıyı kullanır; sürüş için panelde değişiklik gerekmez, sesli iletişim ve Wi-Fi ile eşleştirme 2026.12.2 sürümünden itibaren bir panel ister. Amaç gecikmeyi azaltmaktır.
 

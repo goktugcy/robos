@@ -26,6 +26,7 @@ static std::string keyFile;
 static std::mutex printing;
 
 namespace robos {
+int bootReason() { return 1; }
 int64_t nowMs() {
   return 1000 + std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }

@@ -101,7 +101,7 @@ jobs:
       - run: docker compose --profile ai --profile assistant up -d --build --wait
       - run: curl -fsS http://127.0.0.1:8080/health
       # The image holds the firmware of both boards, which the panel installs over USB.
-      - run: docker compose exec -T robos grep -c robot32-rasta firmware/cyberpi-native/.pio/build/cyberpi/firmware.bin
+      - run: docker compose exec -T robos grep -c robot33-rasta firmware/cyberpi-native/.pio/build/cyberpi/firmware.bin
       - run: docker compose exec -T robos grep -c cams3-rasta firmware/cams3/.pio/build/u174b/firmware.bin
       # The camera analysis with its real model.
       - run: scripts/check-vision.sh docker compose

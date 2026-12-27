@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **RobOS Rasta v4 fixes standby.** With Rasta v3 the robot restarted over and over in standby, because it slowed its processor down while the Wi-Fi was on. v4 no longer does that; install it once over USB under **Robot connection**. Until then a robot with v3 uses the earlier, lighter standby and stays on. The robot's note under **Robot loop** now also says why it last started (`boot`).
+
 - **Standby switches off what it can.** The camera's sensor, Wi-Fi, LED and SD recording go off and its chip sleeps; every half minute it asks the server for a few seconds whether it is wanted again. On the robot the gyroscope, microphone, screen and lights switch off, the distance and line sensors are told to stop measuring, the processor runs at a third of its speed and the Wi-Fi radio sleeps between beacons. The robot stays connected, reports its battery every ten seconds and wakes at once; the camera needs up to about half a minute. This needs **RobOS Rasta v3** and **Rasta Cam v4**, each installed once over USB under **Robot connection**; with older firmware standby works as before and the panel says so. Tested on a computer only: neither the boards nor the battery life have been measured.
 - A recording now ends when standby begins, and none can start in it. Continuous recording goes on afterwards.
 - **Telemetry** is a page of its own with the readings of the last 90 days, sorted by what the robot did: driving, the assistant's driving, charging, standby and idle time. Each entry shows its time, driver, battery, distance, top speed, closest obstacle and stops, and opens to charts. Administrators can delete one entry or everything. The live values stay on the overview and under Sensors.

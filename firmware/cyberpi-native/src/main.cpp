@@ -28,6 +28,7 @@ static volatile Shown shown = STARTING;
 
 namespace robos {
 int64_t nowMs() { return esp_timer_get_time() / 1000; }
+int bootReason() { return esp_reset_reason(); }
 void randomBytes(uint8_t *out, size_t size) { esp_fill_random(out, size); }
 void sha256(const uint8_t *data, size_t size, uint8_t out[32]) { mbedtls_sha256_ret(data, size, out, 0); }
 bool loadKey(std::string &robot, uint8_t key[32]) {
@@ -344,12 +345,12 @@ static void startSensors() {
   if (!heard) say("microphone missing");
 }
 
-// Standby and back. The processor runs at a third of its speed, which is the least that Wi-Fi
-// allows, and the radio sleeps between beacons: a command then takes up to about a second.
+// Standby and back. The radio sleeps between beacons: a command then takes up to about a second.
+// The processor keeps its 240 MHz: 80 needs another PLL frequency, and changing that switches the
+// PLL off under the running Wi-Fi (see pm_impl.c in ESP-IDF 4.4). Rasta v3 did so.
 static void setRest(bool rest) {
   say(rest ? "standby" : "awake");
   if (!rest) {
-    setCpuFrequencyMhz(240);
     WiFi.setSleep(false);
     startSensors();
     std::lock_guard<std::mutex> hold(shared.lock);
@@ -365,7 +366,6 @@ static void setRest(bool rest) {
     shared.light = -1;
   }
   WiFi.setSleep(WIFI_PS_MAX_MODEM);
-  setCpuFrequencyMhz(80);
 }
 
 // Byte by byte: this chip garbles longer reads.
@@ -502,7 +502,7 @@ void setup() {
   Serial.setRxBufferSize(1024);
   Serial.begin(115200);
   store.begin("robos", false);
-  say(std::string("start ") + NAME + " " + FIRMWARE + " reset " + std::to_string(esp_reset_reason()));
+  say(std::string("start ") + NAME + " " + FIRMWARE + " reset " + std::to_string(bootReason()));
   xTaskCreatePinnedToCore(runBus, "bus", 6144, nullptr, 18, &busTask, 1);
   startBoard();
   xTaskCreatePinnedToCore(runLink, "link", 12288, nullptr, 10, nullptr, 0);

@@ -118,9 +118,10 @@ export const speedFrom = 28
 // voice on its speaker. robot.py on CyberOS cannot, whatever its version.
 export const hasVoice = (firmware: string | null) =>
   Number(/^robot(\d+)-rasta/.exec(firmware ?? '')?.[1] ?? 0) >= 31
-// From RobOS Rasta v3 and Rasta Cam v4 on, a board can switch itself off in standby.
+// From RobOS Rasta v4 and Rasta Cam v4 on, a board can switch itself off in standby. Rasta v3
+// (robot32) tried to and restarted over and over, so it is never told to.
 export const canRest = (firmware: string | null) =>
-  Number(/^robot(\d+)-rasta/.exec(firmware ?? '')?.[1] ?? 0) >= 32 ||
+  Number(/^robot(\d+)-rasta/.exec(firmware ?? '')?.[1] ?? 0) >= 33 ||
   Number(/^cams3-rasta\.(\d+)$/.exec(firmware ?? '')?.[1] ?? 0) >= 4
 // How long the camera sleeps in standby before it asks again. Leaving standby takes that long too.
 export const restSeconds = 30
