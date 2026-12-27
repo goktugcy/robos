@@ -34,6 +34,7 @@ import { Power } from './Power'
 import i18n, { t } from './i18n'
 import { useLive, attempt, bytes, timeOf, client, download } from './store'
 import { VoiceCard } from './VoiceCard'
+import { TelemetryPage } from './Telemetry'
 type Props = { s: State; user: User; page: string }
 // The wire order of sensors.py.
 const sensorOrder: (keyof Measurements)[] = [
@@ -293,6 +294,8 @@ export default function Pages(props: Props) {
       return <HomeMapPage s={s} admin={admin} driver={user.role !== 'viewer'} />
     case 'automations':
       return <Rules admin={admin} />
+    case 'telemetry':
+      return <TelemetryPage s={s} admin={admin} />
     case 'diagnostics':
       return <Report s={s} />
     case 'sensors':
@@ -315,9 +318,11 @@ export default function Pages(props: Props) {
               <p className="help">
                 {t(
                   s.hardware.source === 'mbot2'
-                    ? s.hardware.online
-                      ? 'robotSensorsHelp'
-                      : 'robotSensorsOffline'
+                    ? s.power.rest
+                      ? 'restSensors'
+                      : s.hardware.online
+                        ? 'robotSensorsHelp'
+                        : 'robotSensorsOffline'
                     : s.hardware.online
                       ? 'realSensorsHelp'
                       : 'realSensorsOffline',

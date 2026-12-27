@@ -53,7 +53,8 @@ export class TestChip implements SerialDevice {
     if (held && !rts) this.mode = dtr ? 'rom' : 'run'
   }
   get robos() {
-    return this.flash.subarray(0x10000, 0x110000).includes(this.camera ? 'cams3-rasta' : 'robot31-rasta')
+    const app = this.flash.subarray(0x10000, 0x110000).toString('latin1')
+    return (this.camera ? /cams3-rasta/ : /robot\d+-rasta/).test(app)
   }
   write(data: Buffer) {
     this.input = Buffer.concat([this.input, data])

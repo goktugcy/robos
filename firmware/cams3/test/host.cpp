@@ -57,6 +57,11 @@ void keep(const CardPlan &plan, long long clock) {
   recorder.plan(plan);
 }
 void formatCard() { recorder.format(); }
+void awake() { say("awake"); }
+bool doze(int seconds) {
+  say(format("doze %d", seconds));
+  return true;
+}
 
 // The card is a directory with room for a few pictures. Without the directory there is no card,
 // and a file named "broken" in it stands for a card that cannot be read.

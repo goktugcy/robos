@@ -75,8 +75,9 @@ export class PhysicalRobotAdapter implements RobotAdapter {
     return s && !s.closed ? s : null
   }
   latest(now = Date.now()) {
-    const latest = this.session?.latest
-    return latest && now - latest.time < freshMs ? latest : null
+    const session = this.session
+    const latest = session?.latest
+    return latest && !session!.late(latest.time, freshMs, now) ? latest : null
   }
   get ready() {
     const latest = this.latest()

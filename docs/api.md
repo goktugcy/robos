@@ -9,6 +9,8 @@ Use the same origin as the browser. All paths below are relative to `/api/v1`. S
 | POST /auth/logout | Invalidates cookie and sockets |
 | GET or POST /auth/users | Admin list and create. New accounts supply role, name, password |
 | GET /robots, /devices, /sensors, /events | Snapshot, capabilities, sampled history and recent events |
+| GET /telemetry, /telemetry/{id} | [Activities](#telemetry-history) of the last 90 days, and one with its samples |
+| DELETE /telemetry, /telemetry/{id} | All recorded telemetry, or one activity with its samples. Administrator |
 | GET /control | WebSocket upgrade, exact Origin and session required |
 | GET /voice | WebSocket upgrade, exact Origin, pilot or admin. Two-way sound with the robot. Send `{"listen":bool,"talk":bool}`; each change returns `ready`, `muted`, `listen`, `talk` and `talker`. Binary messages in both directions are 320 bytes: 20 ms of 8-bit mu-law, 16 kHz, mono. One person talks at a time. Nothing is stored |
 | POST /control/emergency, /control/reset | Pilot or admin stop, admin reset. No automatic motion after reset |
@@ -133,5 +135,13 @@ The only publisher topic is `robos/v1/mbot2-01/telemetry`. A JSON object contain
 ```
 
 The [profile schema](../packages/protocol/power.ts) bounds speed to 10–60 cm/s, FPS to 2, 4, 8, 15 or 30, JPEG quality to 50–95, sensor interval to 100, 250, 500 or 1000 ms and brightness to 0–100%. Vision permission still requires the configured worker and its separate enable switch. GET /robots and WebSocket state include the saved custom profile and the effective `power` settings. Changing the active profile releases the drive lease. Preferences for display, sound and lights survive temporary suppression.
+
+While the mode is `standby`, the effective `power` has `rest: true`: the camera counts as offline, a running recording ends and POST /recordings answers 409. See [standby](robot-link.md#standby).
+
+### Telemetry history
+
+GET /telemetry returns `{ activities, more }`, the newest 50 first. `?before=` takes the `start` of the last one for the next page, `?kind=` one of `drive`, `ai`, `charge`, `standby` and `idle`. An activity has `id`, `kind`, `start`, `end`, `who` (the driver), `battery` (first and last percent), `meters`, `top` (m/s), `nearest` (cm) and `impacts`; what the robot did not report is null. `meters` adds up the wheels' speed and is approximate. GET /telemetry/{id} returns `{ activity, samples }` with at most about 600 samples, spread evenly.
+
+Samples are taken every second while somebody or the assistant drives, otherwise every five seconds. After a day, those outside every activity are deleted, and of charging, standby and idle time one a minute stays. Drives and assistant permissions count from two seconds on, the others from a minute. A connection lost for less than 20 seconds does not divide an activity. Deleting everything also empties the battery graph of the last 24 hours.
 
 GET /power/history returns the final battery reading per minute for the last 24 hours and the 50 latest retained profile events. A missing or stale controller gives a null history reading. The browser combines recent live data with those readings and leaves gaps for missing periods. For the mBot2 the percentage is worked out from the battery's voltage, see [battery and charging](robot-link.md#battery-and-charging). Rows from before 24 December 2026 hold CyberOS's own percentage, which reads too high. A bench CyberPi still reports that one. No runtime is estimated.

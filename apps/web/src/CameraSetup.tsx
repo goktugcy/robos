@@ -34,13 +34,15 @@ export function CameraRows({ s }: { s: State }) {
   const c = s.cam
   const label = c.online
     ? 'online'
-    : c.connected
-      ? 'camNoPicture'
-      : c.paired
-        ? 'disconnected'
-        : c.pending
-          ? 'camPending'
-          : 'unpaired'
+    : c.paired && s.power.rest
+      ? 'standby'
+      : c.connected
+        ? 'camNoPicture'
+        : c.paired
+          ? 'disconnected'
+          : c.pending
+            ? 'camPending'
+            : 'unpaired'
   return (
     <>
       <Pair label="connection">

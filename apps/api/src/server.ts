@@ -20,6 +20,7 @@ import {
   cameraLook,
   cameraModel,
   cardPlan,
+  closeKinds,
   deviceChange,
   expiryMs,
   robotId,
@@ -56,6 +57,8 @@ import { Autopilot } from './autopilot'
 import { assistantRoutes } from './ai'
 import { Photos } from './photos'
 import { mapRoutes } from './map-routes'
+import { Journal } from './journal'
+import { telemetryRoutes } from './telemetry'
 import { MapEyes, Mapper } from './map'
 import { robotTools } from './tools'
 import { bundledFirmware, firmwareRoutes } from './firmware'
@@ -209,7 +212,14 @@ export async function createServer(
   }
   // Starts the next file of the continuous recording whenever nothing else is being recorded.
   function keepRecording() {
-    if (!keepPlan.record || recorder.started || !camera.online || Date.now() < recordAgain) return
+    if (
+      settings.power.rest ||
+      !keepPlan.record ||
+      recorder.started ||
+      !camera.online ||
+      Date.now() < recordAgain
+    )
+      return
     const loop = keepPlan.full === 'delete'
     if (!recorder.makeRoom(loop)) {
       if (!serverFull) log('serverFull', 'warning')
@@ -443,6 +453,14 @@ export async function createServer(
       }),
     )
   }
+  // In standby the robot and the camera switch off all they can. A recording ends as if stopped
+  // by hand; the continuous one goes on afterwards.
+  function robotRest() {
+    const { rest } = settings.power
+    link?.session?.rest(!!rest)
+    linkCamera.tick()
+    if (rest && recorder.started) void recorder.stop().catch((err) => app.log.error(err))
+  }
   function configure(change: Change) {
     if (change.mode || (change.custom && settings.mode === 'custom') || change.threshold)
       control.release()
@@ -458,6 +476,7 @@ export async function createServer(
     if (change.lights) log('lighting', 'info', settings.lights)
     robotLights()
     robotScreen()
+    robotRest()
     return store.set('profile', settings.stored)
   }
   app.patch(
@@ -691,6 +710,7 @@ export async function createServer(
   function perform(code: Action, trigger: RecordingTrigger = 'manual', profile?: RecordingProfile) {
     switch (code) {
       case 'record': {
+        if (settings.power.rest) return false
         const begin = () => {
           const success =
             camera.online &&
@@ -838,6 +858,8 @@ export async function createServer(
     },
     keep: keepMap,
   })
+  const journal = new Journal(store, (err) => app.log.error(err))
+  telemetryRoutes(app, { store, journal, log: (event, user) => log(event, 'info', user) })
   const tools = robotTools({
     map,
     state: snapshot,
@@ -891,6 +913,7 @@ export async function createServer(
   let warning = '',
     obstacle = false,
     mapped = 0,
+    sampled = 0,
     charge: Charge | null = null
   const timers = [
     setInterval(() => control.tick(Date.now()), 25),
@@ -899,6 +922,7 @@ export async function createServer(
       const s = snapshot()
       const { live, battery } = sensorView(s)
       robotScreen()
+      journal.tick(s)
       const status =
         !live || battery === null || s.charge === 'charging'
           ? ''
@@ -924,15 +948,18 @@ export async function createServer(
       usage = process.cpuUsage()
       at = Date.now()
     }, 1000),
+    // Every second while somebody drives, otherwise every five.
     setInterval(() => {
+      const publish = ++sampled % 5 === 0
+      if (!publish && !closeKinds.some((kind) => kind === journal.kind)) return
       const point = samplePoint(snapshot())
       // Without a paired device there is nothing to keep.
       if (point.source) void store.sample(point.time, point).catch((err) => app.log.error(err))
-      if (broker?.connected)
+      if (publish && broker?.connected)
         broker.publish('robos/v1/mbot2-01/telemetry', JSON.stringify(point), { qos: 0, retain: false })
-    }, 5000),
+    }, 1000),
     setInterval(() => {
-      void store.prune()
+      void store.prune().catch((err) => app.log.error(err))
       recorder.cleanup(retention)
     }, 3600000),
     setInterval(() => {
@@ -946,6 +973,7 @@ export async function createServer(
         mapped = latest.time
         const { encoderAngles: angles, orientation, distance } = latest.readings
         const { time, motors } = latest
+        journal.moved(robot.sample(latest.time).speed, latest.time)
         mapper.report({ time, angles, motors, heading: orientation?.[2], distance })
       }
       // Following needs every picture the analysis can take.
@@ -982,6 +1010,7 @@ export async function createServer(
           robotDrop = { time: Date.now(), reason: ended.summary() }
           robotInfo = ended.info ?? robotInfo
         } else {
+          robotRest()
           robotLights()
           robotScreen()
         }
@@ -1002,6 +1031,7 @@ export async function createServer(
     vision.clear()
     wide.stop()
     await rules.flush()
+    await journal.stop()
     await recorder.stop()
     await visionWrite
     await historyWrite

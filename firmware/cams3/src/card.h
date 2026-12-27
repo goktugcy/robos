@@ -145,6 +145,12 @@ public:
     std::lock_guard<std::mutex> lock(mutex);
     formatting = true;
   }
+  // Closes the file and lets go of the card, for standby. True once that is done.
+  bool end() {
+    std::lock_guard<std::mutex> lock(mutex);
+    ending = true;
+    return ended;
+  }
   // For the server, with sizes in MB.
   std::string note() {
     std::lock_guard<std::mutex> lock(mutex);
@@ -153,10 +159,18 @@ public:
   // One turn of the work. Gives the time in ms until the next one.
   int step() {
     CardPlan plan;
-    bool wipe;
+    bool wipe, last;
     {
       std::lock_guard<std::mutex> lock(mutex);
-      plan = wanted, wipe = formatting, formatting = false;
+      plan = wanted, wipe = formatting, formatting = false, last = ending;
+    }
+    if (last) {
+      if (file.isOpen()) file.close();
+      if (mounted) cardUnmount();
+      mounted = false;
+      std::lock_guard<std::mutex> lock(mutex);
+      ended = true;
+      return 100;
     }
     int64_t now = nowMs();
     if (!mounted) {
@@ -213,7 +227,7 @@ private:
   static constexpr uint64_t RESERVE = 64ull << 20;
   std::mutex mutex;
   CardPlan wanted, before;
-  bool formatting = false, mounted = false;
+  bool formatting = false, mounted = false, ending = false, ended = false;
   const char *state = "none";
   uint64_t total = 0, left = 0;
   size_t count = 0;

@@ -79,6 +79,43 @@ function Line({ name, data, small }: { name: Name; data: Sample[]; small?: boole
   )
 }
 
+// Every reading side by side: with its last value, or for the past with its least and its most.
+export function Readings({
+  samples,
+  data = samples,
+  past,
+}: {
+  samples: Sample[]
+  data?: Sample[]
+  past?: boolean
+}) {
+  function value(name: Name) {
+    const values = past
+      ? data.flatMap((row) => row[name] ?? [])
+      : samples.slice(-1).flatMap((row) => row[name] ?? [])
+    if (!values.length) return '—'
+    const least = short(values.reduce((a, b) => Math.min(a, b))),
+      most = short(values.reduce((a, b) => Math.max(a, b)))
+    return (least === most ? most : least + ' – ' + most) + ' ' + options[name][0]
+  }
+  return (
+    <div className="plots">
+      {names.map((name) => (
+        <figure key={name}>
+          <figcaption>
+            <i style={{ background: options[name][1] }} />
+            {t(name)}
+            <b className="mono">{value(name)}</b>
+          </figcaption>
+          <div style={{ height: 96 }}>
+            <Line name={name} data={data} small />
+          </div>
+        </figure>
+      ))}
+    </div>
+  )
+}
+
 export default function Plot({ samples }: { samples: Sample[] }) {
   const [key, select] = useState<Name | 'all'>(() =>
       localStorage.telemetry === 'all' ? 'all' : 'distance',
@@ -91,7 +128,7 @@ export default function Plot({ samples }: { samples: Sample[] }) {
       <div className="panelHead">
         <h2>
           <ChartSpline />
-          {t('telemetry')}
+          {t('liveTelemetry')}
         </h2>
         <select value={period} aria-label={t('history')} onChange={(e) => set(+e.target.value)}>
           {[30, 60, 300].map((n) => (
@@ -124,23 +161,7 @@ export default function Plot({ samples }: { samples: Sample[] }) {
         ))}
       </div>
       {key === 'all' ? (
-        <div className="plots">
-          {names.map((name) => {
-            const value = samples.at(-1)?.[name] ?? null
-            return (
-              <figure key={name}>
-                <figcaption>
-                  <i style={{ background: options[name][1] }} />
-                  {t(name)}
-                  <b className="mono">{value === null ? '—' : short(value) + ' ' + options[name][0]}</b>
-                </figcaption>
-                <div style={{ height: 96 }}>
-                  <Line name={name} data={data} small />
-                </div>
-              </figure>
-            )
-          })}
-        </div>
+        <Readings samples={samples} data={data} />
       ) : (
         <div style={{ height: 169 }}>
           <Line name={key} data={data} />

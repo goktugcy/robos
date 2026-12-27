@@ -30,6 +30,7 @@ import {
   LoaderCircle,
   AlertTriangle,
   ChevronUp,
+  History,
 } from 'lucide-react'
 import { Button } from '@robos/ui'
 import { sensorView, type State, type User } from '@robos/protocol'
@@ -64,7 +65,7 @@ const groups = [
   },
   {
     name: 'robot',
-    sections: { hardware: Bot, sensors: Radio, outputs: Lightbulb, power: Zap },
+    sections: { hardware: Bot, sensors: Radio, telemetry: History, outputs: Lightbulb, power: Zap },
   },
   {
     name: 'system',
@@ -248,7 +249,7 @@ function Top({ s, user, toggle }: { s: State; user: User; toggle: () => void }) 
               {t('owner')} · {s.owner || t('free')}
             </span>
             <span>
-              {t(s.mode)} · {t(s.camera ? 'camConnected' : 'camOffline')}
+              {t(s.mode)} · {t(s.camera ? 'camConnected' : s.power.rest ? 'camRest' : 'camOffline')}
             </span>
             <Link to="/hardware">
               <Bot size={15} />
@@ -410,7 +411,9 @@ function Shell({ user }: { user: User }) {
                           ? 'low'
                           : s.obstacle
                             ? 'blocked'
-                            : 'quiet',
+                            : s.power.rest
+                              ? 'restBanner'
+                              : 'quiet',
                 )}
               </div>
             )

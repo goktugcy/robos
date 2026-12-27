@@ -212,7 +212,8 @@ export function Feed({ s, pilot = false }: { s: State; pilot?: boolean }) {
       ) : (
         <div className="lost">
           <VideoOff />
-          {t('camOffline')}
+          {t(s.power.rest ? 'camRest' : 'camOffline')}
+          {s.power.rest && <small>{t('camRestHelp')}</small>}
         </div>
       )}
       <div className="toolbar">
@@ -293,7 +294,7 @@ export function Health({ s }: { s: State }) {
           <span>
             <Video /> CamS3
           </span>
-          <Tag on={s.camera}>{t(s.camera ? 'ready' : 'disconnected')}</Tag>
+          <Tag on={s.camera}>{t(s.camera ? 'ready' : s.power.rest ? 'standby' : 'disconnected')}</Tag>
         </div>
         <div>
           <span>

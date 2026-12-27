@@ -21,6 +21,7 @@ import {
   sensorView,
   type Mode,
   type PowerProfile,
+  canRest,
   type State,
 } from '@robos/protocol'
 import { powerFor } from '@robos/shared'
@@ -256,13 +257,21 @@ export function Power({ s, admin }: { s: State; admin: boolean }) {
                 <Icon size={18} />
                 <span>{t(m)}</span>
                 <small>
-                  {power.maxSpeedCm ? power.maxSpeedCm + ' cm/s' : t('idle')} · {power.fps} FPS
+                  {power.rest
+                    ? t('restShort')
+                    : (power.maxSpeedCm ? power.maxSpeedCm + ' cm/s' : t('idle')) +
+                      ' · ' +
+                      power.fps +
+                      ' FPS'}
                 </small>
                 {active ? <Check className="sky" size={17} /> : <i />}
               </button>
             )
           })}
           <p>{t('powerStops')}</p>
+          <p>{t('restHelp')}</p>
+          {((s.robot.firmware && !canRest(s.robot.firmware)) ||
+            (s.cam.firmware && !canRest(s.cam.firmware))) && <p className="amber">{t('restOld')}</p>}
         </section>
         <ProfileEditor
           key={JSON.stringify(s.custom)}

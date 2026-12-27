@@ -5,6 +5,7 @@ This development preview is intended for trusted operators on an isolated host o
 | Permission | Viewer | Pilot | Administrator |
 | --- | --- | --- | --- |
 | View telemetry, diagnostics, live camera, clips and detection history | Yes | Yes | Yes |
+| Delete recorded telemetry | No | No | Yes |
 | Drive the paired mBot2 and emergency stop | No | Yes | Yes |
 | Reset, modify devices, manage recordings, AI, rules and users | No | No | Yes |
 | Pair devices, view bench data, snapshots, clips and thumbnails | No | No | Yes |
@@ -33,6 +34,6 @@ Only the [four device ingestion routes](docs/device-pairing.md) use bearer authe
 
 Use private HTTPS with a restricted reverse proxy. The origin setting does not configure TLS or secure an exposed upstream. Limit request sizes and rates and prevent logging of credentials, invitations and frame bodies. The robot's camera sends its pictures to the server over an authenticated but unencrypted connection on the robot link's port, so keep that port on a trusted network. Keep physical control of the camera and USB port. Device NVS contains the Wi-Fi and device secrets without a configured hardware encryption layer. Treat the pairing clipboard, USB data, recordings, metadata, previews, screenshots and debugging traces as private. Disable or revoke a device before retiring it. See the [OWASP REST guidance](https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html).
 
-CyberPi backups contain the Wi-Fi password that was stored on the board. The server encrypts them with AES-256-GCM and serves them to administrators only; a downloaded file is not encrypted. Protect the data directory and volume backups. Treat model responses, ONNX files, recordings and telemetry as sensitive. Run trusted models only. Use authenticated service endpoints on isolated networks. There is no user recovery workflow. In a suspected compromise, isolate the host, preserve evidence, stop the service, invalidate sessions and rotate affected credentials before recovery.
+CyberPi backups contain the Wi-Fi password that was stored on the board. The server encrypts them with AES-256-GCM and serves them to administrators only; a downloaded file is not encrypted. Protect the data directory and volume backups. Telemetry is kept for 90 days with the names of the drivers, and every account can read it. Treat model responses, ONNX files, recordings and telemetry as sensitive. Run trusted models only. Use authenticated service endpoints on isolated networks. There is no user recovery workflow. In a suspected compromise, isolate the host, preserve evidence, stop the service, invalidate sessions and rotate affected credentials before recovery.
 
 Report security problems privately to the repository owner or via private security advisories when available. Include the revision and a minimal reproduction with the test robot. Do not include tokens, personal data, camera frames or real motor tests in public reports.

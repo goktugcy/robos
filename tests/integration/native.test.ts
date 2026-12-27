@@ -190,6 +190,25 @@ test('the native firmware pairs, reports, drives and stops', async () => {
   r.tell('b')
   await until(async () => (await state()).robot.state === 'ok')
 
+  // Standby: no sensor reports and no wheel turns, but the robot stays and tells its battery.
+  expect((await call('PATCH', '/settings', { mode: 'standby' })).status).toBe(200)
+  await until(() => r.events.includes('standby'))
+  const asleep = await until(async () => {
+    const s = await state()
+    return s.hardware?.readings.distance === undefined ? s : null
+  })
+  expect(asleep).toMatchObject({ ready: false, online: true, volts: 3.99, charge: 'charging' })
+  expect(Object.keys(asleep.hardware!.readings)).toEqual(['battery'])
+  expect(await p.send('acquire')).toBe('busy')
+  // Longer than a silence that ends the connection of a robot that is awake.
+  await new Promise((done) => setTimeout(done, 4500))
+  expect((await state()).robot).toMatchObject({ online: true, state: 'ok' })
+  expect(r.events.some((e) => e.startsWith('offline'))).toBe(false)
+  expect((await call('PATCH', '/settings', { mode: 'balanced' })).status).toBe(200)
+  await until(() => r.events.includes('awake'))
+  await until(async () => (await state()).hardware?.readings.distance === 80, 1500)
+  expect((await state()).robot.online).toBe(true)
+
   // Sound in both directions, on a connection of its own.
   const a = await speaker()
   const b = await speaker()

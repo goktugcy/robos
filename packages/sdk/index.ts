@@ -1,4 +1,6 @@
 import {
+  type ActivityDetail,
+  type ActivityPage,
   type AiStatus,
   type HomeMap,
   type Chat,
@@ -49,6 +51,8 @@ export type Endpoints = {
   '/ai/assistant': AiStatus
   '/ai/chat': Chat
   '/map': HomeMap
+  [activity: `/telemetry/${number}`]: ActivityDetail
+  [page: `/telemetry?${string}`]: ActivityPage
   '/photos': { id: string; time: number }[]
 }
 export async function request<T = unknown>(

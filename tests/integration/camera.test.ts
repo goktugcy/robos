@@ -115,7 +115,7 @@ test('the camera firmware pairs, shows its picture, follows the settings and sta
   await online()
   expect(await state()).toMatchObject({
     capabilities: expect.arrayContaining(['camera', 'snapshot', 'record']),
-    cam: { paired: true, online: true, firmware: 'cams3-rasta.3', width: 1280, height: 720 },
+    cam: { paired: true, online: true, firmware: 'cams3-rasta.4', width: 1280, height: 720 },
     robot: { paired: false },
   })
   await expect.poll(async () => (await state()).cam.signal).toBe(-58)
@@ -155,6 +155,23 @@ test('the camera firmware pairs, shows its picture, follows the settings and sta
   await expect.poll(async () => (await state()).recording).toBeNull()
   expect((await look({ size: 'fhd', flip: false, light: 'dim' })).status).toBe(200)
   await expect.poll(() => first.events).toContain('show fhd 0 2')
+
+  // In standby it is told to switch off each time it asks, which nobody hears about.
+  const mode = (mode: string) => call('PATCH', '/settings', { mode })
+  expect((await call('POST', '/recordings', { start: true })).status).toBe(200)
+  expect((await mode('standby')).status).toBe(200)
+  await online(false)
+  await expect.poll(async () => (await state()).recording).toBeNull()
+  expect((await frame()).status).toBe(503)
+  expect((await call('POST', '/recordings', { start: true })).status).toBe(409)
+  const naps = () => first.events.filter((event) => event === 'doze 30').length
+  await expect.poll(naps, { timeout: 6000 }).toBeGreaterThan(2)
+  const heard = (await state()).events.map((event) => event.event)
+  expect(heard).not.toContain('cameraDisconnected')
+  const woken = first.events.length
+  expect((await mode('balanced')).status).toBe(200)
+  await online()
+  expect(first.events.slice(woken)).toContain('awake')
 
   // The stored key brings it back without the invitation.
   first.child.kill()

@@ -57,7 +57,7 @@ const presets: Record<Exclude<Mode, 'custom'>, EffectivePower> = {
     lighting: false,
     vision: false,
   },
-  standby: { ...passive, fps: 1, jpegQuality: 65 },
+  standby: { ...passive, fps: 1, jpegQuality: 65, rest: true },
   cameraOnly: passive,
   independent: passive,
 }

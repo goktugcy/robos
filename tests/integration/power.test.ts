@@ -108,6 +108,7 @@ it('turns obstacle stops and knocks of the real robot into one impact each', asy
   }
   const session = {
     closed: false,
+    late: () => false,
     battery: new Battery(),
     rtt: 5,
     hits: [] as { kind: 'obstacle' | 'bump'; power: number; shake: number }[],
@@ -154,6 +155,7 @@ it('turns encoder readings into ground speed only for programs that read them li
       () =>
         ({
           closed: false,
+          late: () => false,
           program,
           battery: new Battery(),
           latest: { time: 1000, readings: { encoderSpeeds }, motors: [30, 30], state: 'ok' },

@@ -26,10 +26,12 @@
 namespace robos {
 
 // The server takes the first number as the version of the link's features. The panel shows
-// robot31-rasta.2 as RobOS Rasta v2.
-constexpr const char *FIRMWARE = "robot31-rasta.2", *NAME = "RobOS Rasta v2";
+// robot32-rasta.3 as RobOS Rasta v3.
+constexpr const char *FIRMWARE = "robot32-rasta.3", *NAME = "RobOS Rasta v3";
 constexpr const char *CAPS = "light,loudness,battery,distance,line,orientation,acceleration,gyro,inputs,encoderAngles,encoderSpeeds";
 constexpr int SILENCE_MS = 3000, TELEMETRY_MS = 200, INFO_MS = 5000, POWER_MS = 2000;
+// In standby everything is sent together this often, so that the radio sleeps in between.
+constexpr int REST_MS = 10000, REST_SILENCE_MS = 25000;
 
 struct Ended {
   std::string why;
@@ -202,13 +204,13 @@ public:
     while (true) {
       std::string line;
       // Waits at most a few milliseconds, and wakes as soon as a command arrives.
-      bool some = ready(5, false);
+      bool some = ready(rest ? 500 : 5, false);
       if (some) fill();
       now = nowMs();
       while (next(line)) handle(line, now);
       now = nowMs();
       longest = std::max(longest, int(now - turned)), turned = now, turns++;
-      if (now - heard > SILENCE_MS) throw Ended{"silent"};
+      if (now - heard > (rest ? REST_SILENCE_MS : SILENCE_MS)) throw Ended{"silent"};
       tick(now, last);
     }
   }
@@ -220,6 +222,7 @@ protected:
   long long inbound = 0, outbound = 0;
   int64_t heard = 0, reported = 0, info = 0, window = 0, power = 0, turned = nowMs();
   int turns = 0, longest = 0;
+  bool rest = false;
 
   bool ready(int ms, bool writing) {
     fd_set set;
@@ -285,7 +288,7 @@ protected:
       int left = whole(parts[2], -100, 100), right = whole(parts[3], -100, 100), ttl = whole(parts[4], 0, 100000);
       {
         std::lock_guard<std::mutex> hold(shared.lock);
-        shared.motion.drive(left, right, ttl, now);
+        if (!shared.rest) shared.motion.drive(left, right, ttl, now);
       }
       wakeBus();
     } else if (kind == "S" && parts.size() == 2) {
@@ -296,6 +299,15 @@ protected:
       wakeBus();
     } else if (kind == "P" && parts.size() == 2) {
       answer = true;
+    } else if (kind == "Z" && parts.size() == 3) {
+      rest = whole(parts[2], 0, 1);
+      {
+        std::lock_guard<std::mutex> hold(shared.lock);
+        shared.motion.stop();
+        shared.rest = rest;
+      }
+      wakeBus();
+      reported = 0, info = power = now;
     } else if (kind == "L" && parts.size() == 5 && parts[3].size() == 6 &&
                parts[3].find_first_not_of("0123456789abcdef") == std::string::npos &&
                (parts[4] == "off" || parts[4] == "red" || parts[4] == "green" || parts[4] == "blue")) {
@@ -362,6 +374,8 @@ protected:
       bool wheels = shared.angleAt[0] && shared.angleAt[1] && now - std::min(shared.angleAt[0], shared.angleAt[1]) < 1000;
       text += wheels ? format("|%ld,%ld|%.1f,%.1f", lround(shared.angle[0]), lround(shared.angle[1]), shared.rpm[0], shared.rpm[1])
                      : std::string("|-|-");
+      // What was measured just before standby is not what the sensors say now.
+      if (rest) text = "-|-|-|-|-|-|-|-|-|-|-";
       text += format("|%d,%d|", m.left, m.right) + (m.latched ? "latch" : m.state);
     }
     frame("T", text + "|" + std::to_string(inbound));
@@ -381,14 +395,14 @@ protected:
     }
     if (hit >= 0) frame("H", format("obstacle|%d|0", std::min(100, hit)));
     if (bump >= 0) frame("H", format("bump|%d|%d", std::min(100, bump), shake));
-    if (now - reported >= TELEMETRY_MS) report(now);
+    if (now - reported >= (rest ? REST_MS : TELEMETRY_MS)) report(now);
     if (now >= power) {
-      power = now + POWER_MS;
+      power = now + (rest ? REST_MS : POWER_MS);
       std::string state = charge < 0 ? "-" : std::to_string(charge);
       if (volts >= 2.5f && volts <= 5) frame("B", format("%.3f|", volts) + state);
     }
     if (now >= info) {
-      info = now + INFO_MS;
+      info = now + (rest ? REST_MS : INFO_MS);
       frame("I", format("native up=%lld last=%s n=%d gap=%d win=%d shake=%.2f", (long long)(now / 1000), last.substr(0, 16).c_str(), turns, longest, int(now - window), peak));
       window = now, turns = longest = 0;
     }

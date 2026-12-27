@@ -18,7 +18,8 @@ _The overview, with the test robot of the browser tests and a drawn room as its 
 - **Home map** that draws itself while the robot drives, without markers.
 - **Camera analysis** on your own server: 80 kinds of objects, or 365 with an optional model.
 - **AI assistant**: Hermes Agent or a local model carries out requests such as "follow me", only while you allow it.
-- **Automations**, telemetry with 24 hours of history, power profiles and several accounts.
+- **Telemetry** of the last 90 days, sorted by what the robot did.
+- **Automations**, power profiles down to a standby that switches the camera and sensors off, and several accounts.
 - **English and Turkish**, on a computer or a phone.
 
 ## What you need
@@ -90,7 +91,11 @@ The diagram follows the [standard browser gamepad layout](https://www.w3.org/TR/
 
 ### Power management
 
-Use **Power management** to compare the presets or save one custom profile. Set the wheel speed limit, sampling interval, camera frame rate, display brightness, lights, sound and optional vision processing. A profile change releases the pilot. A running camera recording continues. Review the warning threshold, recent profile changes and up to 24 hours of battery history. The charge is worked out from the battery's voltage and is approximate. From robot program version 29 the panel also shows whether the battery is charging or full. There is no runtime estimate. See the [power settings](docs/api.md#power-settings).
+Use **Power management** to compare the presets or save one custom profile. Set the wheel speed limit, sampling interval, camera frame rate, display brightness, lights, sound and optional vision processing. A profile change releases the pilot. A running camera recording continues, except in standby. **Standby** uses the least power: camera, sensors, microphone, screen and lights are off, see [standby](docs/robot-link.md#standby). Review the warning threshold, recent profile changes and up to 24 hours of battery history. The charge is worked out from the battery's voltage and is approximate. From robot program version 29 the panel also shows whether the battery is charging or full. There is no runtime estimate. See the [power settings](docs/api.md#power-settings).
+
+### Telemetry
+
+**Telemetry** keeps the readings of the last 90 days, sorted by what the robot did: driving, the assistant's driving, charging, standby and idle time. Open an entry for its charts of distance, battery, speed, light and latency. An administrator can delete one entry or everything. Live values are on **Overview** and **Sensors**.
 
 ### Device monitoring and recording
 

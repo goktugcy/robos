@@ -244,16 +244,22 @@ int main(int argc, char **argv) {
       int64_t now = nowMs();
       std::lock_guard<std::mutex> hold(shared.lock);
       const int16_t level[] = {0, 0, 8192}, rest[] = {0, 0, 0};
-      if (now - shared.imu.at >= 10) shared.imu.add(level, rest, true, now);
+      static bool asleep = false;
+      if (shared.rest != asleep) {
+        asleep = shared.rest, say(asleep ? "standby" : "awake");
+        shared.light = asleep ? -1 : 40, shared.loudness = asleep ? -1 : 25;
+      }
+      if (!asleep && now - shared.imu.at >= 10) shared.imu.add(level, rest, true, now);
       static uint32_t drawn = 0, sounded = 0;
       static std::string fill = "off";
       if (shared.drawn != drawn) drawn = shared.drawn, say("screen " + shared.screen + " " + (shared.lines.empty() ? "" : shared.lines.back()));
       if (shared.sounded != sounded) sounded = shared.sounded, say("sound " + shared.sound + " " + std::to_string(shared.volume));
       if (shared.fill != fill) fill = shared.fill, say("fill " + fill);
-      shared.chargeAt = shared.lineAt = shared.voltsAt = shared.angleAt[0] = shared.angleAt[1] = now;
+      shared.chargeAt = shared.voltsAt = now;
+      if (!asleep) shared.lineAt = shared.angleAt[0] = shared.angleAt[1] = now;
       static float cm = 80;
       cm = shared.motion.cm() == 300 ? 80 : shared.motion.cm();
-      shared.motion.range(cm, now);
+      if (!asleep) shared.motion.range(cm, now);
       shared.motion.decide(now);
       if (shared.motion.left != left || shared.motion.right != right) {
         left = shared.motion.left, right = shared.motion.right;

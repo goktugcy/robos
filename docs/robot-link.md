@@ -142,7 +142,7 @@ A slow network loses pictures instead of delaying them: the camera always sends 
 
 | Where  | Stop condition                                                                                                                                                           |
 | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Robot  | No drive command for 300 ms, no frame from the server for 3 s, link closed, obstacle within 12 cm ahead, button A (B releases). No motion at boot. Power capped at 60 %. |
+| Robot  | No drive command for 300 ms, no frame from the server for 3 s, link closed, obstacle within 12 cm ahead, button A (B releases). No motion at boot or in standby. Power capped at 60 %. |
 | Server | Pilot lease and heartbeat, command expiry, emergency stop, suspended power modes, the obstacle threshold, battery at or below 1 %, stale telemetry (3.5 s), unpairing.   |
 
 Any requested motion starts at 15 % motor power, below which the mBot2's wheels do not move the robot, and rises to the power profile's speed limit, used as a percentage and capped at 60 %. A full stick at half speed in precision mode thus still moves the robot slowly. The limit is not a calibrated speed in cm/s.
@@ -181,6 +181,27 @@ Sound has its own connections and never travels on the control channel. When the
 From robot program version 29 the robot sends the battery's voltage and the charger's state in the frame `B|seq|volts|state`, about once per sensor sweep. The server works the percentage out from the voltage with a common lithium-ion curve, so it is approximate. CyberOS's own percentage is not used: its steps call 3.51 V 30 %, where the battery is nearly empty. For older programs, which send only that percentage, the server converts each step to the middle of its voltages. The voltage drops while the wheels turn, so readings count again three seconds after they stop. The charger raises it: while charging, the percentage can read too high, and it reaches 100 % only when the charger reports a full battery. Driving is off at or below 1 %, about 3.34 V.
 
 The state, 0 not charging, 1 charging, 2 full and 3 fault, comes from `power_get_charge_state` in the firmware's module for the mBot2 Shield. Makeblock does not document it; the meanings follow the names in firmware 44.01.011 and have not been checked against the charging cable yet. The USB console prints `RobOS power volts=… charge=…` at each change. Older programs show no charging state.
+
+## Standby
+
+**Power management → Standby** is for a robot that waits. It needs RobOS Rasta v3 on the CyberPi and Rasta Cam v4 on the camera; older firmware only switches off lights, sound and screen, and the panel asks you to update it over USB. **Tested on a computer only; the savings have not been measured on the robot.**
+
+| | In standby |
+| --- | --- |
+| Camera | Sensor held in reset, Wi-Fi, LED and SD recording off, chip in deep sleep. Every 30 s it joins the Wi-Fi for a few seconds to ask whether it is wanted again |
+| Distance and line sensor | Told to stop measuring, eyes and fill light off |
+| Gyroscope, microphone, speaker, light sensor | Off or not read |
+| Screen and LEDs | Off. Button A still stops the robot and shows it in red |
+| CyberPi | A third of its speed, Wi-Fi sleeps between beacons, a report every 10 s |
+| Still on | The shield, its 5 V supply and the sensors' own electronics, which the firmware cannot switch off. The battery is still read |
+
+Another power mode wakes the robot at once and the camera after up to about half a minute. Nothing drives in standby, and the robot itself refuses drive commands. After a loss of power both boards start awake and are told again.
+
+- The camera also goes back to sleep when it does not reach the server, so it returns only once it does. Switching the robot off and on starts it normally.
+- On a computer's USB port the camera stays awake, or the port would vanish.
+- To see what standby uses, charge the robot, leave it in standby for an hour and look at the battery of that entry under **Telemetry**. The percentage comes from the voltage and falls unevenly. For storage, use the shield's power switch: only that ends all consumption.
+
+On the link, the server sends the robot `Z|seq|1` for standby and `Z|seq|0` for the end, also after each connection, and every report then leaves all readings empty. The robot takes 25 s of silence instead of 3 s for a lost server meanwhile. The camera gets `Z|seq|seconds`, closes the connection and sleeps for that long.
 
 ## Program updates
 
@@ -363,7 +384,7 @@ Yavaş ağda görüntü gecikmez, kare atlanır: kamera hep en yeni kareyi gönd
 
 | Nerede | Durdurma koşulu                                                                                                                                                          |
 | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Robot  | 300 ms sürüş komutu gelmemesi, 3 sn sunucudan mesaj gelmemesi, bağlantının kopması, önde 12 cm içinde engel, A tuşu (B açar). Açılışta hareket yok. Güç en fazla %60.    |
+| Robot  | 300 ms sürüş komutu gelmemesi, 3 sn sunucudan mesaj gelmemesi, bağlantının kopması, önde 12 cm içinde engel, A tuşu (B açar). Açılışta ve beklemede hareket yok. Güç en fazla %60.    |
 | Sunucu | Sürüş kirası ve canlılık sinyali, komut süresi, acil durdurma, askıya alan güç modları, engel eşiği, %1 ve altı pil, 3,5 sn'den eski telemetri, eşleşmenin kaldırılması. |
 
 İstenen her hareket %15 motor gücünden başlar; bunun altında mBot2'nin tekerleri robotu yürütmez. Güç, güç profilindeki hız sınırına kadar çıkar; bu sınır yüzde olarak kullanılır ve en fazla %60'tır. Böylece hassas modda, yarım hızda tam itilen çubuk robotu yine yavaşça yürütür. Sınır, kalibre edilmiş bir cm/sn hızı değildir.
@@ -402,6 +423,25 @@ Ses kendi bağlantısını kullanır, sürüş komutlarının kanalından geçme
 Robot programının 29. sürümünden itibaren robot, pilin voltajını ve şarj durumunu her algılayıcı turunda bir kez `B|sıra|volt|durum` mesajıyla gönderir. Sunucu yüzdeyi voltajdan, yaygın bir lityum iyon eğrisiyle hesaplar; bu yüzden değer yaklaşıktır. CyberOS'un kendi yüzdesi kullanılmaz: pilin neredeyse boş olduğu 3,51 V'a %30 der. Yalnızca bu yüzdeyi gönderen eski programlarda sunucu her basamağı karşılık geldiği voltaj aralığının ortasına çevirir. Tekerlekler dönerken voltaj düşer; ölçümler, durduktan üç saniye sonra yeniden sayılır. Şarj sırasında ise yükselir: yüzde olduğundan fazla görünebilir ve ancak şarj devresi pilin dolduğunu bildirince %100 olur. %1 ve altında, yani yaklaşık 3,34 V'ta sürüş kapanır.
 
 Durum (0 şarj olmuyor, 1 şarj oluyor, 2 doldu, 3 hata), firmware'in mBot2 Shield modülündeki `power_get_charge_state` çağrısından gelir. Makeblock bunu belgelemiyor; anlamlar 44.01.011 firmware'indeki adlara dayanır ve şarj kablosuyla henüz doğrulanmadı. USB konsolu her değişimde `RobOS power volts=… charge=…` yazar. Eski programlarda şarj durumu görünmez.
+
+## Bekleme
+
+**Güç yönetimi → Bekleme**, robot boşta beklerken içindir. CyberPi'de RobOS Rasta v3, kamerada Rasta Cam v4 ister; eski yazılım yalnızca ışıkları, sesi ve ekranı kapatır ve panel USB ile güncellemenizi söyler. **Yalnızca bilgisayarda denendi; robotta ne kadar tasarruf ettiği ölçülmedi.**
+
+| | Beklemede |
+| --- | --- |
+| Kamera | Sensörü sıfırlamada tutulur, Wi-Fi, LED ve SD karta kayıt kapanır, çip derin uykudadır. 30 saniyede bir birkaç saniyeliğine Wi-Fi'ye bağlanıp geri istenip istenmediğini sorar |
+| Mesafe ve çizgi sensörü | Ölçümü durdurması söylenir, gözler ve alt ışık söner |
+| Jiroskop, mikrofon, hoparlör, ışık sensörü | Kapalı ya da okunmaz |
+| Ekran ve LED'ler | Kapalı. A düğmesi robotu yine durdurur ve bunu kırmızıyla gösterir |
+| CyberPi | Hızının üçte birinde çalışır, Wi-Fi sinyaller arasında uyur, 10 saniyede bir rapor verir |
+| Açık kalan | Shield, 5 V beslemesi ve sensörlerin kendi elektroniği; yazılım bunları kapatamaz. Pil okunmaya devam eder |
+
+Başka bir güç modu robotu hemen, kamerayı en çok yarım dakika kadar sonra uyandırır. Beklemede hiçbir şey robotu süremez; robot da sürüş komutlarını kendisi reddeder. Güç kesilip gelirse iki kart da uyanık başlar ve sunucu onlara yeniden bildirir.
+
+- Kamera sunucuya ulaşamadığında da uykuya döner; ancak ulaşınca geri gelir. Robotu kapatıp açmak kamerayı normal başlatır.
+- Bilgisayarın USB portundayken kamera uyanık kalır, yoksa port kaybolurdu.
+- Beklemenin ne tükettiğini görmek için robotu şarj edin, bir saat beklemede bırakın ve **Telemetri** sayfasında o kaydın piline bakın. Yüzde voltajdan hesaplanır ve eşit hızla düşmez. Uzun süre kullanmayacaksanız shield'in güç anahtarını kapatın; tüketimi tamamen yalnızca o bitirir.
 
 ## Program güncelleme
 

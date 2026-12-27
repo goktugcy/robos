@@ -47,6 +47,9 @@ struct Shared {
   // The microphone goes to the panel, or a voice from the panel to the speaker.
   bool listen = false, talk = false;
   int voiceVolume = 0;
+  // Standby: sensors, microphone, screen and lights are off and the wheels take no command. It
+  // outlasts a lost connection, so a robot in standby does not wake up when the server is away.
+  bool rest = false;
   // While the robot asks to pair: the code that the panel must show too, and whether button B
   // has confirmed it.
   std::string code;

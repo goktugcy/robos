@@ -272,3 +272,4 @@ export type Diagnostics = {
 }
 export * from './devices'
 export * from './sensors'
+export * from './activity'

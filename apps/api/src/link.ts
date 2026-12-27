@@ -19,6 +19,7 @@ import {
   measurements,
   soundFrom,
   hasVoice,
+  canRest,
   voiceBlock,
   cameraModel,
   type RobotSound,
@@ -124,6 +125,9 @@ export type LinkSample = {
 // time, both in percent.
 export type LinkHit = { kind: Impact['kind']; power: number; shake: number }
 const percent = /^(100|[1-9]?[0-9])$/
+// In standby the robot reports every ten seconds and hears from the server about as often.
+const restPingMs = 9000
+const restSilenceMs = 25000
 
 export class RobotSession {
   private outbound = 0
@@ -233,6 +237,22 @@ export class RobotSession {
     this.voiced = body
     return this.frame('M|' + ++this.outbound + '|' + body)
   }
+  // Standby, for firmware that can switch its sensors, microphone and screen off. It then reports
+  // every ten seconds, so its silence and the age of its last report mean less.
+  resting = false
+  private woke = 0
+  private told = false
+  rest(on: boolean) {
+    if (!canRest(this.firmware) || (this.told && on === this.resting)) return false
+    this.told = true
+    if (this.resting) this.woke = Date.now()
+    this.resting = on
+    return this.frame('Z|' + ++this.outbound + '|' + Number(on))
+  }
+  // Whether something from this time is too old, by a limit for a robot that is awake.
+  late(time: number, limit: number, now = Date.now()) {
+    return now - Math.max(time, this.woke) > (this.resting ? restSilenceMs : limit)
+  }
   // The robot answers a ping with an immediate report, which gives the round trip.
   ping() {
     const seq = ++this.outbound
@@ -309,7 +329,7 @@ export class RobotSession {
     // frame until its previous one is acknowledged, so a ping at another moment would also
     // measure how long the server's system delays that acknowledgement, which commands,
     // flowing the other way, never wait for.
-    if (now - this.lastPing >= 1000) this.ping()
+    if (now - this.lastPing >= (this.resting ? restPingMs : 1000)) this.ping()
     this.battery.motion(motors, now)
     if (this.battery.percent !== null) values.battery = this.battery.percent
     else if (values.battery !== undefined) values.battery = chargeOfStep(values.battery)
@@ -434,7 +454,8 @@ export async function robotLink(options: Options) {
       if (sound?.socket === socket) sound = null
       if (joining?.socket === socket) joining = null
       if (camera.detach(socket)) {
-        log('cameraDisconnected', 'warning')
+        // In standby it comes and goes every half minute, which is no news.
+        if (!camera.resting) log('cameraDisconnected', 'warning')
         cameraChange()
       }
       if (!session) return
@@ -615,7 +636,7 @@ export async function robotLink(options: Options) {
         socket.write('OK|' + id + '|' + proof(key, 'cam-ready', sn, dn) + '\n')
         camera.attach(socket, fw)
         if (fresh) log('cameraPaired', 'ok', fw)
-        log('cameraOnline', 'ok', fw)
+        if (!camera.resting) log('cameraOnline', 'ok', fw)
         cameraChange()
       }
       step = 'proof'
@@ -674,11 +695,15 @@ export async function robotLink(options: Options) {
   })
   const sweep = setInterval(() => {
     const now = Date.now()
-    const quiet = current && now - current.lastSeen
-    if (current && quiet! > (current.reports ? silenceMs : firstReportMs))
-      current.close('silent ' + quiet + ' ms')
+    if (current?.late(current.lastSeen, current.reports ? silenceMs : firstReportMs, now))
+      current.close('silent ' + (now - current.lastSeen) + ' ms')
     // Pings follow the reports; these keep the robot hearing from the server when they stop.
-    else if (current && (now - current.lastSent >= 1000 || now - current.lastPing >= 2000))
+    else if (
+      current &&
+      (current.resting
+        ? now - current.lastPing >= restPingMs + 2000
+        : now - current.lastSent >= 1000 || now - current.lastPing >= 2000)
+    )
       current.ping()
     camera.tick()
   }, 250)

@@ -58,6 +58,8 @@ constexpr float RPM_PER_PERCENT = 2.0f;
 constexpr int RANGE_EVERY_MS = 30;
 
 constexpr int LINE_EVERY_MS = 100;
+// In standby the sensors are told to be quiet this often: the bus confirms nothing.
+constexpr int HUSH_EVERY_MS = 5000;
 
 // The modules' places on the bus, 0 while unknown.
 static uint8_t sonar = 0, liner = 0;
@@ -108,8 +110,10 @@ static void runBus(void *) {
   int64_t sent = 0, angleAt = 0, voltsAt = 0, chargeAt = 0, rangeAt = 0, pushAt = 0, eyesAt = 0;
   int64_t lineAt = 0, lineAsked = 0, fillAt = 0;
   int filled = -1;
+  bool resting = false;
+  int64_t hushAt = 0;
   while (true) {
-    ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(2));
+    ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(resting ? 50 : 2));
     esp_task_wdt_reset();
     uint8_t chunk[128];
     int got;
@@ -130,7 +134,7 @@ static void runBus(void *) {
             say(format("ultrasonic sensor at %d", sonar));
           }
           std::lock_guard<std::mutex> hold(shared.lock);
-          shared.motion.range(std::min(value, 300.0f), now);
+          if (!shared.rest) shared.motion.range(std::min(value, 300.0f), now);
         } else if (parser.is(SHIELD, 0x71, 5) && realOf(parser.body + 4, value)) {
           std::lock_guard<std::mutex> hold(shared.lock);
           shared.volts = value, shared.voltsAt = now;
@@ -145,7 +149,7 @@ static void runBus(void *) {
           }
           // From the right: R2, R1, L1, L2. Zero is a line.
           std::lock_guard<std::mutex> hold(shared.lock);
-          shared.line = 0, shared.lineAt = now;
+          shared.line = 0, shared.lineAt = shared.rest ? 0 : now;
           for (int c = 0; c < 4; c++) shared.line |= (parser.body[4 + c] == 0) << c;
         } else if (parser.is(SHIELD, 0x1a, 6) && parser.body[4] <= 2 && angleOf(parser.body + 5, value)) {
           int w = wheelOf(parser.body[4]);
@@ -162,9 +166,11 @@ static void runBus(void *) {
 
     int64_t now = nowMs();
     int l, r, bright, fill;
+    bool rest;
     {
       std::lock_guard<std::mutex> hold(shared.lock);
       shared.motion.decide(now);
+      rest = shared.rest;
       l = shared.motion.left, r = shared.motion.right, bright = shared.eyes;
       fill = shared.fill == "red" ? 2 : shared.fill == "green" ? 5 : shared.fill == "blue" ? 7 : 9;
     }
@@ -180,12 +186,24 @@ static void runBus(void *) {
     }
     left = l, right = r;
 
-    if (now - angleAt >= 25) {
+    if (rest != resting) {
+      // Back from standby the sensors get a moment before they count as missing, and all their
+      // settings again.
+      resting = rest, hushAt = 0;
+      rangeAt = lineAt = now, pushAt = lineAsked = 0, eyes = filled = -1;
+    }
+    if (resting && now - hushAt >= HUSH_EVERY_MS) {
+      hushAt = now;
+      if (sonar) put(rangeEveryFrame(sonar, 0)), put(eyesFrame(sonar, 0));
+      if (liner) put(lineEveryFrame(liner, 0)), put(fillFrame(liner, 9));
+    } else if (!resting && now - angleAt >= 25) {
       wheel = 1 - wheel, angleAt = now;
       put(angleFrame(wheel + 1));
     } else if (now - voltsAt >= 1000) {
       voltsAt = now;
       put(voltageFrame());
+    } else if (resting) {
+      if (now - chargeAt >= 2000) chargeAt = now, put(chargeFrame());
     } else if (sonar && now - rangeAt > 200 && now - pushAt >= 250) {
       // The sensor should report by itself. If it is silent, ask, and remind it.
       pushAt = now;
@@ -212,6 +230,7 @@ static void runBus(void *) {
       put(lineFrame(liner));
       put(lineEveryFrame(liner, LINE_EVERY_MS));
     }
+    if (resting) continue;
     // The chassis may be switched on later, or a sensor plugged in again.
     if (sonar && now - rangeAt > 3000) sonar = 0;
     if (liner && filled == 9 && now - std::max(lineAt, fillAt) > 3000) liner = 0;
@@ -240,7 +259,8 @@ static void runLink(void *) {
   WiFi.persistent(false);
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
-  // The radio stays awake: CyberOS let it sleep between beacons, which held commands up.
+  // The radio stays awake except in standby: CyberOS let it sleep between beacons, which held
+  // commands up.
   WiFi.setSleep(false);
   WiFi.begin(settings.ssid.c_str(), settings.password.c_str());
   int delay = 500;
@@ -272,7 +292,8 @@ static void runLink(void *) {
       if (end.refused) delay = last == "denied" || last == "unpaired" ? 500 : 10000;
     }
     vTaskDelay(pdMS_TO_TICKS(delay));
-    delay = std::min(delay * 2, 10000);
+    std::lock_guard<std::mutex> hold(shared.lock);
+    delay = std::min(delay * 2, shared.rest ? 30000 : 10000);
   }
 }
 
@@ -323,6 +344,30 @@ static void startSensors() {
   if (!heard) say("microphone missing");
 }
 
+// Standby and back. The processor runs at a third of its speed, which is the least that Wi-Fi
+// allows, and the radio sleeps between beacons: a command then takes up to about a second.
+static void setRest(bool rest) {
+  say(rest ? "standby" : "awake");
+  if (!rest) {
+    setCpuFrequencyMhz(240);
+    WiFi.setSleep(false);
+    startSensors();
+    std::lock_guard<std::mutex> hold(shared.lock);
+    shared.imu.at = 0;
+    return;
+  }
+  writeReg(IMU, 0x6b, 0x40);
+  // Held in reset, where its start-up begins too.
+  writeReg(MICROPHONE, 0x00, 0x3f);
+  imuReady = false;
+  {
+    std::lock_guard<std::mutex> hold(shared.lock);
+    shared.light = -1;
+  }
+  WiFi.setSleep(WIFI_PS_MAX_MODEM);
+  setCpuFrequencyMhz(80);
+}
+
 // Byte by byte: this chip garbles longer reads.
 static void readImu(bool still) {
   static int64_t next = 0;
@@ -354,7 +399,7 @@ static void readLight() {
 static Screen screen;
 
 // Redraws only on a change, and takes about 20 ms.
-static void drawScreen(Shown now, bool latched) {
+static void drawScreen(Shown now, bool latched, bool rest) {
   static uint32_t drawn = 0;
   static int before = -1;
   static std::string asked;
@@ -365,9 +410,10 @@ static void drawScreen(Shown now, bool latched) {
   {
     std::lock_guard<std::mutex> hold(shared.lock);
     open = shared.listen, code = shared.code, agreed = shared.agreed;
-    if (now * 4 + latched * 2 + open == before && shared.drawn == drawn && code + char('0' + agreed) == asked) return;
+    if (now * 4 + latched * 2 + open == before && !rest && shared.drawn == drawn && code + char('0' + agreed) == asked) return;
     drawn = shared.drawn, mode = shared.screen, lines = shared.lines;
   }
+  if (rest && !latched && code.empty()) return before = -1, screen.sleep();
   before = now * 4 + latched * 2 + open, asked = code + char('0' + agreed);
   constexpr uint16_t BLUE = 0x011f, GREEN = 0x0460, AMBER = 0xb380, RED = 0xb000;
   if (latched) return screen.show("STOPPED", RED, {"Button A", "is holding", "the robot.", "B releases"}, true);
@@ -379,7 +425,7 @@ static void drawScreen(Shown now, bool latched) {
   // Whoever stands beside the robot can see that somebody listens, whatever the screen shows.
   if (now == ONLINE && open) return screen.show("Microphone on", AMBER, {"The panel", "listens."}, true);
   if (now == ONLINE) {
-    if (mode == "off") return screen.light(false);
+    if (mode == "off") return screen.sleep();
     if (mode == "text") return screen.show("RobOS", GREEN, lines, true);
     // The first status line repeats the title.
     if (!lines.empty()) lines.erase(lines.begin());
@@ -471,7 +517,8 @@ void loop() {
   static uint32_t painted = 0xffffffff;
   static int64_t noted = 0;
   int p0 = readReg(RAIL, 0x00);
-  bool latched, still;
+  static bool resting = false;
+  bool latched, still, rest;
   uint32_t colour;
   {
     std::lock_guard<std::mutex> hold(shared.lock);
@@ -488,15 +535,17 @@ void loop() {
       shared.boardReady = false;
     }
     latched = shared.motion.latched, colour = shared.colour, still = !shared.motion.moving();
+    rest = shared.rest;
   }
+  if (rest != resting) setRest(resting = rest);
   raw = p0;
   if (latched) wakeBus();
-  uint32_t want = latched || shown == REFUSED ? 0x280000 : shown == ONLINE ? colour : shown == OFFLINE ? 0x1e1400 : 0x000028;
+  uint32_t want = latched ? 0x280000 : rest ? 0 : shown == REFUSED ? 0x280000 : shown == ONLINE ? colour : shown == OFFLINE ? 0x1e1400 : 0x000028;
   if (want != painted) paint(painted = want);
   setPort(amplifier ? AMPLIFIER : 0, amplifier ? 0 : AMPLIFIER);
   readImu(still);
-  readLight();
-  drawScreen(shown, latched);
+  if (!rest) readLight();
+  drawScreen(shown, latched, rest);
   console();
   std::vector<std::string> frames;
   {
@@ -519,5 +568,5 @@ void loop() {
     }
     say(note + more + format(" wifi=%d rssi=%d heap=%u", int(WiFi.status() == WL_CONNECTED), int(WiFi.RSSI()), unsigned(ESP.getFreeHeap())));
   }
-  delay(5);
+  delay(rest ? 100 : 5);
 }

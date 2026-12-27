@@ -7,8 +7,8 @@
 
 namespace robos {
 
-// The panel shows this as RobOS Rasta Cam v3.
-constexpr const char *CAM_FIRMWARE = "cams3-rasta.3", *CAM_NAME = "RobOS Rasta Cam v3";
+// The panel shows this as RobOS Rasta Cam v4.
+constexpr const char *CAM_FIRMWARE = "cams3-rasta.4", *CAM_NAME = "RobOS Rasta Cam v4";
 constexpr int CAM_SILENCE_MS = 5000, CAM_NOTE_MS = 2000, CAM_SEND_MS = 3000;
 
 // What the server wants to see.
@@ -30,6 +30,11 @@ std::string note();
 // What the server wants on the card, and its clock in seconds, for the files' dates.
 void keep(const CardPlan &plan, long long clock);
 void formatCard();
+// Called before the first picture: starts the sensor and the card if they are off.
+void awake();
+// The robot is in standby: once the connection has ended the camera switches off for this long
+// and then asks again. False if it stays on, as it does on USB.
+bool doze(int seconds);
 
 class Camera : public Link {
 public:
@@ -67,8 +72,10 @@ public:
       std::string line;
       while (this->next(line)) {
         heard = nowMs();
+        if (nap(line)) throw Ended{"standby"};
         if (card(line)) continue;
         Look wanted = read(line);
+        if (!told) awake(), heard = nowMs();
         if (told && wanted == look) continue;
         if (!told || wanted.size != look.size || wanted.flip != look.flip || wanted.light != look.light)
           show(wanted);
@@ -99,10 +106,21 @@ public:
   }
 
 private:
+  // Z|sequence|seconds: nothing is wanted before then.
+  bool nap(const std::string &line) {
+    auto parts = split(line, '|');
+    if (parts[0] != "Z") return false;
+    if (parts.size() != 3) throw Ended{"frame"};
+    long long sequence = whole(parts[1], 1, 9999999999999LL);
+    if (sequence <= inbound) throw Ended{"frame"};
+    inbound = sequence;
+    return doze(whole(parts[2], 5, 3600));
+  }
   // S|sequence|record 0/1|on a full card: 0 stop, 1 delete the oldest|rate|clock, or X|sequence
   // to format an unreadable card.
   bool card(const std::string &line) {
     auto parts = split(line, '|');
+    if (parts[0] == "Z") return true; // on USB
     if (parts[0] != "S" && parts[0] != "X") return false;
     if (parts.size() != (parts[0] == "S" ? 6 : 2)) throw Ended{"frame"};
     long long sequence = whole(parts[1], 1, 9999999999999LL);

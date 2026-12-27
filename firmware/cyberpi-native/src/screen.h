@@ -34,8 +34,16 @@ public:
     push();
     send(0x29), delay(20);
   }
+  // Without backlight and with the controller asleep. The next show() wakes it.
+  void sleep() {
+    light(false);
+    if (asleep) return;
+    asleep = true;
+    send(0x28), send(0x10);
+  }
   // A title bar, whose colour shows the state, and up to eight lines.
   void show(const std::string &title, uint16_t colour, const std::vector<std::string> &lines, bool large) {
+    if (asleep) send(0x11), delay(120), send(0x29), asleep = false;
     clear();
     canvas.fillRect(0, 0, LCD_SIZE, 20, colour);
     canvas.setTextWrap(false);
@@ -65,7 +73,7 @@ private:
   Pins pins = nullptr;
   SPIClass spi{HSPI};
   GFXcanvas16 canvas{LCD_SIZE, LCD_SIZE};
-  bool lit = false;
+  bool lit = false, asleep = false;
 
   void clear() { canvas.fillScreen(0); }
   void select(bool on) {

@@ -157,14 +157,21 @@ static void runMicrophone(void *arg) {
   uint8_t codes[VOICE_BLOCK];
   int coded = 0;
   int64_t started = nowMs();
+  bool stopped = false;
   while (true) {
     size_t got = 0;
-    i2s_read(I2S_NUM_1, block, sizeof block, &got, portMAX_DELAY);
-    bool listen;
+    bool listen, rest;
     {
       std::lock_guard<std::mutex> hold(shared.lock);
-      listen = shared.listen;
+      listen = shared.listen, rest = shared.rest;
+      if (rest) shared.loudness = -1;
     }
+    if (rest != stopped) (stopped = rest) ? i2s_stop(I2S_NUM_1) : i2s_start(I2S_NUM_1);
+    if (rest) {
+      vTaskDelay(pdMS_TO_TICKS(200));
+      continue;
+    }
+    i2s_read(I2S_NUM_1, block, sizeof block, &got, portMAX_DELAY);
     listen = listen && (!voiced || millis() - voiced > 300);
     size_t count = got / sizeof block[0];
     for (size_t i = 0; i < count; i++)

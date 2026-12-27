@@ -37,6 +37,7 @@ function link(readings: object = { distance: 120, battery: 84 }) {
   const session = {
     closed: false,
     program: 28,
+    late: (time: number, limit: number, now = Date.now()) => now - time > limit,
     battery: new Battery(),
     rtt: 5,
     hits: [],

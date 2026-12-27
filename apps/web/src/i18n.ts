@@ -72,7 +72,14 @@ sampleRate|Sensor interval|Sensör aralığı
 sound|Sound|Ses
 applyPower|Save and activate|Kaydet ve etkinleştir
 powerBlocked|The active power profile disables this feature.|Etkin güç profili bu özelliği kapatıyor.
-powerStops|Switching profiles ends the driving session. Camera recording continues.|Profil değiştiğinde sürüş oturumu sona erer. Kamera kaydı devam eder.
+powerStops|Switching profiles ends the driving session. A recording goes on, except in standby.|Profil değiştiğinde sürüş oturumu sona erer. Bekleme dışında kayıt devam eder.
+restShort|Everything off|Her şey kapalı
+restHelp|Standby uses the least power: the camera, sensors, microphone, screen and lights are off, and recording stops, also to the SD card. The robot stays connected and reports its battery. It wakes at once, the camera within half a minute.|En az pil tüketen mod beklemedir: kamera, sensörler, mikrofon, ekran ve ışıklar kapanır, SD karta kayıt dahil kayıtlar durur. Robot bağlı kalır ve pilini bildirir. Robot hemen, kamera yarım dakika içinde uyanır.
+restOld|The robot or the camera has firmware that cannot switch off in standby yet. Update it over USB under Robot connection.|Robotun veya kameranın yazılımı beklemede kapanmayı henüz bilmiyor. Robot bağlantısı sayfasından USB ile güncelleyin.
+restBanner|Standby: the sensors and the camera are off. Choose another power mode to wake the robot.|Bekleme: sensörler ve kamera kapalı. Robotu uyandırmak için başka bir güç modu seçin.
+restSensors|The sensors are off in standby. Only the battery is still read.|Beklemede sensörler kapalıdır, yalnızca pil okunur.
+camRest|Camera off in standby|Kamera beklemede kapalı
+camRestHelp|It returns within half a minute after you choose another power mode.|Başka bir güç modu seçince yarım dakika içinde geri gelir.
 customHelp|The sensor interval affects nonessential readings. Obstacle checks remain active. Camera analysis also requires an enabled vision service.|Sensör aralığı yardımcı ölçümleri etkiler. Engel kontrolü çalışmaya devam eder. Kamera analizi için görüntü işleme hizmeti de açık olmalıdır.
 showLess|Show less|Daha az göster
 eco|Eco|Ekonomi
@@ -113,7 +120,25 @@ distance|Distance|Mesafe
 latency|Latency|Gecikme
 signal|Wi-Fi signal|Wi-Fi sinyali
 light|Ambient light|Ortam ışığı
-telemetry|Live telemetry|Canlı telemetri
+telemetry|Telemetry|Telemetri
+liveTelemetry|Live telemetry|Canlı telemetri
+pastActivities|What the robot did|Robotun etkinlikleri
+telemetryHelp|Readings are kept for {days} days, sorted by what the robot did. Drives are kept second by second; of charging, standby and idle time one reading a minute stays after a day. The live values are on the overview and under Sensors.|Ölçümler {days} gün saklanır ve robotun yaptığı işe göre ayrılır. Sürüşler saniye saniye saklanır; şarj, bekleme ve boşta geçen sürede bir günden sonra dakikada bir ölçüm kalır. Canlı değerler Genel bakış ve Sensörler sayfasındadır.
+allActivities|All|Tümü
+didDrive|Driving|Sürüş
+didAi|Assistant's driving|Asistanın sürüşü
+covered|Distance covered|Gidilen yol
+topSpeed|Top speed|En yüksek hız
+nearest|Closest obstacle|En yakın engel
+impacts|Stops and knocks|Engel ve çarpma
+noActivities|Nothing recorded yet. An activity appears here about a quarter of a minute after it began.|Henüz kayıt yok. Bir etkinlik, başladıktan kısa süre sonra burada görünür.
+older|Show older ones|Daha eskileri göster
+eraseAll|Delete everything|Tümünü sil
+confirmActivity|Delete this activity with its readings?|Bu etkinlik ölçümleriyle birlikte silinsin mi?
+confirmTelemetry|Delete all recorded telemetry, including the battery history of the last 24 hours? This cannot be undone.|Son 24 saatin pil geçmişi dahil, kaydedilmiş tüm telemetri silinsin mi? Bu işlem geri alınamaz.
+activityDeleted|Telemetry of an activity deleted|Bir etkinliğin telemetrisi silindi
+telemetryCleared|All telemetry deleted|Tüm telemetri silindi
+missingActivity|This activity no longer exists|Bu etkinlik artık yok
 activity|Recent activity|Son etkinlikler
 all|View all|Tümünü gör
 events|Activity log|Etkinlik günlüğü

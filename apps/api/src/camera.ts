@@ -2,8 +2,10 @@ import type { Socket } from 'node:net'
 import {
   cameraLights,
   cameraLook,
+  canRest,
   cardPlan,
   cardStates,
+  restSeconds,
   type CameraLight,
   type CameraLook,
   type CameraSize,
@@ -90,8 +92,12 @@ export class LinkCamera implements CameraAdapter {
   get connected() {
     return !!this.socket && !this.socket.destroyed
   }
+  // In standby the camera is off. One whose firmware cannot sleep stays connected, unused.
+  get resting() {
+    return !!this.power().rest
+  }
   get online() {
-    return this.connected && !!this.latest && Date.now() - this.latest.time < freshMs
+    return !this.resting && this.connected && !!this.latest && Date.now() - this.latest.time < freshMs
   }
   get taken() {
     return this.latest?.time
@@ -105,7 +111,7 @@ export class LinkCamera implements CameraAdapter {
     this.signal = null
     this.card = null
     this.rest = []
-    this.size = this.sequence = 0
+    this.size = this.sequence = this.sentAt = 0
     this.sent = ''
     this.arrivals = []
     this.heardAt = Date.now()
@@ -179,6 +185,14 @@ export class LinkCamera implements CameraAdapter {
     const now = Date.now()
     if (now - this.heardAt > freshMs * 2) {
       socket.destroy()
+      return
+    }
+    if (this.resting && canRest(this.firmware)) {
+      if (now - this.sentAt < repeatMs) return
+      this.sentAt = now
+      this.sent = ''
+      // It ends the connection, sleeps and comes back to ask.
+      this.say('Z', restSeconds)
       return
     }
     const { fps } = this.power()

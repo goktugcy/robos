@@ -48,9 +48,10 @@ inline Frame stopFrame() { return Frame(1, SHIELD, 0x09).groups(0, 2).end(); }
 inline Frame voltageFrame() { return Frame(1, SHIELD, 0x71).end(); }
 inline Frame angleFrame(uint8_t port) { return Frame(1, SHIELD, 0x1a).add(port).end(); }
 inline Frame rangeFrame(uint8_t block) { return Frame(block, ULTRASONIC, 0x01).end(); }
-// The ultrasonic sensor then sends its reading every period without being asked.
+// The ultrasonic sensor then sends its reading every period without being asked. Mode 0 ends
+// that, as with the line sensor.
 inline Frame rangeEveryFrame(uint8_t block, uint32_t ms) {
-  return Frame(block, ULTRASONIC, 0x7f).add(2).groups(ms, 5).end();
+  return Frame(block, ULTRASONIC, 0x7f).add(ms ? 2 : 0).groups(ms, 5).end();
 }
 // Command numbers below come from the table in CyberOS 44.01.011.
 inline Frame chargeFrame() { return Frame(1, SHIELD, 0x77).end(); }

@@ -24,7 +24,8 @@ export const powerProfile = z
   })
   .strict()
 export type PowerProfile = z.infer<typeof powerProfile>
-export type EffectivePower = Omit<PowerProfile, 'fps'> & { fps: number }
+// At rest, in standby, the camera and the robot's sensors are off as well.
+export type EffectivePower = Omit<PowerProfile, 'fps'> & { fps: number; rest?: true }
 export const defaultPower: PowerProfile = {
   maxSpeedCm: 60,
   fps: 15,

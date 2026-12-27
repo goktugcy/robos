@@ -4,7 +4,7 @@
 
 This replaces CyberOS, Makeblock's own firmware, on the mBot2's CyberPi. It speaks the same [robot link](../../docs/robot-link.md) as `firmware/cyberpi/robot.py`, so driving needs no change in the panel; two-way sound and pairing over Wi-Fi need a panel from release 2026.12.2. The aim is a shorter round trip: the Wi-Fi radio stays awake, and commands are read and passed to the wheels by the firmware's own tasks, with no MicroPython in between.
 
-**Status: RobOS Rasta v1, in use since 25 December 2026.** On the link it calls itself `robot31-rasta.1`. The user paired it and drove the mBot2 with it. From a computer on the same network, a ping took 12 ms in the median, against 65 ms under CyberOS. Rasta v1 was written to the robot through the panel's own USB code. It came back online with its pairing and reports plausible readings for the battery, distance, line, gyroscope, loudness and both wheel angles. The user has not yet reported on the screen, the lights, the speaker and two-way sound. Installing from scratch, restoring CyberOS and pairing over Wi-Fi with a code have only been tested with stand-ins for the chip and the robot, not on the real board. Rasta v2 (`robot31-rasta.2`, 26 December 2026) follows the user's report that a voice comes out as crackle; it builds and passes its tests on a computer, but has not been on the robot. The link and safety code, built for a computer, also passes [an integration test](../../tests/integration/native.test.ts) against the real server with pretend wheels.
+**Status: RobOS Rasta v1, in use since 25 December 2026.** On the link it calls itself `robot31-rasta.1`. The user paired it and drove the mBot2 with it. From a computer on the same network, a ping took 12 ms in the median, against 65 ms under CyberOS. Rasta v1 was written to the robot through the panel's own USB code. It came back online with its pairing and reports plausible readings for the battery, distance, line, gyroscope, loudness and both wheel angles. The user has not yet reported on the screen, the lights, the speaker and two-way sound. Installing from scratch, restoring CyberOS and pairing over Wi-Fi with a code have only been tested with stand-ins for the chip and the robot, not on the real board. Rasta v2 (`robot31-rasta.2`, 26 December 2026) follows the user's report that a voice comes out as crackle; it came with release 2026.12.7. Rasta v3 (`robot32-rasta.3`) adds [standby](../../docs/robot-link.md#standby); it builds and passes its tests on a computer, but has not been on the robot. The link and safety code, built for a computer, also passes [an integration test](../../tests/integration/native.test.ts) against the real server with pretend wheels.
 
 | Part                               | Notes                                                                                                                                                    |
 | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -18,6 +18,7 @@ This replaces CyberOS, Makeblock's own firmware, on the mBot2's CyberPi. It spea
 | Screen                             | status, text or off; English letters only                                                                                                                |
 | Speaker                            | tones, and synthesised effects under the panel's sound names; Makeblock's recordings are not included                                                    |
 | Two-way sound                      | the microphone to the panel and a voice to the speaker, only while switched on in the panel; see [Two-way sound](../../docs/robot-link.md#two-way-sound) |
+| Standby                            | sensors, microphone, screen and lights off, slower processor, sleeping Wi-Fi; the battery is still read                                                  |
 | Buttons, CyberPi LEDs              |                                                                                                                                                          |
 
 CyberOS is gone, and with it mBlock programs, Makeblock's app and the start menu, until it is restored.
@@ -80,6 +81,8 @@ pnpm exec vitest run tests/integration/native.test.ts   # from the repository ro
 The shield's frames, the display's setup and the microphone's follow the MIT-licensed OpenMBot; the frame layout comes from Makeblock's neuron-engine (MIT). Command numbers were checked against the table inside CyberOS 44.01.011. The display uses the Adafruit GFX library (BSD). The key agreement follows TweetNaCl, which is in the public domain.
 
 ## Türkçe
+
+Rasta v3 [beklemeyi](../../docs/robot-link.md#bekleme) getirir; robotta henüz denenmedi.
 
 **RobOS Rasta**, mBot2'nin CyberPi'sindeki Makeblock yazılımının (CyberOS) yerine geçer. Panelle `robot.py` ile aynı bağlantıyı kullanır; sürüş için panelde değişiklik gerekmez, sesli iletişim ve Wi-Fi ile eşleştirme 2026.12.2 sürümünden itibaren bir panel ister. Amaç gecikmeyi azaltmaktır.
 
