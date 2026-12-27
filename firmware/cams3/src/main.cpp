@@ -1,13 +1,13 @@
 // RobOS on the M5Stack Unit CamS3-5MP (U174-B). It joins the Wi-Fi, dials the RobOS server and
 // sends pictures there. Nothing listens on the camera, and nothing goes anywhere else.
 #include <Arduino.h>
+#include <atomic>
 #include <HWCDC.h>
 #include <Preferences.h>
 #include <SPI.h>
 #include <WiFi.h>
 #include <driver/gpio.h>
 #include <esp_camera.h>
-#include <esp_sleep.h>
 #include <esp_timer.h>
 #include <esp_vfs_fat.h>
 #include <mbedtls/sha256.h>
@@ -28,12 +28,9 @@ static Recorder recorder;
 constexpr uint8_t SD_CS = 9, SD_MOSI = 38, SD_CLK = 39, SD_MISO = 40;
 static uint8_t drive = 0xff;
 constexpr gpio_num_t SENSOR_RESET_PIN = GPIO_NUM_21;
-// Standby. The chip sleeps for a while, joins the Wi-Fi to ask the server and sleeps again; the
-// sensor stays held in reset all the time. Only the channel is kept, which makes joining quicker.
-constexpr int ASK_MS = 8000;
-static bool asking = false; // woken by the timer, and the server has not wanted a picture yet
-static int napSeconds = 30;
-RTC_DATA_ATTR static int channel = 0;
+// Standby: the sensor is held in reset and the radio sleeps between beacons, but the connection
+// stays. Rasta Cam v4 slept deeply and asked every half minute, which made waking slow.
+static std::atomic<bool> resting{false};
 
 // The driver has no call for the sensor's clock divider, only these for any register.
 constexpr uint16_t CLOCK_DIVIDER = 0x0200, SENSOR_RESET = 0x0102;
@@ -135,11 +132,23 @@ static CardPlan stored() {
 }
 void formatCard() { recorder.format(); }
 
-bool doze(int seconds) {
-  // Asleep it would vanish from the computer's list of ports.
-  if (HWCDC::isPlugged()) return false;
-  napSeconds = seconds;
-  return true;
+void standby() {
+  if (!resting) {
+    say("standby");
+    resting = true;
+    digitalWrite(LED, HIGH);
+    WiFi.setSleep(WIFI_PS_MAX_MODEM);
+  }
+  if (!sensorReady) return;
+  // The recorder takes pictures too, so it has to be done first. A slow card gets another chance
+  // the next time the server says so.
+  for (int i = 0; i < 30 && !recorder.end(); i++) vTaskDelay(pdMS_TO_TICKS(100));
+  if (!recorder.end()) return;
+  esp_camera_deinit();
+  sensorReady = false, told = {};
+  gpio_reset_pin(SENSOR_RESET_PIN);
+  gpio_set_direction(SENSOR_RESET_PIN, GPIO_MODE_OUTPUT);
+  gpio_set_level(SENSOR_RESET_PIN, 0);
 }
 
 std::string cardRoot() { return "/sd"; }
@@ -212,48 +221,38 @@ static void runRecorder(void *) {
 }
 
 void robos::awake() {
+  bool rested = resting.exchange(false);
+  int64_t started = nowMs();
+  if (rested) {
+    WiFi.setSleep(false);
+    digitalWrite(LED, LOW);
+    recorder.begin();
+  }
   if (sensorReady) return;
-  if (asking) digitalWrite(LED, LOW);
-  asking = false;
+  // Rasta Cam v4 may have left the pin held.
   gpio_hold_dis(SENSOR_RESET_PIN);
+  int failed = 0;
   for (esp_err_t error; !sensorReady;) {
     error = psramFound() ? startSensor() : ESP_ERR_NO_MEM;
     sensorReady = error == ESP_OK;
     if (sensorReady) break;
     say(format("no camera sensor, error 0x%x", unsigned(error)));
     esp_camera_deinit();
-    vTaskDelay(pdMS_TO_TICKS(3000));
+    // A sensor that does not come back from standby gets the start that is known to work.
+    if (rested && ++failed == 2) ESP.restart();
+    vTaskDelay(pdMS_TO_TICKS(rested ? 300 : 3000));
   }
-  say(format("sensor 0x%x", unsigned(esp_camera_sensor_get()->id.PID)));
+  say(format("sensor 0x%x after %d ms", unsigned(esp_camera_sensor_get()->id.PID), int(nowMs() - started)));
+  // After standby the server's wish follows at once, and the recorder is there already.
+  if (rested) return;
   show(Look{});
   // Recording needs neither Wi-Fi nor the server. It yields to the live picture.
   recorder.plan(stored());
   xTaskCreatePinnedToCore(runRecorder, "recorder", 8192, nullptr, 1, nullptr, 1);
 }
 
-// Everything off. The chip starts anew when the time is over.
-static void sleepNow() {
-  say(format("standby for %d s", napSeconds));
-  // A moment for the connection's end to reach the server, and for the card's last file.
-  vTaskDelay(pdMS_TO_TICKS(100));
-  if (sensorReady) {
-    for (int i = 0; i < 30 && !recorder.end(); i++) vTaskDelay(pdMS_TO_TICKS(100));
-    esp_camera_deinit();
-  }
-  WiFi.disconnect(true);
-  WiFi.mode(WIFI_OFF);
-  digitalWrite(LED, HIGH);
-  gpio_reset_pin(SENSOR_RESET_PIN);
-  gpio_set_direction(SENSOR_RESET_PIN, GPIO_MODE_OUTPUT);
-  gpio_set_level(SENSOR_RESET_PIN, 0);
-  gpio_hold_en(SENSOR_RESET_PIN);
-  esp_sleep_enable_timer_wakeup(napSeconds * 1000000ULL);
-  esp_deep_sleep_start();
-}
-
 static void runCamera(void *) {
-  asking = esp_reset_reason() == ESP_RST_DEEPSLEEP;
-  if (!asking) awake();
+  awake();
   Settings settings = load();
   while (settings.ssid.empty() || settings.host.empty()) {
     say("needs settings: use Set up the camera over USB in the panel");
@@ -264,23 +263,22 @@ static void runCamera(void *) {
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
   WiFi.setSleep(false);
-  WiFi.begin(settings.ssid.c_str(), settings.password.c_str(), asking ? channel : 0);
+  WiFi.begin(settings.ssid.c_str(), settings.password.c_str());
   int delay = 500;
   while (true) {
     try {
-      for (int64_t end = nowMs() + (asking ? ASK_MS : 20000); WiFi.status() != WL_CONNECTED;) {
+      for (int64_t end = nowMs() + 20000; WiFi.status() != WL_CONNECTED;) {
         if (nowMs() > end) {
           WiFi.disconnect();
           WiFi.begin(settings.ssid.c_str(), settings.password.c_str());
           throw Ended{"wifi"};
         }
-        vTaskDelay(pdMS_TO_TICKS(asking ? 20 : 100));
+        vTaskDelay(pdMS_TO_TICKS(100));
       }
-      channel = WiFi.channel();
       Camera camera(shared);
       camera.join(settings);
       say("online");
-      if (!asking) digitalWrite(LED, LOW);
+      if (!resting) digitalWrite(LED, LOW);
       delay = 500;
       camera.run();
     } catch (const Ended &end) {
@@ -289,12 +287,9 @@ static void runCamera(void *) {
       if (end.refused) delay = 10000;
       // Unpaired in the panel: nobody could stop the recording any more.
       if (end.why == "denied") keep(CardPlan(), 0);
-      // Also when nobody answers: awake it would only empty the battery. Switching the robot off
-      // and on starts it normally.
-      if (end.why == "standby" || asking) sleepNow();
     }
     vTaskDelay(pdMS_TO_TICKS(delay));
-    delay = std::min(delay * 2, 10000);
+    delay = std::min(delay * 2, resting ? 30000 : 10000);
   }
 }
 

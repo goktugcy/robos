@@ -7,9 +7,11 @@
 
 namespace robos {
 
-// The panel shows this as RobOS Rasta Cam v4.
-constexpr const char *CAM_FIRMWARE = "cams3-rasta.4", *CAM_NAME = "RobOS Rasta Cam v4";
+// The panel shows this as RobOS Rasta Cam v5.
+constexpr const char *CAM_FIRMWARE = "cams3-rasta.5", *CAM_NAME = "RobOS Rasta Cam v5";
 constexpr int CAM_SILENCE_MS = 5000, CAM_NOTE_MS = 2000, CAM_SEND_MS = 3000;
+// In standby the server speaks less often, and so does the camera.
+constexpr int CAM_REST_SILENCE_MS = 20000, CAM_REST_NOTE_MS = 5000;
 
 // What the server wants to see.
 struct Look {
@@ -32,9 +34,9 @@ void keep(const CardPlan &plan, long long clock);
 void formatCard();
 // Called before the first picture: starts the sensor and the card if they are off.
 void awake();
-// The robot is in standby: once the connection has ended the camera switches off for this long
-// and then asks again. False if it stays on, as it does on USB.
-bool doze(int seconds);
+// The robot is in standby: the sensor, the card and the LED go off, while the connection stays, so
+// that the next awake() is quick. Called again and again until then.
+void standby();
 
 class Camera : public Link {
 public:
@@ -66,30 +68,34 @@ public:
   void run() {
     Look look;
     int64_t heard = nowMs(), next = 0, noted = 0;
-    bool told = false;
+    bool told = false, resting = false;
     while (true) {
-      if (ready(5, false)) fill();
+      if (ready(resting ? 500 : 5, false)) fill();
       std::string line;
       while (this->next(line)) {
         heard = nowMs();
-        if (nap(line)) throw Ended{"standby"};
+        if (nap(line)) {
+          standby();
+          heard = nowMs(), told = false, resting = true;
+          continue;
+        }
         if (card(line)) continue;
         Look wanted = read(line);
         if (!told) awake(), heard = nowMs();
         if (told && wanted == look) continue;
         if (!told || wanted.size != look.size || wanted.flip != look.flip || wanted.light != look.light)
           show(wanted);
-        look = wanted, told = true, next = std::min(next, heard + 1000 / look.fps);
+        look = wanted, told = true, resting = false, next = std::min(next, heard + 1000 / look.fps);
       }
       int64_t now = nowMs();
-      if (now - heard > CAM_SILENCE_MS) throw Ended{"silent"};
-      if (!told) continue;
-      if (now - noted >= CAM_NOTE_MS) {
+      if (now - heard > (resting ? CAM_REST_SILENCE_MS : CAM_SILENCE_MS)) throw Ended{"silent"};
+      if (!told && !resting) continue;
+      if (now - noted >= (resting ? CAM_REST_NOTE_MS : CAM_NOTE_MS)) {
         noted = now;
         std::string text = note();
         packet('I', reinterpret_cast<const uint8_t *>(text.data()), text.size());
       }
-      if (now < next) continue;
+      if (resting || now < next) continue;
       const uint8_t *data = nullptr;
       size_t size = 0;
       if (!grab(data, size)) continue;
@@ -106,7 +112,7 @@ public:
   }
 
 private:
-  // Z|sequence|seconds: nothing is wanted before then.
+  // Z|sequence|seconds: nothing is wanted until the next C. Rasta Cam v4 slept for the seconds.
   bool nap(const std::string &line) {
     auto parts = split(line, '|');
     if (parts[0] != "Z") return false;
@@ -114,13 +120,13 @@ private:
     long long sequence = whole(parts[1], 1, 9999999999999LL);
     if (sequence <= inbound) throw Ended{"frame"};
     inbound = sequence;
-    return doze(whole(parts[2], 5, 3600));
+    whole(parts[2], 5, 3600);
+    return true;
   }
   // S|sequence|record 0/1|on a full card: 0 stop, 1 delete the oldest|rate|clock, or X|sequence
   // to format an unreadable card.
   bool card(const std::string &line) {
     auto parts = split(line, '|');
-    if (parts[0] == "Z") return true; // on USB
     if (parts[0] != "S" && parts[0] != "X") return false;
     if (parts.size() != (parts[0] == "S" ? 6 : 2)) throw Ended{"frame"};
     long long sequence = whole(parts[1], 1, 9999999999999LL);

@@ -33,6 +33,7 @@ import {
   modes,
   sampleSource,
   sensorView,
+  staysInRest,
   type Mode,
   type State,
   type Event,
@@ -213,7 +214,9 @@ export function Feed({ s, pilot = false }: { s: State; pilot?: boolean }) {
         <div className="lost">
           <VideoOff />
           {t(s.power.rest ? 'camRest' : 'camOffline')}
-          {s.power.rest && <small>{t('camRestHelp')}</small>}
+          {s.power.rest && (
+            <small>{t(staysInRest(s.cam.firmware) ? 'camRestHelp' : 'camRestSlow')}</small>
+          )}
         </div>
       )}
       <div className="toolbar">

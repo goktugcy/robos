@@ -74,12 +74,13 @@ applyPower|Save and activate|Kaydet ve etkinleştir
 powerBlocked|The active power profile disables this feature.|Etkin güç profili bu özelliği kapatıyor.
 powerStops|Switching profiles ends the driving session. A recording goes on, except in standby.|Profil değiştiğinde sürüş oturumu sona erer. Bekleme dışında kayıt devam eder.
 restShort|Everything off|Her şey kapalı
-restHelp|Standby uses the least power: the camera, sensors, microphone, screen and lights are off, and recording stops, also to the SD card. The robot stays connected and reports its battery. It wakes at once, the camera within half a minute.|En az pil tüketen mod beklemedir: kamera, sensörler, mikrofon, ekran ve ışıklar kapanır, SD karta kayıt dahil kayıtlar durur. Robot bağlı kalır ve pilini bildirir. Robot hemen, kamera yarım dakika içinde uyanır.
+restHelp|Standby uses the least power: the camera, sensors, microphone, screen and lights are off, and recording stops, also to the SD card. The robot stays connected and reports its battery. It wakes at once, and the camera within seconds.|En az pil tüketen mod beklemedir: kamera, sensörler, mikrofon, ekran ve ışıklar kapanır, SD karta kayıt dahil kayıtlar durur. Robot bağlı kalır ve pilini bildirir. Robot hemen, kamera birkaç saniye içinde uyanır.
 restOld|The robot or the camera has firmware that cannot switch off in standby yet. Update it over USB under Robot connection.|Robotun veya kameranın yazılımı beklemede kapanmayı henüz bilmiyor. Robot bağlantısı sayfasından USB ile güncelleyin.
 restBanner|Standby: the sensors and the camera are off. Choose another power mode to wake the robot.|Bekleme: sensörler ve kamera kapalı. Robotu uyandırmak için başka bir güç modu seçin.
 restSensors|The sensors are off in standby. Only the battery is still read.|Beklemede sensörler kapalıdır, yalnızca pil okunur.
 camRest|Camera off in standby|Kamera beklemede kapalı
-camRestHelp|It returns within half a minute after you choose another power mode.|Başka bir güç modu seçince yarım dakika içinde geri gelir.
+camRestHelp|It returns within seconds after you choose another power mode.|Başka bir güç modu seçince birkaç saniye içinde geri gelir.
+camRestSlow|It returns within half a minute after you choose another power mode. Update the camera over USB under Robot connection to have it back within seconds.|Başka bir güç modu seçince yarım dakika içinde geri gelir. Birkaç saniyede gelmesi için kamerayı Robot bağlantısı sayfasından USB ile güncelleyin.
 customHelp|The sensor interval affects nonessential readings. Obstacle checks remain active. Camera analysis also requires an enabled vision service.|Sensör aralığı yardımcı ölçümleri etkiler. Engel kontrolü çalışmaya devam eder. Kamera analizi için görüntü işleme hizmeti de açık olmalıdır.
 showLess|Show less|Daha az göster
 eco|Eco|Ekonomi

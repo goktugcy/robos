@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **The camera is back within seconds after standby** with **Rasta Cam v5**, instead of up to half a minute. It keeps its Wi-Fi connection and only switches off its sensor, LED and SD card, which uses somewhat more power than v4. Install it once over USB under **Robot connection → Camera**. Tested on a computer only.
+
 - **RobOS Rasta v4 fixes standby.** With Rasta v3 the robot restarted over and over in standby, because it slowed its processor down while the Wi-Fi was on. v4 no longer does that; install it once over USB under **Robot connection**. Until then a robot with v3 uses the earlier, lighter standby and stays on. The robot's note under **Robot loop** now also says why it last started (`boot`).
 - Telemetry no longer loses some drives of about two seconds.
 

@@ -184,26 +184,26 @@ The state, 0 not charging, 1 charging, 2 full and 3 fault, comes from `power_get
 
 ## Standby
 
-**Power management → Standby** is for a robot that waits. It needs RobOS Rasta v4 on the CyberPi and Rasta Cam v4 on the camera; older firmware only switches off lights, sound and screen, and the panel asks you to update it over USB. **Tested on a computer only; the savings have not been measured on the robot.**
+**Power management → Standby** is for a robot that waits. It needs RobOS Rasta v4 on the CyberPi and Rasta Cam v5 on the camera; older firmware only switches off lights, sound and screen, and the panel asks you to update it over USB. **Tested on a computer only; the savings have not been measured on the robot.**
 
 | | In standby |
 | --- | --- |
-| Camera | Sensor held in reset, Wi-Fi, LED and SD recording off, chip in deep sleep. Every 30 s it joins the Wi-Fi for a few seconds to ask whether it is wanted again |
+| Camera | Sensor held in reset, LED and SD recording off. It stays connected, and its radio sleeps between beacons |
 | Distance and line sensor | Told to stop measuring, eyes and fill light off |
 | Gyroscope, microphone, speaker, light sensor | Off or not read |
 | Screen and LEDs | Off. Button A still stops the robot and shows it in red |
 | CyberPi | Wi-Fi sleeps between beacons, a report every 10 s |
 | Still on | The shield, its 5 V supply and the sensors' own electronics, which the firmware cannot switch off. The battery is still read |
 
-Another power mode wakes the robot at once and the camera after up to about half a minute. Nothing drives in standby, and the robot itself refuses drive commands. After a loss of power both boards start awake and are told again.
+Another power mode wakes the robot at once and the camera within seconds. Nothing drives in standby, and the robot itself refuses drive commands. After a loss of power both boards start awake and are told again.
 
 **Rasta v3 restarts over and over in standby**, as the user reported on 27 December 2026. It slowed the processor down, which stops the clock that the running Wi-Fi needs. Rasta v4 leaves the speed alone, and the server no longer puts a robot with v3 into this standby.
 
-- The camera also goes back to sleep when it does not reach the server, so it returns only once it does. Switching the robot off and on starts it normally.
+- Rasta Cam v4 switched its Wi-Fi off as well and asked every 30 s whether it was wanted, so it took up to half a minute to return. The user found that too slow. v5 uses somewhat more power instead; how much has not been measured. The 5 V of servo port S3 cannot be switched by the firmware, so the camera cannot simply lose its power.
 - On a computer's USB port the camera stays awake, or the port would vanish.
 - To see what standby uses, charge the robot, leave it in standby for an hour and look at the battery of that entry under **Telemetry**. The percentage comes from the voltage and falls unevenly. For storage, use the shield's power switch: only that ends all consumption.
 
-On the link, the server sends the robot `Z|seq|1` for standby and `Z|seq|0` for the end, also after each connection, and every report then leaves all readings empty. The robot takes 25 s of silence instead of 3 s for a lost server meanwhile. The camera gets `Z|seq|seconds`, closes the connection and sleeps for that long.
+On the link, the server sends the robot `Z|seq|1` for standby and `Z|seq|0` for the end, also after each connection, and every report then leaves all readings empty. The robot takes 25 s of silence instead of 3 s for a lost server meanwhile. The camera gets `Z|seq|seconds` every five seconds, answers with its note and sends no pictures until the next `C`; Rasta Cam v4 closed the connection and slept for that long instead.
 
 ## Program updates
 
@@ -428,22 +428,22 @@ Durum (0 şarj olmuyor, 1 şarj oluyor, 2 doldu, 3 hata), firmware'in mBot2 Shie
 
 ## Bekleme
 
-**Güç yönetimi → Bekleme**, robot boşta beklerken içindir. CyberPi'de RobOS Rasta v4, kamerada Rasta Cam v4 ister; eski yazılım yalnızca ışıkları, sesi ve ekranı kapatır ve panel USB ile güncellemenizi söyler. **Yalnızca bilgisayarda denendi; robotta ne kadar tasarruf ettiği ölçülmedi.**
+**Güç yönetimi → Bekleme**, robot boşta beklerken içindir. CyberPi'de RobOS Rasta v4, kamerada Rasta Cam v5 ister; eski yazılım yalnızca ışıkları, sesi ve ekranı kapatır ve panel USB ile güncellemenizi söyler. **Yalnızca bilgisayarda denendi; robotta ne kadar tasarruf ettiği ölçülmedi.**
 
 | | Beklemede |
 | --- | --- |
-| Kamera | Sensörü sıfırlamada tutulur, Wi-Fi, LED ve SD karta kayıt kapanır, çip derin uykudadır. 30 saniyede bir birkaç saniyeliğine Wi-Fi'ye bağlanıp geri istenip istenmediğini sorar |
+| Kamera | Sensörü sıfırlamada tutulur, LED ve SD karta kayıt kapanır. Bağlı kalır, Wi-Fi'si sinyaller arasında uyur |
 | Mesafe ve çizgi sensörü | Ölçümü durdurması söylenir, gözler ve alt ışık söner |
 | Jiroskop, mikrofon, hoparlör, ışık sensörü | Kapalı ya da okunmaz |
 | Ekran ve LED'ler | Kapalı. A düğmesi robotu yine durdurur ve bunu kırmızıyla gösterir |
 | CyberPi | Wi-Fi sinyaller arasında uyur, 10 saniyede bir rapor verir |
 | Açık kalan | Shield, 5 V beslemesi ve sensörlerin kendi elektroniği; yazılım bunları kapatamaz. Pil okunmaya devam eder |
 
-Başka bir güç modu robotu hemen, kamerayı en çok yarım dakika kadar sonra uyandırır. Beklemede hiçbir şey robotu süremez; robot da sürüş komutlarını kendisi reddeder. Güç kesilip gelirse iki kart da uyanık başlar ve sunucu onlara yeniden bildirir.
+Başka bir güç modu robotu hemen, kamerayı birkaç saniye içinde uyandırır. Beklemede hiçbir şey robotu süremez; robot da sürüş komutlarını kendisi reddeder. Güç kesilip gelirse iki kart da uyanık başlar ve sunucu onlara yeniden bildirir.
 
 **Rasta v3 beklemede sürekli yeniden başlar**; kullanıcı bunu 27 Aralık 2026'da bildirdi. İşlemciyi yavaşlatıyordu, bu da açık Wi-Fi'nin kullandığı saati durduruyor. Rasta v4 hıza dokunmaz; sunucu da v3'lü robotu artık bu beklemeye almaz.
 
-- Kamera sunucuya ulaşamadığında da uykuya döner; ancak ulaşınca geri gelir. Robotu kapatıp açmak kamerayı normal başlatır.
+- Rasta Cam v4 Wi-Fi'sini de kapatıp 30 saniyede bir soruyordu, bu yüzden dönmesi yarım dakikayı buluyordu. Kullanıcı bunu çok yavaş buldu. v5 buna karşılık biraz daha çok güç kullanır; ne kadar olduğu ölçülmedi. S3 servo portunun 5 V'unu yazılım kapatamaz, bu yüzden kameranın gücü doğrudan kesilemez.
 - Bilgisayarın USB portundayken kamera uyanık kalır, yoksa port kaybolurdu.
 - Beklemenin ne tükettiğini görmek için robotu şarj edin, bir saat beklemede bırakın ve **Telemetri** sayfasında o kaydın piline bakın. Yüzde voltajdan hesaplanır ve eşit hızla düşmez. Uzun süre kullanmayacaksanız shield'in güç anahtarını kapatın; tüketimi tamamen yalnızca o bitirir.
 

@@ -123,7 +123,10 @@ export const hasVoice = (firmware: string | null) =>
 export const canRest = (firmware: string | null) =>
   Number(/^robot(\d+)-rasta/.exec(firmware ?? '')?.[1] ?? 0) >= 33 ||
   Number(/^cams3-rasta\.(\d+)$/.exec(firmware ?? '')?.[1] ?? 0) >= 4
-// How long the camera sleeps in standby before it asks again. Leaving standby takes that long too.
+// From Rasta Cam v5 on the camera stays connected in standby, so it is back at once.
+export const staysInRest = (firmware: string | null) =>
+  Number(/^cams3-rasta\.(\d+)$/.exec(firmware ?? '')?.[1] ?? 0) >= 5
+// How long Rasta Cam v4 sleeps in standby before it asks again. Leaving standby takes that long too.
 export const restSeconds = 30
 // The name people see for a firmware string: robot31-rasta.1 is RobOS Rasta v1.
 export const firmwareName = (firmware: string) =>

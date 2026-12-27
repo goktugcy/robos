@@ -115,7 +115,7 @@ test('the camera firmware pairs, shows its picture, follows the settings and sta
   await online()
   expect(await state()).toMatchObject({
     capabilities: expect.arrayContaining(['camera', 'snapshot', 'record']),
-    cam: { paired: true, online: true, firmware: 'cams3-rasta.4', width: 1280, height: 720 },
+    cam: { paired: true, online: true, firmware: 'cams3-rasta.5', width: 1280, height: 720 },
     robot: { paired: false },
   })
   await expect.poll(async () => (await state()).cam.signal).toBe(-58)
@@ -156,7 +156,7 @@ test('the camera firmware pairs, shows its picture, follows the settings and sta
   expect((await look({ size: 'fhd', flip: false, light: 'dim' })).status).toBe(200)
   await expect.poll(() => first.events).toContain('show fhd 0 2')
 
-  // In standby it is told to switch off each time it asks, which nobody hears about.
+  // In standby its sensor is off, but it stays connected and is back at once.
   const mode = (mode: string) => call('PATCH', '/settings', { mode })
   expect((await call('POST', '/recordings', { start: true })).status).toBe(200)
   expect((await mode('standby')).status).toBe(200)
@@ -164,13 +164,18 @@ test('the camera firmware pairs, shows its picture, follows the settings and sta
   await expect.poll(async () => (await state()).recording).toBeNull()
   expect((await frame()).status).toBe(503)
   expect((await call('POST', '/recordings', { start: true })).status).toBe(409)
-  const naps = () => first.events.filter((event) => event === 'doze 30').length
-  await expect.poll(naps, { timeout: 6000 }).toBeGreaterThan(2)
+  await expect.poll(() => first.events).toContain('standby')
+  // Longer than a silence that would end the connection of a camera that is awake.
+  await new Promise((done) => setTimeout(done, 9000))
+  expect((await state()).cam).toMatchObject({ connected: true, online: false, card: null })
+  expect(first.events.filter((event) => event.startsWith('offline'))).toEqual([])
   const heard = (await state()).events.map((event) => event.event)
   expect(heard).not.toContain('cameraDisconnected')
   const woken = first.events.length
+  const asked = Date.now()
   expect((await mode('balanced')).status).toBe(200)
   await online()
+  expect(Date.now() - asked).toBeLessThan(1500)
   expect(first.events.slice(woken)).toContain('awake')
 
   // The stored key brings it back without the invitation.

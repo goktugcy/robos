@@ -454,7 +454,7 @@ export async function robotLink(options: Options) {
       if (sound?.socket === socket) sound = null
       if (joining?.socket === socket) joining = null
       if (camera.detach(socket)) {
-        // In standby it comes and goes every half minute, which is no news.
+        // In standby Rasta Cam v4 comes and goes every half minute, which is no news.
         if (!camera.resting) log('cameraDisconnected', 'warning')
         cameraChange()
       }

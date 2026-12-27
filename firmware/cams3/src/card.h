@@ -145,11 +145,16 @@ public:
     std::lock_guard<std::mutex> lock(mutex);
     formatting = true;
   }
-  // Closes the file and lets go of the card, for standby. True once that is done.
+  // Closes the file and lets go of the card, for standby. True once that is done. From then on until
+  // begin() it takes no picture, so the sensor may go off.
   bool end() {
     std::lock_guard<std::mutex> lock(mutex);
     ending = true;
     return ended;
+  }
+  void begin() {
+    std::lock_guard<std::mutex> lock(mutex);
+    ending = ended = false;
   }
   // For the server, with sizes in MB.
   std::string note() {
@@ -169,7 +174,8 @@ public:
       if (mounted) cardUnmount();
       mounted = false;
       std::lock_guard<std::mutex> lock(mutex);
-      ended = true;
+      // Not if begin() came in between.
+      ended = ending;
       return 100;
     }
     int64_t now = nowMs();

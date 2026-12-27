@@ -26,7 +26,7 @@ The first build downloads the tools. The server offers the result in the panel, 
 | USB console, 115200 baud | Lines starting with `RobOS`, such as `RobOS online` or `RobOS offline wifi`. `SET <key> <hex>` stores a setting and `START` restarts; the panel uses both. Values are never printed |
 | Picture | 1920 × 1080, 1280 × 720 or 640 × 480 and the exposure, chosen in the panel. The sensor's JPEG compression is fixed |
 | microSD | SPI at 20 MHz with [M5Stack's pins](https://docs.m5stack.com/en/arduino/m5unitcams3_5mp/microsd): CS 9, MOSI 38, CLK 39, MISO 40. FAT32. 64 MB always stay free |
-| Standby | The server can tell it to sleep: sensor in reset, Wi-Fi off, deep sleep for 30 s, then it asks again. Not on USB. From Rasta Cam v4, not yet tried on a real camera |
+| Standby | The server can switch its sensor, LED and card off. From Rasta Cam v5 it stays connected with the radio asleep between beacons, so it is back within seconds; v4 slept deeply and asked every 30 s. v5 not yet tried on a real camera |
 | Pace | At most the power mode's frame rate, and one picture a second while nobody watches |
 
 The Wi-Fi password and the link key are stored on the board without encryption. Whoever holds the board can read them, so erase it before you give it away.

@@ -6,6 +6,7 @@ import {
   cardPlan,
   cardStates,
   restSeconds,
+  staysInRest,
   type CameraLight,
   type CameraLook,
   type CameraSize,
@@ -25,6 +26,9 @@ const freshMs = 4000
 // That leaves the Wi-Fi to driving.
 const idleMs = 5000
 const repeatMs = 1000
+// In standby the camera speaks every five seconds, and its radio sleeps in between.
+const restRepeatMs = 5000
+const restSilenceMs = 20000
 
 export type Frame = { id: number; jpeg: Buffer; time: number; width: number; height: number }
 
@@ -92,7 +96,8 @@ export class LinkCamera implements CameraAdapter {
   get connected() {
     return !!this.socket && !this.socket.destroyed
   }
-  // In standby the camera is off. One whose firmware cannot sleep stays connected, unused.
+  // In standby the camera takes no pictures. Rasta Cam v4 sleeps and only comes to ask, the others
+  // stay connected.
   get resting() {
     return !!this.power().rest
   }
@@ -183,15 +188,18 @@ export class LinkCamera implements CameraAdapter {
     const { socket } = this
     if (!socket || socket.destroyed) return
     const now = Date.now()
-    if (now - this.heardAt > freshMs * 2) {
+    const stays = this.resting && staysInRest(this.firmware)
+    // Starting the sensor after standby takes a moment, in which the camera says nothing.
+    if (this.sent === 'Z' && !this.resting) this.heardAt = now
+    if (now - this.heardAt > (stays ? restSilenceMs : freshMs * 2)) {
       socket.destroy()
       return
     }
     if (this.resting && canRest(this.firmware)) {
-      if (now - this.sentAt < repeatMs) return
+      if (this.sent === 'Z' && now - this.sentAt < (stays ? restRepeatMs : repeatMs)) return
       this.sentAt = now
-      this.sent = ''
-      // It ends the connection, sleeps and comes back to ask.
+      this.sent = 'Z'
+      this.latest = null
       this.say('Z', restSeconds)
       return
     }
@@ -273,7 +281,8 @@ export class LinkCamera implements CameraAdapter {
       fps: online && span >= 1000 ? Math.round(((recent.length - 1) * 10000) / span) / 10 : null,
       ...this.look,
       cardPlan: this.plan,
-      card: this.connected ? this.card : null,
+      // In standby the camera lets go of the card.
+      card: this.connected && !this.resting ? this.card : null,
     }
   }
 }
