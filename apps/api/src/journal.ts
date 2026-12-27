@@ -4,10 +4,11 @@ type Store = {
   saveActivity(activity: Omit<Activity, 'id'> & { id: number | null }): Promise<number>
 }
 type Open = Omit<Activity, 'id'> & { id: number | null }
-// Shorter ones are not worth a line, such as the seconds between two drives.
+// Shorter ones are not worth a line, such as the seconds between two drives. The server looks once
+// a second, sometimes a little early, so three looks can span less than two seconds.
 const leastMs: Record<ActivityKind, number> = {
-  drive: 2000,
-  ai: 2000,
+  drive: 1500,
+  ai: 1500,
   charge: 60000,
   standby: 60000,
   idle: 60000,

@@ -99,6 +99,19 @@ test('divides the time into activities, sums them up and erases them', async () 
   }
 })
 
+test('keeps a drive of three looks, also when they come a little early', async () => {
+  const kept: string[] = []
+  const saveActivity = async ({ id, kind }: { id: number | null; kind: string }) => id ?? kept.push(kind)
+  const journal = new Journal({ saveActivity }, () => {})
+  for (const ms of [0, 1000, 1999]) journal.tick(state({ owner: 'Ada' }), 1_700_000_000_000 + ms)
+  await journal.stop()
+  expect(kept).toEqual(['drive'])
+  // Two looks are a second of driving, which is not worth a line.
+  for (const ms of [5000, 6001]) journal.tick(state({ owner: 'Ada' }), 1_700_000_000_000 + ms)
+  await journal.stop()
+  expect(kept).toEqual(['drive'])
+})
+
 test('thins what is a day old, but not drives, and keeps nothing beyond 90 days', async () => {
   const store = await database(join(dir, 'test.sqlite'))
   const facts = { who: null, battery: null, meters: 0, top: null, nearest: null, impacts: 0 }
